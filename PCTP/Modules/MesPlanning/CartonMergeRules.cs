@@ -34,6 +34,45 @@ namespace PCTP.Modules.MesPlanning
             return null;
         }
 
+        /// <summary>
+        /// Kiểm ghép bù: lấy HẾT thùng gốc (một hoặc nhiều LOT) + <paramref name="take"/> từ thùng thứ hai. Thùng thứ hai nhiều LOT
+        /// chỉ được lấy nguyên thùng (không đoán phần lấy theo LOT). Cùng LOT chỉ ghép thùng lẻ; tổng không vượt quy cách.
+        /// Trả null nếu hợp lệ và <paramref name="merged"/> là nội dung theo từng LOT của thùng kết quả.
+        /// </summary>
+        public static string CheckTopUp(IDictionary<long, decimal> baseLots, IDictionary<long, decimal> donorLots, decimal take,
+            decimal? pack, Func<long, string> lotName, out SortedDictionary<long, decimal> merged)
+        {
+            merged = null;
+            if (!pack.HasValue || pack.Value <= 0m) return NoPackMessage;
+            if (baseLots == null || donorLots == null || baseLots.Count == 0 || donorLots.Count == 0
+                || baseLots.Values.Any(q => q <= 0m) || donorLots.Values.Any(q => q <= 0m))
+                return "Thùng không còn số lượng để ghép.";
+            decimal baseQty = baseLots.Values.Sum(), donorQty = donorLots.Values.Sum();
+            if (!IsPartial(baseQty, pack.Value))
+                return "Thùng đang chọn đã đủ quy cách (" + Fmt(pack.Value) + ") nên không được ghép bù.";
+            if (take <= 0m || take > donorQty) return "Số lượng lấy từ thùng thứ hai không hợp lệ.";
+            if (donorLots.Count > 1 && take != donorQty)
+                return "Thùng ghép thêm chứa nhiều LOT chỉ được lấy nguyên thùng; hãy tách theo từng LOT trước.";
+            foreach (long lot in baseLots.Keys.Where(donorLots.ContainsKey))
+            {
+                string problem = CheckSameLot(lotName == null ? lot.ToString(CultureInfo.InvariantCulture) : lotName(lot), pack, new[] { baseQty, donorQty });
+                if (problem != null) return problem;
+            }
+            var result = new SortedDictionary<long, decimal>();
+            foreach (var l in baseLots) result[l.Key] = l.Value;
+            if (donorLots.Count == 1)
+            {
+                long donorLot = donorLots.Keys.First();
+                result[donorLot] = (result.ContainsKey(donorLot) ? result[donorLot] : 0m) + take;
+            }
+            else
+                foreach (var l in donorLots) result[l.Key] = (result.ContainsKey(l.Key) ? result[l.Key] : 0m) + l.Value;
+            string total = CheckTotal(pack, result);
+            if (total != null) return total;
+            merged = result;
+            return null;
+        }
+
         /// <summary>Tổng thùng ghép (theo từng LOT) phải có quy cách và không vượt quy cách. Null = hợp lệ.</summary>
         public static string CheckTotal(decimal? pack, IDictionary<long, decimal> perLot)
         {

@@ -116,7 +116,10 @@ namespace PCTP.Modules.MesPlanning
             }).ToList();
             if (pieces.Count == 0) throw new InvalidOperationException("Kế hoạch không có thùng nào.");
 
-            List<List<CartonPiece>> boxes = CartonLayout.Build(pieces, PackQty(planId));
+            decimal pack = PackQty(planId);
+            List<List<CartonPiece>> boxes = CartonLayout.Build(pieces, pack);
+            // Phần đã tách lúc quét là thùng lẻ độc lập; phải truy về thùng gốc, nếu không "lấy thùng nguyên để bù" lọt qua. Kiểm trước khi in tem.
+            RequireNoWholeCartonTopUp(planId, boxes, pack);
             string key = "LOTPLAN-" + planId.ToString(CultureInfo.InvariantCulture);
             string reason = "Theo kế hoạch cấp phát LOT #" + planId.ToString(CultureInfo.InvariantCulture);
             List<string> results = CartonLayout.Execute(boxes,
@@ -153,6 +156,38 @@ namespace PCTP.Modules.MesPlanning
                 if (Convert.ToInt32(cmd.ExecuteScalar(), CultureInfo.InvariantCulture) == 0)
                     throw new InvalidOperationException("CSDL chưa chạy migration 365 nên chưa chia thùng theo quy cách được. Chưa tách / ghép gì.");
             }
+        }
+
+        /// <summary>
+        /// Cùng LOT trong một thùng giao chỉ được ghép các thùng lẻ. Số trong thùng được tính TRƯỚC khi tách theo kế hoạch này
+        /// (SL của HU nguồn trong chứng từ SPLIT LOTPLAN-&lt;id&gt;-SPLIT-*), nên phần lấy từ thùng nguyên vẫn bị coi là thùng nguyên.
+        /// </summary>
+        private static void RequireNoWholeCartonTopUp(long planId, IList<List<CartonPiece>> boxes, decimal pack)
+        {
+            var origin = new Dictionary<string, decimal>(StringComparer.OrdinalIgnoreCase);
+            using (var cn = new SqlConnection(SQLPROVIDER.GetConfiguredConnection()))
+            using (var cmd = new SqlCommand(@"SELECT h.QrPayload, MAX(srcLine.Quantity) AS OriginQty
+FROM MES.FVN_HandlingUnitOperation sp
+JOIN MES.FVN_HandlingUnitOperationLine o ON o.OperationId=sp.OperationId AND o.LineRole='OUTPUT'
+JOIN MES.FVN_HandlingUnit h ON h.HandlingUnitId=o.HandlingUnitId
+JOIN MES.FVN_HandlingUnitOperationLine srcLine ON srcLine.OperationId=sp.OperationId AND srcLine.LineRole='SOURCE' AND srcLine.MaterialLotId=o.MaterialLotId
+WHERE sp.OperationType='SPLIT' AND sp.OperationStatus='POSTED' AND sp.IdempotencyKey LIKE @Prefix
+GROUP BY h.QrPayload", cn))
+            {
+                cmd.Parameters.Add("@Prefix", SqlDbType.NVarChar, 80).Value = "LOTPLAN-" + planId.ToString(CultureInfo.InvariantCulture) + "-SPLIT-%";
+                cn.Open();
+                using (SqlDataReader r = cmd.ExecuteReader())
+                    while (r.Read()) origin[Convert.ToString(r[0], CultureInfo.InvariantCulture).Trim()] = Convert.ToDecimal(r[1], CultureInfo.InvariantCulture);
+            }
+            foreach (List<CartonPiece> box in boxes)
+                foreach (var sameLot in box.GroupBy(p => p.LotNo, StringComparer.OrdinalIgnoreCase))
+                {
+                    List<CartonPiece> parts = sameLot.GroupBy(p => p.Qr.Trim(), StringComparer.OrdinalIgnoreCase).Select(g => g.First()).ToList();
+                    if (parts.Count < 2) continue;
+                    string problem = CartonMergeRules.CheckSameLot(sameLot.Key, pack,
+                        parts.Select(p => { decimal o; return origin.TryGetValue(p.Qr.Trim(), out o) ? o : p.OnHand; }));
+                    if (problem != null) throw new InvalidOperationException(problem + " Chưa in/tách thêm gì ở bước chia thùng.");
+                }
         }
 
         private static decimal PackQty(long planId)

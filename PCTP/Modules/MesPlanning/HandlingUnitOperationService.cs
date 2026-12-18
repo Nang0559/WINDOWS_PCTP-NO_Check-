@@ -299,31 +299,20 @@ ORDER BY MES.ufn_FVN_FgLotFifoKey(ml.LotNo),ml.LotNo,c.MaterialLotId;",
             RequireText(site, "Site"); RequireText(baseQr, "QR thùng đang chọn"); RequireText(donorQr, "QR thùng ghép thêm");
             RequireText(reason, "Lý do"); RequireText(idempotencyKey, "Khóa chống gửi lặp");
             RequireText(labelTemplateCode, "Mã mẫu tem"); RequireText(labelTemplateVersion, "Phiên bản mẫu tem");
-            if (!IsComponentMultiLotEnabled())
-                throw new InvalidOperationException("Chưa bật HU nhiều LOT cho linh kiện (MULTILOT_HU_MODE phải là ALLOW).");
-
             Source main = ResolveSource(site, baseQr), donor = ResolveSource(site, donorQr);
             if (main.HandlingUnitId == donor.HandlingUnitId) throw new InvalidOperationException("Hai thùng ghép phải khác nhau.");
-            if (main.IsMultiLot || donor.IsMultiLot) throw new InvalidOperationException("Không ghép tiếp thùng đã chứa nhiều LOT.");
             if (!string.Equals(main.PartNo, donor.PartNo, StringComparison.OrdinalIgnoreCase))
                 throw new InvalidOperationException("Hai thùng phải cùng mã hàng.");
-            if (take <= 0m || take > donor.Quantity) throw new InvalidOperationException("Số lượng lấy từ thùng thứ hai không hợp lệ.");
-            long mainLot = main.Lines[0].MaterialLotId, donorLot = donor.Lines[0].MaterialLotId;
+            long mainLot = main.Lines[0].MaterialLotId;
             decimal? pack = ResolvePackQty(mainLot);
-            if (!pack.HasValue || pack.Value <= 0m) throw new InvalidOperationException(CartonMergeRules.NoPackMessage);
-            if (!CartonMergeRules.IsPartial(main.Quantity, pack.Value))
-                throw new InvalidOperationException("Thùng đang chọn đã đủ quy cách (" + pack.Value.ToString("0.######", CultureInfo.InvariantCulture) + ") nên không được ghép bù.");
             // Cùng LOT chỉ ghép thùng lẻ (không mở thùng nguyên để bù); khác LOT được lấy một phần từ thùng nguyên.
-            if (mainLot == donorLot)
-            {
-                string sameLotProblem = CartonMergeRules.CheckSameLot(ResolveSingleLotNo(site, baseQr), pack, new[] { main.Quantity, donor.Quantity });
-                if (sameLotProblem != null) throw new InvalidOperationException(sameLotProblem);
-            }
-            var merged = new SortedDictionary<long, decimal>();
-            merged[mainLot] = main.Quantity;
-            merged[donorLot] = (merged.ContainsKey(donorLot) ? merged[donorLot] : 0m) + take;
-            string overPackTopUp = CartonMergeRules.CheckTotal(pack, merged);
-            if (overPackTopUp != null) throw new InvalidOperationException(overPackTopUp);
+            // Thùng nhiều LOT được phép: nội dung kết quả cộng theo từng LOT, không gán cả thùng cho một LOT.
+            SortedDictionary<long, decimal> merged;
+            string problem = CartonMergeRules.CheckTopUp(ToLotMap(main), ToLotMap(donor), take, pack, ResolveLotNo, out merged);
+            if (problem != null) throw new InvalidOperationException(problem);
+            // Chỉ cần cờ nhiều LOT khi thùng kết quả thật sự có từ 2 LOT; ghép thùng lẻ cùng LOT không phụ thuộc cờ.
+            if (merged.Count > 1 && !IsComponentMultiLotEnabled())
+                throw new InvalidOperationException("Chưa bật HU nhiều LOT cho linh kiện (MULTILOT_HU_MODE phải là ALLOW).");
 
             var draft = new HandlingUnitOperationDraft { OperationType = "MERGE" };
             draft.OperationId = CreateOperation(site, "MERGE", reason, idempotencyKey);
@@ -333,9 +322,9 @@ ORDER BY MES.ufn_FVN_FgLotFifoKey(ml.LotNo),ml.LotNo,c.MaterialLotId;",
                 AddSourceLines(draft.OperationId, main, ref line);
                 AddSourceLines(draft.OperationId, donor, ref line);
                 draft.Outputs.Add(merged.Count == 1
-                    ? CreateOutput(draft.OperationId, line++, mainLot, merged[mainLot], labelTemplateCode, labelTemplateVersion)
+                    ? CreateOutput(draft.OperationId, line++, merged.Keys.First(), merged.Values.First(), labelTemplateCode, labelTemplateVersion)
                     : CreateMultiLotOutput(draft.OperationId, ref line, merged, labelTemplateCode, labelTemplateVersion));
-                if (donor.Quantity > take)
+                if (!donor.IsMultiLot && donor.Quantity > take)
                     draft.Outputs.Add(CreateOutput(draft.OperationId, line++, donor.Lines[0].MaterialLotId, donor.Quantity - take,
                         labelTemplateCode, labelTemplateVersion));
                 AttachPendingPrintIds(draft);
@@ -424,6 +413,20 @@ ORDER BY MES.ufn_FVN_FgLotFifoKey(ml.LotNo),ml.LotNo,c.MaterialLotId;",
                         ") không khớp SL hiệu lực (" + effective.ToString("#,##0.######", CultureInfo.CurrentCulture) + "); cần đối soát trước khi tách/ghép.");
             }
             return source;
+        }
+
+        private static IDictionary<long, decimal> ToLotMap(Source src)
+        {
+            var map = new Dictionary<long, decimal>();
+            foreach (LotLine l in src.Lines) map[l.MaterialLotId] = (map.ContainsKey(l.MaterialLotId) ? map[l.MaterialLotId] : 0m) + l.Quantity;
+            return map;
+        }
+
+        private static string ResolveLotNo(long materialLotId)
+        {
+            DataTable t = QueryText("SELECT LotNo FROM MES.FVN_MaterialLot WHERE MaterialLotId=@MaterialLotId",
+                cmd => cmd.Parameters.Add("@MaterialLotId", SqlDbType.BigInt).Value = materialLotId);
+            return t.Rows.Count == 1 ? Text(t.Rows[0], "LotNo") : materialLotId.ToString(CultureInfo.InvariantCulture);
         }
 
         /// <summary>Quy cách đóng gói của LOT (FG: MinCloseQty; linh kiện: PackQty đang hiệu lực) — cùng nguồn với kiểm tra của SQL Post (migration 362).</summary>
