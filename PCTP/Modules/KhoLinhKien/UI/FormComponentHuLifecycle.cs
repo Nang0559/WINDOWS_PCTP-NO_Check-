@@ -142,6 +142,7 @@ namespace PCTP.Modules.KhoLinhKien.UI
                 view.Columns[parts[0]].Caption = parts[1];
                 view.Columns[parts[0]].Visible = true;
             }
+            FvnGridLocalizer.Apply(view);
             view.BestFitColumns();
         }
 
