@@ -66,6 +66,18 @@ public sealed class FgDeliveryHuMergeContractTests
     }
 
     [Fact]
+    public void SameLotFullSourceCartonsAreAllowedOnlyAfterEachIsSplitToAPartialOutput()
+    {
+        DataTable t = Picks();
+        Add(t, 9, "A-20,A-20", 1, "A", 1, "FVN-HU:a50-1", 50m, 20m, "SPLIT", 0m, 50m);
+        Add(t, 9, "A-20,A-20", 1, "A", 2, "FVN-HU:a50-2", 50m, 20m, "SPLIT", 0m, 50m);
+        var plan = FgDeliveryHuPlanner.Build(t, new[] { new KeyValuePair<string, string>("P1", "A-20,A-20") }).Single();
+        Assert.Null(FgDeliveryHuPlanner.Problem(plan, false));
+        Assert.Equal(40m, plan.TotalQty);
+        Assert.Equal(2, plan.Splits.Count());
+    }
+
+    [Fact]
     public void MergeAcrossLotsIsRefusedBeforeAnySplitWhileMultiLotModeIsBlocked()
     {
         DataTable t = Picks();
