@@ -109,6 +109,7 @@ namespace PCTP.Shared.MesControls
             { "LastReceiptSplitMode", "Kiểu nhận gần nhất" }, { "LastReceiptQty", "SL nhận gần nhất" },
             { "LastReceiptRemainingAfterQty", "SL còn lại HU nguồn" }, { "TargetSlotId", "Mã vị trí nhận" },
             { "LocationDisplay", "Vị trí kho" }, { "EventAtUtc", "Thời điểm sự kiện" },
+            { "LifecycleEventId", "Mã sự kiện vòng đời" }, { "OccurredAtUtc", "Thời điểm sự kiện (UTC)" },
             { "EventType", "Loại sự kiện" }, { "FromState", "Trạng thái trước" }, { "ToState", "Trạng thái sau" },
             { "QuantityBefore", "SL trước thao tác" }, { "QuantityAfter", "SL sau thao tác" },
             { "DocumentNo", "Số chứng từ" }, { "ActorCode", "Người thao tác" },
