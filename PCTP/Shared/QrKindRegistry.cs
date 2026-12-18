@@ -104,8 +104,10 @@ namespace PCTP.Shared
         public static string EmitPrefix(QrKind kind)
         {
             if (EmitsCanonical(kind)) return CanonicalPrefix(kind);
-            foreach (var e in Entries) if (e.Kind == kind && e.IsLegacy && e.Prefix.EndsWith("|", StringComparison.Ordinal)) return e.Prefix;
-            return CanonicalPrefix(kind);
+            foreach (var e in Entries)
+                if (e.Kind == kind && e.IsLegacy && e.Prefix.EndsWith("|", StringComparison.Ordinal))
+                    return e.Prefix;
+            throw new InvalidOperationException("Chưa bật phát hành tiền tố chuẩn cho loại QR " + kind + "; không có alias cũ tương thích để phát hành an toàn.");
         }
 
         /// <summary>Dựng QR tem: <c>&lt;tiền tố&gt;|&lt;mã lô&gt;|&lt;STT&gt;</c>, cùng khuôn cho mọi loại tem. Mã lô ghép (GH-...) đặt đúng vị trí mã lô.</summary>
