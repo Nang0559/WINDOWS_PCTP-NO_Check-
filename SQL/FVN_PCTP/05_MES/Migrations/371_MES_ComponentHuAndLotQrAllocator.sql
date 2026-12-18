@@ -164,7 +164,7 @@ DECLARE @Shared362 int; EXEC MES.usp_FVN_Tem_NextTemNo @SiteCode=@SiteCode,@LotC
              IF LEN(@TargetQr) > 120 THROW 61461, ''QR tem con vượt 120 ký tự.'', 1;';
  SET @New=N'SET @TargetMergedLotCode=@SourceMergedLotCode; SET @QrLotCode=COALESCE(@SourceMergedLotCode,@LotNo); SET @AllocatedMergedLotCode=NULL; SET @AllocatedQr=NULL;
              EXEC MES.usp_FVN_HandlingUnit_AllocateQr @SiteCode=@SiteCode,@OperationId=NULL,@LotType=''RAW'',
-                  @LotCode=COALESCE(@SourceMergedLotCode,@LotNo),@MergedLotCode=@AllocatedMergedLotCode OUTPUT,
+                  @LotCode=@QrLotCode,@MergedLotCode=@AllocatedMergedLotCode OUTPUT,
                   @QrPayload=@AllocatedQr OUTPUT,@TemNo=@NextTemNo OUTPUT;
              IF @AllocatedQr IS NOT NULL
              BEGIN SET @TargetQr=@AllocatedQr; SET @TargetMergedLotCode=COALESCE(@AllocatedMergedLotCode,@SourceMergedLotCode); END
