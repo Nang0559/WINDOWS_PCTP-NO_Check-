@@ -54,7 +54,7 @@ BEGIN TRY
 
  /* 1. Single component HU split: preserve source merged-lot lineage. */
  SET @Old=N'@ProductionLotCode nvarchar(120),@EffectiveQty decimal(19,6),@PartQty decimal(19,6),';
- SET @New=N'@ProductionLotCode nvarchar(120),@SourceMergedLotCode nvarchar(120),@AllocatedMergedLotCode nvarchar(120),@AllocatedQr nvarchar(120),@TargetMergedLotCode nvarchar(120),@EffectiveQty decimal(19,6),@PartQty decimal(19,6),';
+ SET @New=N'@ProductionLotCode nvarchar(120),@SourceMergedLotCode nvarchar(120),@AllocatedMergedLotCode nvarchar(120),@AllocatedQr nvarchar(120),@TargetMergedLotCode nvarchar(120),@QrLotCode nvarchar(120),@EffectiveQty decimal(19,6),@PartQty decimal(19,6),';
  EXEC dbo.usp_FVN_371_PatchProc N'MES.usp_FVN_ComponentHU_Split',@Old,@New,N'/* 371_SPLIT_VARS */';
  SET @Old=N'@PartNo=c.PartNo,@LotId=c.MaterialLotId,@ProductionLotCode=c.ProductionLotCode';
  SET @New=N'@PartNo=c.PartNo,@LotId=c.MaterialLotId,@ProductionLotCode=c.ProductionLotCode,@SourceMergedLotCode=h.MergedLotCode /* 371_SPLIT_SOURCE */';
@@ -77,10 +77,10 @@ BEGIN TRY
              SET @TargetQr=COALESCE(MES.ufn_FVN_BuildTemQr(''COMPONENT'',@LotNo,@NextTemNo),@Prefix+CONVERT(nvarchar(10),@NextTemNo));
          END;
          IF LEN(@TargetQr)>120 THROW 61216, ''Generated tem QR exceeds 120 characters.'', 1;';
- SET @New=N'SET @TargetMergedLotCode=@SourceMergedLotCode;
+ SET @New=N'SET @TargetMergedLotCode=@SourceMergedLotCode; SET @QrLotCode=COALESCE(@SourceMergedLotCode,@LotNo);
          SET @AllocatedMergedLotCode=NULL; SET @AllocatedQr=NULL;
          EXEC MES.usp_FVN_HandlingUnit_AllocateQr @SiteCode=@SiteCode,@OperationId=NULL,@LotType=''RAW'',
-              @LotCode=COALESCE(@SourceMergedLotCode,@LotNo),@MergedLotCode=@AllocatedMergedLotCode OUTPUT,
+              @LotCode=@QrLotCode,@MergedLotCode=@AllocatedMergedLotCode OUTPUT,
               @QrPayload=@AllocatedQr OUTPUT,@TemNo=@NextTemNo OUTPUT;
          IF @AllocatedQr IS NOT NULL
          BEGIN SET @TargetQr=@AllocatedQr; SET @TargetMergedLotCode=COALESCE(@AllocatedMergedLotCode,@SourceMergedLotCode); END
@@ -109,7 +109,7 @@ BEGIN TRY
 
  /* 2. Multi component split: allocate one canonical STT per child; legacy branch unchanged. */
  SET @Old=N'@Status varchar(16), @ShippedAt datetime2(3), @EffectiveQty decimal(19,6), @PartQty decimal(19,6),';
- SET @New=N'@Status varchar(16), @ShippedAt datetime2(3), @SourceMergedLotCode nvarchar(120), @AllocatedMergedLotCode nvarchar(120), @AllocatedQr nvarchar(120), @TargetMergedLotCode nvarchar(120), @EffectiveQty decimal(19,6), @PartQty decimal(19,6),';
+ SET @New=N'@Status varchar(16), @ShippedAt datetime2(3), @SourceMergedLotCode nvarchar(120), @AllocatedMergedLotCode nvarchar(120), @AllocatedQr nvarchar(120), @TargetMergedLotCode nvarchar(120), @QrLotCode nvarchar(120), @EffectiveQty decimal(19,6), @PartQty decimal(19,6),';
  EXEC dbo.usp_FVN_371_PatchProc N'MES.usp_FVN_ComponentHU_SplitMulti',@Old,@New,N'/* 371_MULTI_VARS */';
  SET @Old=N'SELECT @HuId = h.HandlingUnitId, @Status = h.HandlingUnitStatus, @ShippedAt = h.ShippedAtUtc';
  SET @New=N'SELECT @HuId = h.HandlingUnitId, @Status = h.HandlingUnitStatus, @ShippedAt = h.ShippedAtUtc, @SourceMergedLotCode=h.MergedLotCode /* 371_MULTI_SOURCE */';
@@ -129,7 +129,7 @@ BEGIN TRY
                  SET @TargetQr = COALESCE(MES.ufn_FVN_BuildTemQr(''COMPONENT'',@LotNo,@NextTemNo),@Prefix + CONVERT(nvarchar(10), @NextTemNo));
              END;
              IF LEN(@TargetQr) > 120 THROW 61461, ''QR tem con vượt 120 ký tự.'', 1;';
- SET @New=N'SET @TargetMergedLotCode=@SourceMergedLotCode; SET @AllocatedMergedLotCode=NULL; SET @AllocatedQr=NULL;
+ SET @New=N'SET @TargetMergedLotCode=@SourceMergedLotCode; SET @QrLotCode=COALESCE(@SourceMergedLotCode,@LotNo); SET @AllocatedMergedLotCode=NULL; SET @AllocatedQr=NULL;
              EXEC MES.usp_FVN_HandlingUnit_AllocateQr @SiteCode=@SiteCode,@OperationId=NULL,@LotType=''RAW'',
                   @LotCode=COALESCE(@SourceMergedLotCode,@LotNo),@MergedLotCode=@AllocatedMergedLotCode OUTPUT,
                   @QrPayload=@AllocatedQr OUTPUT,@TemNo=@NextTemNo OUTPUT;
