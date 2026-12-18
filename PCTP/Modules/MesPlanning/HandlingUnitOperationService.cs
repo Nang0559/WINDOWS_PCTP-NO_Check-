@@ -250,7 +250,18 @@ ORDER BY MES.ufn_FVN_FgLotFifoKey(ml.LotNo),ml.LotNo,c.MaterialLotId;",
             List<Source> sources = qrs.Select(q => ResolveSource(site, q)).ToList();
             if (sources.Select(s => s.PartNo).Distinct(StringComparer.OrdinalIgnoreCase).Count() != 1)
                 throw new InvalidOperationException("Các thùng ghép phải cùng một mã hàng.");
-            // Cùng LOT hay khác LOT đều được ghép; chỉ cần tổng không vượt quy cách (kiểm ở đây và ở SQL Post).
+
+            // Chặn ngay tại service dùng chung, không phụ thuộc màn hình gọi:
+            // cùng một LOT chỉ được ghép các thùng lẻ; không cho chọn 2 thùng nguyên.
+            var selectedLotIds = sources.SelectMany(s => s.Lines.Select(l => l.MaterialLotId)).Distinct().ToList();
+            if (selectedLotIds.Count == 1)
+            {
+                long lotId = selectedLotIds[0];
+                string sameLotProblem = CartonMergeRules.CheckSameLot(
+                    ResolveLotNo(lotId), ResolvePackQty(lotId), sources.Select(s => s.Quantity));
+                if (sameLotProblem != null) throw new InvalidOperationException(sameLotProblem);
+            }
+
             // Tổng số lượng theo từng LOT của mọi thùng nguồn: thùng đầu ra mang đúng các LOT này (cân bằng theo từng LOT ở SQL).
             var perLot = new SortedDictionary<long, decimal>();
             foreach (Source src in sources)
