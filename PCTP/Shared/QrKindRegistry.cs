@@ -198,10 +198,21 @@ namespace PCTP.Shared
         {
             if (kind == QrKind.PalletOrProcess) return CanonicalPrefix(kind) + "PalletNo hoặc " + CanonicalPrefix(kind) + "LabelCode|LOT|OperationNo";
             if (kind == QrKind.ComponentMergedLabel) return AcceptedPrefixes(kind)[0] + "ID";
-            var formats = new System.Collections.Generic.List<string>();
-            foreach (var prefix in AcceptedPrefixes(kind))
-                formats.Add(prefix + "LOT|STT");
-            return string.Join(" / ", formats.ToArray());
+            if (kind == QrKind.FinishedGood)
+            {
+                string legacy = null;
+                foreach (var entry in Entries)
+                    if (entry.Kind == kind && entry.IsLegacy) { legacy = entry.Prefix; break; }
+                return CanonicalPrefix(kind) + "LOT|STT" + (legacy == null ? string.Empty : " hoặc " + legacy + "<GUID>");
+            }
+            if (kind == QrKind.Component)
+            {
+                string legacy = null;
+                foreach (var entry in Entries)
+                    if (entry.Kind == kind && entry.IsLegacy) { legacy = entry.Prefix; break; }
+                return CanonicalPrefix(kind) + "LOT|STT" + (legacy == null ? string.Empty : " hoặc " + legacy + "LOT[|STT]");
+            }
+            return CanonicalPrefix(kind) + "LOT|STT";
         }
 
         /// <summary>Mã lô ghép có tiền tố cố định <c>GH-</c>; LotNo thật không bao giờ bắt đầu bằng tiền tố này.</summary>
