@@ -294,7 +294,7 @@ namespace PCTP.Modules.KhoLinhKien.UI
             try
             {
                 string template = ComponentLabelCatalog.CartonCode;
-                HandlingUnitOperationDraft draft = HandlingUnitOperationService.DraftTopUpMerge(_site, _hostQr, Txt(d, "QrPayload"), take, reason.Trim(),
+                HandlingUnitOperationDraft draft = HandlingUnitOperationService.DraftMergeTopUp(_site, _hostQr, Txt(d, "QrPayload"), take, reason.Trim(),
                     _attemptKey, template, PCTP.Shared.Labels.LabelLayoutStore.GetVersion(template));
                 bool posted = ComponentTemLabelPrinter.PrintAndPostDraft(this, _service, _site, draft, "Tem ghép thùng linh kiện",
                     "Tem mới chưa in xong; hủy chứng từ, các thùng nguồn giữ nguyên.");

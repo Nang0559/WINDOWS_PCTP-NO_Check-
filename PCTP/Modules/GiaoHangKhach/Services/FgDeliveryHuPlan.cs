@@ -117,9 +117,6 @@ namespace PCTP.Modules.GiaoHangKhach.Services
                 if (p.Action == "WHOLE" && p.Take != p.Eff)
                     return plan.Mh + ": thùng LOT " + p.LotNo + " lấy nguyên thùng nhưng số lấy khác số trong thùng.";
             }
-            if (plan.Picks.Where(x => x.Action == "WHOLE" || x.Action == "SPLIT")
-                .GroupBy(x => x.LotId).Any(g => g.Count() > 1 && g.Any(x => x.Eff >= plan.PackQty.Value)))
-                return plan.Mh + ": cùng LOT chỉ được ghép các thùng lẻ; mọi thùng nguồn sau tách phải nhỏ hơn quy cách.";
             try { CartonLayout.Build(Pieces(plan), plan.PackQty.Value); }
             catch (Exception ex) { return plan.Mh + ": " + ex.Message; }
             return null;

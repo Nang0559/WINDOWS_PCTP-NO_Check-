@@ -328,10 +328,7 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
             List<DataGridViewRow> picked = Rows().ToList();
             if (picked.Count < 2) throw new InvalidOperationException("Ghép cần ít nhất 2 thùng.");
             decimal pack = _plan["PackQty"] == DBNull.Value ? 0M : Convert.ToDecimal(_plan["PackQty"], CultureInfo.InvariantCulture);
-            var duplicateLots = picked.GroupBy(r => CellText(r, ColLot), StringComparer.OrdinalIgnoreCase).Where(g => g.Count() > 1).ToList();
-            foreach (var group in duplicateLots)
-                if (pack <= 0M || group.Any(r => decimal.Parse(CellText(r, ColQty), CultureInfo.InvariantCulture) >= pack))
-                    throw new InvalidOperationException("Cùng LOT chỉ được ghép các thùng lẻ; mỗi phần thùng sau tách phải nhỏ hơn quy cách.");
+            if (pack <= 0M) throw new InvalidOperationException("Mã hàng chưa khai báo quy cách đóng gói nên không thể ghép.");
 
             foreach (DataGridViewRow r in picked)
             {

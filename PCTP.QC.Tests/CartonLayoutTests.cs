@@ -41,6 +41,43 @@ namespace PCTP.QC.Tests
             Assert.Equal(2, fullAndPartial.Count); // giữ thùng nguyên và thùng lẻ riêng, không ghép cùng LOT
         }
 
+        private static PCTP.Modules.GiaoHangKhach.Services.FgDeliveryLinePlan Plan(params (string qr, string lot, long id, decimal take, decimal eff)[] picks)
+        {
+            var plan = new PCTP.Modules.GiaoHangKhach.Services.FgDeliveryLinePlan { Mh = "M", PartNo = "P", PackQty = 50m };
+            foreach (var x in picks)
+                plan.Picks.Add(new PCTP.Modules.GiaoHangKhach.Services.FgDeliveryPick
+                { Qr = x.qr, LotNo = x.lot, LotId = x.id, Take = x.take, Eff = x.eff, Action = x.take == x.eff ? "WHOLE" : "SPLIT" });
+            return plan;
+        }
+
+        [Fact]
+        public void Planner_accepts_order_230_and_two_full_cartons_of_same_lot()
+        {
+            Assert.Null(PCTP.Modules.GiaoHangKhach.Services.FgDeliveryHuPlanner.Problem(Plan(
+                ("a1", "A", 1, 50, 50), ("a2", "A", 1, 50, 50), ("a3", "A", 1, 20, 20),
+                ("b3", "B", 2, 30, 30), ("b1", "B", 2, 50, 50), ("b2", "B", 2, 30, 50)), true));
+            Assert.Null(PCTP.Modules.GiaoHangKhach.Services.FgDeliveryHuPlanner.Problem(Plan(("a1", "A", 1, 50, 50), ("a2", "A", 1, 50, 50)), true));
+        }
+
+        [Fact]
+        public void Same_lot_partial_taken_from_full_carton_merges_with_existing_partial()
+        {
+            var boxes = CartonLayout.Build(new[] { P("a30", "A", 30), P("a50", "A", 20, 50) }, 50);
+            Assert.Single(boxes);
+            Assert.Equal(50m, boxes[0].Sum(x => x.Take));
+            Assert.Null(PCTP.Modules.GiaoHangKhach.Services.FgDeliveryHuPlanner.Problem(Plan(("a30", "A", 1, 30, 30), ("a50", "A", 1, 20, 50)), true));
+        }
+
+        [Fact]
+        public void Merge_total_is_checked_against_pack_before_any_document_is_drafted()
+        {
+            Assert.Null(CartonLayout.CheckMergeTotal(50m, new Dictionary<long, decimal> { { 1, 20m }, { 2, 30m } }));
+            Assert.Null(CartonLayout.CheckMergeTotal(50m, new Dictionary<long, decimal> { { 1, 50m } }));
+            Assert.NotNull(CartonLayout.CheckMergeTotal(50m, new Dictionary<long, decimal> { { 1, 20m }, { 2, 31m } }));
+            Assert.NotNull(CartonLayout.CheckMergeTotal(null, new Dictionary<long, decimal> { { 1, 20m } }));
+            Assert.NotNull(CartonLayout.CheckMergeTotal(0m, new Dictionary<long, decimal> { { 1, 20m } }));
+        }
+
         [Fact]
         public void Same_qr_can_supply_multiple_lots_and_split_preserves_each_lot()
         {

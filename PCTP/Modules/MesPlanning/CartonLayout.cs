@@ -111,12 +111,23 @@ namespace PCTP.Modules.MesPlanning
             {
                 if (box.Sum(p => p.Take) > pack)
                     throw new InvalidOperationException("Thùng kết quả vượt quy cách đóng gói " + pack.ToString("0.######") + ".");
-                if (box.Select(p => p.LotNo).Distinct(StringComparer.OrdinalIgnoreCase).Count() == 1
-                    && box.Select(p => p.Qr).Distinct(StringComparer.OrdinalIgnoreCase).Count() > 1
-                    && box.Any(p => p.OnHand >= pack))
-                    throw new InvalidOperationException("Cùng LOT chỉ được ghép các thùng lẻ; thùng nguồn sau tách phải nhỏ hơn quy cách.");
             }
             return boxes;
+        }
+
+        /// <summary>
+        /// Kiểm tổng thùng ghép trước khi lập chứng từ (không chờ SQL Post sau khi đã in tem).
+        /// Nguồn của chứng từ ghép luôn là HU sau tách nên mỗi nguồn nhỏ hơn quy cách khi tổng không vượt quy cách;
+        /// cùng LOT hay khác LOT đều được ghép. Null = hợp lệ.
+        /// </summary>
+        public static string CheckMergeTotal(decimal? pack, IDictionary<long, decimal> perLot)
+        {
+            if (!pack.HasValue || pack.Value <= 0m) return "Mã hàng chưa khai báo quy cách đóng gói nên không thể ghép.";
+            if (perLot == null || perLot.Count == 0 || perLot.Values.Any(q => q <= 0m)) return "Số lượng theo LOT của thùng ghép không hợp lệ.";
+            decimal total = perLot.Values.Sum();
+            if (total > pack.Value)
+                return "Tổng số lượng ghép " + total.ToString("0.######") + " vượt quy cách đóng gói " + pack.Value.ToString("0.######") + ".";
+            return null;
         }
 
         /// <summary>

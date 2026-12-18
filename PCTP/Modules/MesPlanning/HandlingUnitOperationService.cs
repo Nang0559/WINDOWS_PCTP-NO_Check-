@@ -250,7 +250,7 @@ ORDER BY MES.ufn_FVN_FgLotFifoKey(ml.LotNo),ml.LotNo,c.MaterialLotId;",
             List<Source> sources = qrs.Select(q => ResolveSource(site, q)).ToList();
             if (sources.Select(s => s.PartNo).Distinct(StringComparer.OrdinalIgnoreCase).Count() != 1)
                 throw new InvalidOperationException("Các thùng ghép phải cùng một mã hàng.");
-            // Cùng LOT chỉ được gộp thùng lẻ: SQL (migration 365) kiểm theo quy cách.
+            // Cùng LOT hay khác LOT đều được ghép; chỉ cần tổng không vượt quy cách (kiểm ở đây và ở SQL Post).
             // Tổng số lượng theo từng LOT của mọi thùng nguồn: thùng đầu ra mang đúng các LOT này (cân bằng theo từng LOT ở SQL).
             var perLot = new SortedDictionary<long, decimal>();
             foreach (Source src in sources)
@@ -259,6 +259,10 @@ ORDER BY MES.ufn_FVN_FgLotFifoKey(ml.LotNo),ml.LotNo,c.MaterialLotId;",
             if (perLot.Count > 1 && !IsMultiLotEnabled())
                 throw new InvalidOperationException(
                     "Các thùng thuộc nhiều LOT khác nhau nhưng chế độ HU nhiều LOT chưa được bật (MULTILOT_HU_MODE=BLOCK); chỉ ghép được các thùng cùng LOT.");
+
+            // Kiểm quy cách và tổng TRƯỚC khi lập chứng từ để không in tem rồi mới bị SQL Post từ chối.
+            string overPack = CartonLayout.CheckMergeTotal(ResolvePackQty(perLot.Keys.First()), perLot);
+            if (overPack != null) throw new InvalidOperationException(overPack);
 
             var draft = new HandlingUnitOperationDraft { OperationType = "MERGE" };
             draft.OperationId = CreateOperation(site, "MERGE", reason, idempotencyKey);
@@ -409,6 +413,19 @@ ORDER BY MES.ufn_FVN_FgLotFifoKey(ml.LotNo),ml.LotNo,c.MaterialLotId;",
                         ") không khớp SL hiệu lực (" + effective.ToString("#,##0.######", CultureInfo.CurrentCulture) + "); cần đối soát trước khi tách/ghép.");
             }
             return source;
+        }
+
+        /// <summary>Quy cách đóng gói của LOT (FG: MinCloseQty; linh kiện: PackQty đang hiệu lực) — cùng nguồn với kiểm tra của SQL Post (migration 362).</summary>
+        private static decimal? ResolvePackQty(long materialLotId)
+        {
+            DataTable t = QueryText(@"
+SELECT CASE WHEN ml.LotType='FG'
+  THEN (SELECT TOP(1) NULLIF(ic.MinCloseQty,0) FROM dbo.vFVN_PCTP_ItemCatalog ic WHERE ic.SiteCode=ml.SiteCode AND ic.Code=ml.PartNo)
+  ELSE (SELECT MAX(s.PackQty) FROM MES.FVN_ComponentPackSpec s WHERE s.SiteCode=ml.SiteCode AND s.PartNo=ml.PartNo AND s.IsActive=1) END AS PackQty
+FROM MES.FVN_MaterialLot ml WHERE ml.MaterialLotId=@MaterialLotId;",
+                cmd => cmd.Parameters.Add("@MaterialLotId", SqlDbType.BigInt).Value = materialLotId);
+            if (t.Rows.Count != 1 || t.Rows[0]["PackQty"] == DBNull.Value) return null;
+            return Convert.ToDecimal(t.Rows[0]["PackQty"], CultureInfo.InvariantCulture);
         }
 
         private static long CreateOperation(string site, string type, string reason, string key)
