@@ -12,7 +12,7 @@ namespace PCTP.Modules.NhapKho.ComponentReceiving
     public static class ComponentLabelQr
     {
         /// <summary>Tiền tố cũ, vẫn đọc được. Tiền tố sinh ra do <see cref="QrKindRegistry.EmitPrefix"/> quyết định.</summary>
-        public const string Prefix = "FVN1|";
+        public static string Prefix { get { return QrKindRegistry.EmitPrefix(QrKind.Component); } }
         public const int MaxLotLength = 120;
 
         /// <param name="requirePrefix">true: bắt buộc FVN1| (nhận hàng). false: chấp nhận thêm LOT trần (tem in tay, xuất linh kiện).</param>
@@ -21,24 +21,40 @@ namespace PCTP.Modules.NhapKho.ComponentReceiving
         {
             lotNo = string.Empty; temNo = 0; error = null;
             string text = (raw ?? string.Empty).Trim();
-            string usedPrefix = text.StartsWith(Prefix, StringComparison.OrdinalIgnoreCase) ? Prefix
-                : text.StartsWith("FVN|", StringComparison.OrdinalIgnoreCase) ? "FVN|" : null;
-            bool hasPrefix = usedPrefix != null;
-            if (requirePrefix && !hasPrefix) { error = "QR linh kiện không hợp lệ. Tem phải có định dạng FVN1|LOT hoặc FVN1|LOT|SỐ_TEM."; return false; }
-            if (hasPrefix) text = text.Substring(usedPrefix.Length).Trim();
-
-            string[] parts = text.Split('|');
-            if (parts.Length > 2) { error = "QR linh kiện không hợp lệ: chỉ được có LOT và số tem (FVN1|LOT|SỐ_TEM)."; return false; }
-            string lot = parts[0].Trim();
-            if (lot.Length == 0 || lot.Length > MaxLotLength) { error = "QR linh kiện không hợp lệ: LOT trống hoặc dài quá " + MaxLotLength + " ký tự."; return false; }
-            if (!hasPrefix && parts.Length == 2) { error = "QR linh kiện không hợp lệ: thiếu tiền tố FVN1|."; return false; }
-
-            int tem = 0;
-            if (parts.Length == 2)
+            QrKind kind = QrKindRegistry.Classify(text);
+            bool hasPrefix = kind == QrKind.Component;
+            if (requirePrefix && !hasPrefix)
             {
-                string t = parts[1].Trim();
-                if (t.Length == 0 || t.Length > 9 || !AllDigits(t) || !int.TryParse(t, out tem) || tem <= 0)
-                { error = "QR linh kiện không hợp lệ: số tem phải là số nguyên dương."; return false; }
+                error = "QR linh kiện không hợp lệ. Tem phải có định dạng " + QrKindRegistry.FormatHint(QrKind.Component) + ".";
+                return false;
+            }
+
+            string lot;
+            int tem;
+            if (hasPrefix)
+            {
+                if (!QrKindRegistry.TryParseTem(text, out kind, out lot, out tem))
+                {
+                    error = "QR linh kiện không hợp lệ. Định dạng được chấp nhận: " + QrKindRegistry.FormatHint(QrKind.Component) + ".";
+                    return false;
+                }
+            }
+            else
+            {
+                if (text.IndexOf('|') >= 0)
+                {
+                    error = "QR linh kiện không hợp lệ: thiếu tiền tố hoặc sai cấu trúc.";
+                    return false;
+                }
+                lot = text;
+                tem = 0;
+            }
+
+            lot = lot.Trim();
+            if (lot.Length == 0 || lot.Length > MaxLotLength)
+            {
+                error = "QR linh kiện không hợp lệ: LOT trống hoặc dài quá " + MaxLotLength + " ký tự.";
+                return false;
             }
             lotNo = lot; temNo = tem;
             return true;
