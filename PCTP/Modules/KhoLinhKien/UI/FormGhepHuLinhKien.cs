@@ -8,6 +8,7 @@ using DevExpress.XtraGrid;
 using DevExpress.XtraGrid.Views.Grid;
 using PCTP.Infrastructure.Security;
 using PCTP.Security;
+using PCTP.Shared.MesControls;
 using PCTP.Modules.KhoLinhKien;
 
 namespace PCTP.Modules.KhoLinhKien.UI
@@ -34,7 +35,6 @@ namespace PCTP.Modules.KhoLinhKien.UI
         public FormGhepHuLinhKien(IComponentPurchaseOrderService po)
         {
             _po = po ?? throw new ArgumentNullException(nameof(po));
-            AuthorizationGuard.DemandAction("HU.COMPONENT.MERGE", "CREATE");
             _view = FvnGridLocalizer.Attach(new GridView(_grid));
             Text = "GHÉP HU LINH KIỆN - CHỌN PO";
             StartPosition = FormStartPosition.CenterParent;
