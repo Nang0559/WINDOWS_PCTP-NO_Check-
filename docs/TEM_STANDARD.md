@@ -1,32 +1,21 @@
-# Chuẩn tem QR PCTP — trang điều hướng
+# Chuẩn tem PCTP — trang điều hướng chính thức
 
-> **Tài liệu chuẩn duy nhất:** [PCTP Unified Label Standard — QR Hybrid](architecture/UNIFIED_LABEL_STANDARD.md).
+> **Chỉ có một hướng triển khai:** [PCTP Unified Label Standard — QR Hybrid](architecture/UNIFIED_LABEL_STANDARD.md).
 
-Toàn bộ quy định có thẩm quyền về LabelId, QR Hybrid/FVN3, payload, tem CARTON/PALLET, quy cách đóng gói, quan hệ pallet-carton, split/merge, tồn kho, lifecycle, API, legacy compatibility, security và acceptance tests nằm trong tài liệu trên.
+## Quy định bắt buộc
 
-## Quyết định hiện hành
+- Chỉ phát hành và chấp nhận QR theo envelope `FVN3|` và schema/version được định nghĩa trong tài liệu chuẩn.
+- Không duy trì tương thích tem/QR PCTP cũ; không fallback parser, không phát hành grammar cũ, không chuyển đổi/mapping QR cũ.
+- CARTON và PALLET dùng chung contract, phân biệt bằng LabelType.
+- LabelId toàn cục, bất biến, không tái sử dụng. ORIGINAL cấp ID mới; REPRINT giữ nguyên LabelId và payload.
+- Một HU chỉ chứa một Site + PartNo + MaterialLotId. Không multi-LOT HU/pallet.
+- Pallet chứa carton; pack/unpack chỉ đổi quan hệ cha-con. Split/merge tuân theo lifecycle và lineage trong chuẩn.
+- Inventory là ledger/balance theo Site + Location + LOT; tem/carton không phải nguồn tồn độc lập.
+- Mọi module phải dùng chung allocator, lifecycle, operation, packaging spec và print service.
 
-- PCTP sử dụng QR Hybrid: QR chứa snapshot cơ bản có thể đọc offline; API cung cấp trạng thái động và lịch sử.
-- LabelId duy nhất toàn cục, bất biến; ORIGINAL cấp ID mới, REPRINT giữ nguyên ID và payload.
-- CARTON và PALLET dùng chung schema/payload contract, phân biệt bằng LabelType.
-- Mỗi HU hiện tại chỉ có một Site + PartNo + MaterialLotId. Không cho phép HU/pallet multi-LOT.
-- Split/Merge tạo identity mới cho HU đầu ra; HU nguồn RETIRED. Pack/Unpack chỉ thay quan hệ cha-con và giữ LabelId carton.
-- Tồn kho lấy từ inventory ledger/balance theo Site + Location + LOT; tem không phải nguồn tồn.
-- `FVN3|` là canonical envelope được phê duyệt về kiến trúc, nhưng **chưa được coi là đã bật phát hành trên production**. Chỉ cutover sau khi parser, writer, printer, API và acceptance tests đạt.
+## Tài liệu được phép dùng
 
-## QR legacy cần tiếp tục tương thích
+1. **[UNIFIED_LABEL_STANDARD.md](architecture/UNIFIED_LABEL_STANDARD.md)** — nguồn chuẩn duy nhất về nghiệp vụ và contract tem/QR.
+2. **[HANDLING_UNIT_LIFECYCLE.md](architecture/HANDLING_UNIT_LIFECYCLE.md)** — tài liệu triển khai lifecycle HU; chỉ bổ sung chi tiết kỹ thuật, không được tạo contract tem khác.
 
-Các grammar cũ được mô tả và quy định chi tiết trong tài liệu chuẩn:
-
-- `FVN1|`, `FVN|`, `FVNFG|`, `FVNWIP|`
-- `FVN-HU:<GUID>`
-- `FVN2|` (pallet / operation có grammar riêng)
-- `FVNG|` (tham chiếu bản ghi ghép cũ; chỉ đọc)
-- `GH-` (giá trị LOT, không phải prefix)
-- Tem khách hàng theo cấu hình riêng
-
-Không tự suy đoán hoặc chuyển đổi QR legacy khi chưa có mapping được xác minh.
-
-## Tài liệu trạng thái triển khai
-
-`docs/QR_PREFIX_CUTOVER_STATUS.md` chỉ ghi tình trạng code/migration/cutover và blocker; không được dùng để định nghĩa một chuẩn tem khác. `docs/architecture/HANDLING_UNIT_LIFECYCLE.md` mô tả lifecycle HU và phải tuân thủ các invariant trong tài liệu chuẩn.
+Không dùng tài liệu kế hoạch/đánh giá/cutover/prefix cũ làm căn cứ thiết kế hoặc code. Nếu phát hiện tài liệu khác mâu thuẫn, cập nhật hoặc xóa tài liệu đó; không tạo thêm biến thể chuẩn.
