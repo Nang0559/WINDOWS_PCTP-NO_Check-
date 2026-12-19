@@ -1,4 +1,6 @@
-# PCTP QR LOT format — confirmed business contract
+# Legacy PCTP QR LOT format — confirmed business contract
+
+> Tài liệu này chỉ đặc tả grammar QR LOT/tem tổng/tem hộp legacy đã xác nhận (V1 và LOT layout catalog). Đây **không phải** chuẩn định danh LabelId/QR Hybrid mới và không thay thế `docs/architecture/UNIFIED_LABEL_STANDARD.md`. Tiếp tục dùng làm fixture/contract cho parser legacy và tương thích tem khách hàng hiện hữu.
 
 Status: V1 business field layout confirmed by the operator on 2026-10-30; dynamic layouts are governed by the published MES LOT Layout catalog (migrations 163–169). This document defines the V1 fixture and the cross-version parser contract.
 
