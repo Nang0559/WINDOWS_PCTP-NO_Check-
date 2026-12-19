@@ -2,9 +2,13 @@
 
 Branch: `feature/unified-carton-lifecycle`
 
-## Decision
+## Scope and authority
 
-The canonical MES carton/tag shapes remain:
+This file is an implementation/cutover status report only. The approved target contract for new labels is `docs/architecture/UNIFIED_LABEL_STANDARD.md` (QR Hybrid/FVN3). The current code/database may still emit legacy/canonical pre-Hybrid formats described below; this is a deployment fact, not a competing architecture decision. FVN3 is not considered production-enabled until its parser, writer, printer, API and acceptance gates are implemented and verified.
+
+## Current implementation status (legacy formats)
+
+The currently deployed/implemented MES carton/tag shapes remain:
 
 - Component: `FVN|LOT|STT`
 - Finished good: `FVNFG|LOT|STT`
