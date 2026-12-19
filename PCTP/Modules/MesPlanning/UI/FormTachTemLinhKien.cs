@@ -532,7 +532,7 @@ namespace PCTP.Modules.MesPlanning.UI
             finally
             {
                 UseWaitCursor = false;
-                _btnSplit.Enabled = UserSession.Current != null && UserSession.Current.HasPermission("MES.COMPONENT_ISSUE", "CONFIRM");
+                _btnSplit.Enabled = UserSession.Current != null && UserSession.Current.HasPermission("HU.COMPONENT.SPLIT", "CREATE") && UserSession.Current.HasPermission("HU.COMPONENT", "PRINT");
             }
             _lblStatus.Text = "Đã tách " + ok + "/" + todo.Count + " thùng" + (failed > 0 ? "; " + failed + " thùng lỗi (xem cột Trạng thái)." : ".");
         }
