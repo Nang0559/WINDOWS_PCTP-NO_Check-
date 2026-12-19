@@ -193,7 +193,7 @@ namespace PCTP.Modules.MesPlanning.UI
             btnReprintNew.Click += (s, e) => ReprintSplit();
             btnReprint.Click += (s, e) => ReprintSource();
             btnRemove.Click += (s, e) => RemoveRow();
-            _btnSplit.Enabled = UserSession.Current != null && UserSession.Current.HasPermission("HU.COMPONENT", "CREATE");
+            _btnSplit.Enabled = UserSession.Current != null && UserSession.Current.HasPermission("HU.COMPONENT", "CREATE") && UserSession.Current.HasPermission("HU.COMPONENT", "PRINT");
             actions.Controls.Add(btnClose);
             actions.Controls.Add(_btnSplit);
             actions.Controls.Add(btnReprintNew);
