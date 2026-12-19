@@ -1,17 +1,27 @@
-# PCTP Unified Label Standard — QR Hybrid
+# FVN Universal Label Standard — FVN3 QR Hybrid
 
-> **ĐÂY LÀ TÀI LIỆU CHUẨN DUY NHẤT (Single Source of Truth)** cho định danh, QR, nội dung tem, đóng gói, split/merge, tồn kho, API và vòng đời tem CARTON/PALLET trong PCTP.
+> **ĐÂY LÀ TÀI LIỆU CHUẨN DUY NHẤT (Single Source of Truth)** cho định danh, QR, nội dung tem, đóng gói, split/merge và vòng đời tem CARTON/PALLET dùng chung trong hệ sinh thái FVN. Đây là contract độc lập với PCTP, không phải chuẩn tem riêng của một ứng dụng.
 >
 > Trạng thái: **Architecture decision approved — implementation pending**. Đây là hợp đồng mục tiêu duy nhất. Không duy trì, đọc, phát hành hoặc chuyển đổi tương thích bất kỳ grammar tem/QR PCTP cũ nào. Khi triển khai chuẩn này, các QR PCTP cũ không thuộc contract mới và phải bị từ chối.
 
 ## 1. Mục tiêu và phạm vi
 
-PCTP sử dụng **một chuẩn tem duy nhất** cho linh kiện, WIP và FG có quản lý Handling Unit. Mọi module dùng chung định danh, payload, quy cách đóng gói và lifecycle service; không tự tạo QR, tự đánh số hoặc tự xử lý split/merge.
+FVN3 là **chuẩn định danh và trao đổi dữ liệu tem dùng chung**, không thuộc riêng PCTP. PCTP, MES, WMS, ERP và ứng dụng đối tác có thể cùng đọc và sử dụng tem FVN3 nếu tuân thủ contract và được cấp quyền phù hợp.
+
+Cần phân biệt rõ ba lớp:
+
+1. **FVN3 Label Standard (tài liệu này):** quy định cấu trúc QR, LabelId, snapshot, loại tem, quy tắc đóng gói và lifecycle. Chuẩn không yêu cầu consumer phải biết cấu trúc database hay code nội bộ PCTP.
+2. **FVN Label Service:** dịch vụ dùng chung quản lý định danh và là nguồn xác thực trạng thái tem hiện tại. Dịch vụ cung cấp API ổn định cho các ứng dụng; các consumer không truy cập trực tiếp database của PCTP hoặc database nội bộ của dịch vụ.
+3. **Consumer applications:** PCTP WinForms, MES, WMS, ERP hoặc ứng dụng bên ngoài. Các ứng dụng có thể tự giải mã QR offline; khi cần dữ liệu động hoặc thực hiện nghiệp vụ thì gọi API của FVN Label Service theo quyền.
+
+PCTP có thể là ứng dụng đầu tiên triển khai và vận hành FVN Label Service. Tuy nhiên, service phải có ranh giới API, contract và nghiệp vụ độc lập với PCTP để có thể triển khai cùng máy chủ ban đầu rồi tách sang máy chủ riêng mà không đổi QR hoặc cách tích hợp.
+
+Mọi hệ thống phát hành hoặc thay đổi trạng thái tem phải đi qua FVN Label Service (hoặc các command API được service ủy quyền); consumer chỉ đọc snapshot không được tự cấp LabelId hay tự sửa trạng thái.
 
 Chuẩn phải đáp ứng:
 1. Tem giấy thể hiện rõ PartNo, LOT, Quantity/Uom, loại bao bì và LabelId.
 2. QR chứa snapshot cơ bản, có thể đọc offline.
-3. Khi online, API cung cấp lifecycle, vị trí hiện tại, quan hệ bao gói và lịch sử.
+3. Khi online, FVN Label Service API cung cấp lifecycle, vị trí hiện tại, quan hệ bao gói và lịch sử theo quyền.
 4. Inventory được quản lý theo Site + Location + LOT; carton/tem là đơn vị truy xuất và đóng gói, không phải sổ tồn độc lập.
 
 Phạm vi gồm tem CARTON/BOX và PALLET/CASE, ORIGINAL/REPRINT, pack/unpack, split/merge, void, giao hàng và truy xuất lineage. Tem khách hàng là dữ liệu/định dạng riêng theo yêu cầu khách hàng; không phải một chuẩn QR PCTP thứ hai và không được làm thay đổi contract LabelId nội bộ.
@@ -163,11 +173,30 @@ Hai trục độc lập:
 
 REPRINT giữ nguyên LabelId và payload, tạo print event mới kèm reason. RETIRED là HU nguồn đã được thay thế; VOID không xóa identity/history. SHIPPED/CONSUMED khác RETIRED. Terminal label scan phải trả trạng thái terminal/replacement; không tái sử dụng LabelId.
 
-## 10. API cho hệ thống ngoài
+## 10. FVN Label Service API — tích hợp đa hệ thống
+
+### 10.1. Vai trò và ranh giới
+
+API trong tài liệu này là **API của FVN Label Service**, không mặc định là API nội bộ của PCTP. PCTP chỉ là một consumer/ứng dụng vận hành service. MES, WMS, ERP hoặc hệ thống đối tác có thể gọi cùng contract mà không cần kết nối trực tiếp vào database hay phụ thuộc cấu trúc nội bộ PCTP.
+
+Service là nguồn xác thực tập trung cho trạng thái tem hiện tại, quan hệ HU và lịch sử. Database là chi tiết triển khai phía service; không công bố SQL connection hoặc quyền truy cập database cho consumer.
+
+### 10.2. Hai cách sử dụng tem
+
+- **Đọc offline:** consumer giải mã FVN3 QR và sử dụng snapshot bất biến (LabelId, LabelType, PartNo, LotNo, Quantity, Uom, Site, IssuedAt, PackageSpec). Không cần kết nối PCTP hoặc Label Service để đọc các trường này.
+- **Resolve online:** consumer gọi FVN Label Service để xác minh tem còn hiệu lực và lấy LifecycleState, CurrentLocation, Parent/Children, replacement lineage, history hoặc thông tin inventory được phép xem. Snapshot QR không thay thế xác minh online.
+
+Nếu service không khả dụng, consumer có thể hiển thị snapshot nhưng phải đánh dấu trạng thái là **chưa xác minh**. Không được suy luận tem vẫn active, vẫn ở vị trí cũ hoặc cho phép nghiệp vụ ghi tồn/chuyển kho chỉ dựa trên QR offline.
+
+### 10.3. Endpoint đọc
 
 Resolve: `GET /api/v1/labels/{labelId}`
 
 History: `GET /api/v1/labels/{labelId}/history`
+
+Các endpoint được expose bởi FVN Label Service. Hostname/base URL được cấu hình theo môi trường (LAN/VPN/đối tác), không hard-code hostname PCTP vào QR hoặc client. API versioning độc lập với QR schema versioning.
+
+### 10.4. Response resolve
 
 Response resolve minh họa:
 
@@ -192,17 +221,36 @@ Response resolve minh họa:
 }
 ```
 
-API dùng HTTPS, authentication/authorization theo client/Site/resource scope, audit, rate limit, pagination, correlation ID và error contract ổn định. Không cho hệ thống ngoài truy cập SQL trực tiếp. Không nhầm biết LabelId với có quyền xem dữ liệu.
+API dùng HTTPS, authentication/authorization theo client/Site/resource scope, audit, rate limit, pagination, correlation ID và error contract ổn định. Không cho consumer truy cập SQL trực tiếp. Biết LabelId không đồng nghĩa có quyền xem dữ liệu.
 
-## 11. Kiến trúc dịch vụ dùng chung
+### 10.5. Command API và quyền sở hữu nghiệp vụ
+
+Các thao tác phát hành, reprint, pack/unpack, split/merge, void hoặc thay đổi lifecycle phải được thực hiện qua command API của FVN Label Service và chịu kiểm tra quyền, idempotency, concurrency và audit. Consumer không được tự tạo LabelId hoặc ghi trạng thái vào database. API command cụ thể sẽ được đặc tả ở giai đoạn thiết kế service; không suy diễn rằng mọi thao tác nghiệp vụ đã được triển khai chỉ vì endpoint resolve đã có trong contract.
+
+## 11. Kiến trúc FVN Label Service dùng chung
+
+### 11.1. Ranh giới kiến trúc
+
+FVN Label Service là logical service độc lập. Ở giai đoạn đầu, service có thể được host cùng máy chủ với PCTP và dùng SQL Server hiện tại; điều đó không làm cho API trở thành API riêng của PCTP. Khi triển khai thực tế cần tách service process/deployment boundary, API contract và quyền truy cập dữ liệu. Consumer chỉ giao tiếp qua API được công bố.
+
+### 11.2. Thành phần nghiệp vụ
 
 - LabelIdentityService/QrIdentityAllocator: cấp LabelId, encode/decode FVN3, idempotency.
 - HandlingUnitLifecycleService: Create, Pack, Unpack, Split, Merge, Seal, Void, Resolve.
 - PackagingSpecService: resolve version/effective date và snapshot.
 - LabelPrintService: ORIGINAL, REPRINT, print status/audit.
 - HandlingUnitOperationService: DRAFT, validate, create output, POST/cancel, concurrency.
-- LabelQuery/API service: resolve/history.
+- LabelQuery/API service: resolve/history và command API theo quyền.
 - Inventory integration: chỉ ghi movement khi có biến động tồn vật lý.
+
+### 11.3. Quy tắc tích hợp consumer
+
+- Consumer phải dùng đúng FVN3 schema/version; không tự diễn giải biến thể hoặc tạo QR riêng.
+- Consumer được decode snapshot offline mà không cần gọi PCTP.
+- Khi cần current state, consumer gọi FVN Label Service; không gọi database PCTP.
+- Mỗi consumer có client identity, credential và scope riêng; phân quyền theo Site/resource/operation.
+- Không nhúng service URL, credential hoặc secret vào QR.
+- API hostname có thể thay đổi theo môi trường; contract và LabelId không thay đổi khi service được tách máy chủ.
 
 SQL bảo vệ uniqueness, one-LOT/HU, transaction, idempotency và lifecycle transitions. C# validation không thay thế SQL guard. Tất cả writer phải qua shared allocator.
 
@@ -215,8 +263,8 @@ Phân quyền cấp tem/split/merge/void/history; audit actor, client/workstatio
 1. Tạo CARTON, LabelId duy nhất, payload decode offline đúng PartNo/LOT/Qty/Uom/Site.
 2. Tạo PALLET và resolve đúng tổng quantity/carton con.
 3. Offline scan đọc đúng snapshot.
-4. API resolve trả lifecycle/current location theo quyền.
-5. API history trả đúng lineage/timeline.
+4. Consumer độc lập giải mã snapshot FVN3 mà không kết nối PCTP; API FVN Label Service resolve trả lifecycle/current location theo quyền.
+5. Consumer gọi FVN Label Service API history và nhận đúng lineage/timeline theo quyền.
 6. ORIGINAL retry cùng idempotency key không tạo tem/HU thứ hai.
 7. REPRINT giữ nguyên LabelId/payload và ghi print event.
 8. Carton split retire nguồn, cấp ID mới, bảo toàn Qty.
@@ -237,11 +285,12 @@ Phân quyền cấp tem/split/merge/void/history; audit actor, client/workstatio
 
 ## 14. Kế hoạch triển khai duy nhất
 
-1. Audit toàn bộ QR writer/parser/printer/report/SQL/job/client và loại bỏ mọi đường phát hành/đọc grammar cũ.
+1. Chốt ranh giới FVN Label Service độc lập với PCTP: API contract, service identity, ownership, deployment boundary và database access boundary.
+2. Audit toàn bộ QR writer/parser/printer/report/SQL/job/client và loại bỏ mọi đường phát hành/đọc grammar cũ.
 2. Chốt schema/version, LabelId format, Base64URL canonicalization và signature policy.
 3. Implement FVN3 encoder/decoder; parser chỉ có một contract FVN3, không fallback.
-4. Implement LabelId allocator, lifecycle/operation, packaging spec, print service và API.
-5. Chuẩn hóa tất cả module để chỉ gọi shared services; loại bỏ counter/parser/split-merge riêng.
+4. Implement FVN Label Service gồm LabelId allocator, lifecycle/operation, packaging spec, print service và API; PCTP là consumer/ứng dụng vận hành đầu tiên.
+5. Chuẩn hóa PCTP và các consumer để gọi FVN Label Service qua API; trong nội bộ service, các module dùng shared services; loại bỏ counter/parser/split-merge riêng.
 6. Migration dữ liệu cần thiết theo phương án cutover một lần; không giữ mapping tương thích QR cũ. Dữ liệu nghiệp vụ LOT/inventory vẫn được giữ theo schema dữ liệu, nhưng QR cũ không còn là định danh hợp lệ.
 7. Test SQL integration, concurrency, printer/scanner, UI journey và inventory reconciliation trên DB test.
 8. Chỉ phát hành khi toàn bộ acceptance tests đạt; không coi docs hoặc build riêng lẻ là production-ready.
@@ -249,6 +298,12 @@ Phân quyền cấp tem/split/merge/void/history; audit actor, client/workstatio
 ## 15. Quyết định kiến trúc
 
 | Chủ đề | Quyết định duy nhất |
+|---|---|
+| Phạm vi FVN3 | Chuẩn tem dùng chung trong hệ sinh thái FVN, độc lập với PCTP |
+| Dịch vụ phân giải | FVN Label Service là nguồn xác thực trạng thái tem hiện tại |
+| Vai trò PCTP | Consumer/ứng dụng vận hành đầu tiên; không phải dependency bắt buộc của QR |
+| Tích hợp consumer | Đọc snapshot offline; gọi FVN Label Service API khi cần current state/command |
+| Database | Chỉ service truy cập; consumer không truy vấn SQL trực tiếp |
 |---|---|
 | QR | FVN3 QR Hybrid |
 | QR cũ | Không hỗ trợ, không fallback, không chuyển đổi |
@@ -264,4 +319,4 @@ Phân quyền cấp tem/split/merge/void/history; audit actor, client/workstatio
 
 ## 16. Quy tắc tài liệu
 
-Tài liệu này là chuẩn duy nhất có thẩm quyền. `docs/TEM_STANDARD.md` là trang điều hướng tới tài liệu này. Tài liệu lifecycle chỉ mô tả chi tiết triển khai HU và không được định nghĩa QR/LabelId khác. Các tài liệu lịch sử, kế hoạch cũ, catalogue prefix cũ và tài liệu cutover tương thích đã bị loại khỏi bộ tài liệu chuẩn để tránh áp dụng nhầm.
+Tài liệu này là chuẩn duy nhất có thẩm quyền cho FVN3 Label Standard. `docs/TEM_STANDARD.md` là trang điều hướng tới tài liệu này. `FVN Label Service` là dịch vụ phân giải dùng chung, không đồng nghĩa với PCTP. Tài liệu lifecycle chỉ mô tả chi tiết triển khai HU/service và không được định nghĩa QR/LabelId khác. Các tài liệu lịch sử, kế hoạch cũ, catalogue prefix cũ và tài liệu cutover tương thích đã bị loại khỏi bộ tài liệu chuẩn để tránh áp dụng nhầm.
