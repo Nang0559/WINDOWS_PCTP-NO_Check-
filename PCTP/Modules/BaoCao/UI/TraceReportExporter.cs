@@ -11,7 +11,9 @@ using System.Drawing;
 using System.Globalization;
 using System.Linq;
 using System.Text.RegularExpressions;
-using SS = DevExpress.Spreadsheet;
+using OfficeOpenXml;
+using OfficeOpenXml.Style;
+using System.IO;
 using PCTP.Shared.MesControls;
 
 namespace PCTP.Modules.BaoCao.UI
@@ -131,47 +133,49 @@ namespace PCTP.Modules.BaoCao.UI
             IList<ReportGridSection> sections,
             IList<TraceTimelineNode> timeline)
         {
-            using (var workbook = new SS.Workbook())
+            using (var package = new ExcelPackage())
             {
-                workbook.BeginUpdate();
-                try
+                ExcelWorkbook workbook = package.Workbook;
+
+                ExcelWorksheet first = workbook.Worksheets.Add("Tổng quan");
+                WriteObjects(first, "TỔNG QUAN BÁO CÁO", overview ?? new List<ReportOverviewRow>(), new[] { 28, 90 });
+
+                foreach (ReportGridSection section in sections ?? new List<ReportGridSection>())
                 {
-                    SS.Worksheet first = workbook.Worksheets[0];
-                    first.Name = "Tổng quan";
-                    WriteObjects(first, "TỔNG QUAN BÁO CÁO", overview ?? new List<ReportOverviewRow>(), new[] { 28, 90 });
-
-                    foreach (ReportGridSection section in sections ?? new List<ReportGridSection>())
-                    {
-                        if (section == null || section.View == null || section.Grid == null || section.Grid.DataSource == null) continue;
-                        SS.Worksheet sheet = workbook.Worksheets.Add(UniqueName(workbook, section.SheetName));
-                        WriteGrid(sheet, section.Title, section.View);
-                    }
-
-                    List<TimelineReportRow> rows = BuildTimelineRows(timeline);
-                    if (rows.Count > 0)
-                    {
-                        SS.Worksheet sheet = workbook.Worksheets.Add(UniqueName(workbook, "Timeline"));
-                        WriteObjects(sheet, "TIMELINE TRUY VẾT: SẢN XUẤT → KHO → GIAO HÀNG", rows, null);
-                    }
+                    if (section == null || section.View == null || section.Grid == null || section.Grid.DataSource == null) continue;
+                    ExcelWorksheet sheet = workbook.Worksheets.Add(UniqueName(workbook, section.SheetName));
+                    WriteGrid(sheet, section.Title, section.View);
                 }
-                finally { workbook.EndUpdate(); }
 
-                workbook.SaveDocument(path, SS.DocumentFormat.Xlsx);
+                List<TimelineReportRow> rows = BuildTimelineRows(timeline);
+                if (rows.Count > 0)
+                {
+                    ExcelWorksheet sheet = workbook.Worksheets.Add(UniqueName(workbook, "Timeline"));
+                    WriteObjects(sheet, "TIMELINE TRUY VẾT: SẢN XUẤT → KHO → GIAO HÀNG", rows, null);
+                }
+
+                package.SaveAs(new FileInfo(path));
             }
         }
 
-        private static void WriteGrid(SS.Worksheet sheet, string title, GridView view)
+        /// <summary>Ô theo chỉ số 0-based (EPPlus dùng 1-based).</summary>
+        private static ExcelRange Xl(ExcelWorksheet sheet, int row, int col)
+        {
+            return sheet.Cells[row + 1, col + 1];
+        }
+
+        private static void WriteGrid(ExcelWorksheet sheet, string title, GridView view)
         {
             var columns = new List<GridColumn>();
             foreach (GridColumn c in view.VisibleColumns) columns.Add(c);
 
-            sheet.Cells[0, 0].Value = title;
-            sheet.Cells[0, 0].Font.Bold = true;
-            sheet.Cells[0, 0].Font.Size = 13;
+            Xl(sheet, 0, 0).Value = title;
+            Xl(sheet, 0, 0).Style.Font.Bold = true;
+            Xl(sheet, 0, 0).Style.Font.Size = 13;
 
             const int headerRow = 2;
             for (int c = 0; c < columns.Count; c++)
-                StyleHeader(sheet.Cells[headerRow, c], string.IsNullOrEmpty(columns[c].Caption) ? columns[c].FieldName : columns[c].Caption);
+                StyleHeader(Xl(sheet, headerRow, c), string.IsNullOrEmpty(columns[c].Caption) ? columns[c].FieldName : columns[c].Caption);
 
             var widths = new int[columns.Count];
             for (int c = 0; c < columns.Count; c++) widths[c] = Math.Max(8, (columns[c].Caption ?? string.Empty).Length + 2);
@@ -191,7 +195,7 @@ namespace PCTP.Modules.BaoCao.UI
                     GridColumn col = columns[c];
                     object value = view.GetRowCellValue(i, col);
                     string text = view.GetRowCellDisplayText(i, col);
-                    SS.Cell cell = sheet.Cells[row, c];
+                    ExcelRange cell = Xl(sheet, row, c);
                     if (value == null || value == DBNull.Value)
                     {
                         // ô trống
@@ -199,14 +203,14 @@ namespace PCTP.Modules.BaoCao.UI
                     else if (value is DateTime)
                     {
                         cell.Value = (DateTime)value;
-                        cell.NumberFormat = ToExcelFormat(col, "dd/MM/yyyy HH:mm:ss");
+                        cell.Style.Numberformat.Format = ToExcelFormat(col, "dd/MM/yyyy HH:mm:ss");
                     }
                     else if (IsNumeric(value))
                     {
                         double number = Convert.ToDouble(value, CultureInfo.InvariantCulture);
                         cell.Value = number;
                         string fmt = ToExcelFormat(col, null);
-                        if (fmt != null) cell.NumberFormat = fmt;
+                        if (fmt != null) cell.Style.Numberformat.Format = fmt;
                         if (hasSum[c]) sums[c] += number;
                     }
                     else if (value is bool)
@@ -227,38 +231,38 @@ namespace PCTP.Modules.BaoCao.UI
             int lastDataRow = row - 1;
             if (hasSum.Any(x => x))
             {
-                sheet.Cells[row, 0].Value = "Tổng cộng";
-                sheet.Cells[row, 0].Font.Bold = true;
+                Xl(sheet, row, 0).Value = "Tổng cộng";
+                Xl(sheet, row, 0).Style.Font.Bold = true;
                 for (int c = 0; c < columns.Count; c++)
                 {
                     if (!hasSum[c]) continue;
-                    sheet.Cells[row, c].Value = sums[c];
-                    sheet.Cells[row, c].Font.Bold = true;
+                    Xl(sheet, row, c).Value = sums[c];
+                    Xl(sheet, row, c).Style.Font.Bold = true;
                     string fmt = ToExcelFormat(columns[c], null);
-                    sheet.Cells[row, c].NumberFormat = fmt == null || fmt.IndexOf(';') >= 0 ? "#,##0" : fmt;
+                    Xl(sheet, row, c).Style.Numberformat.Format = fmt == null || fmt.IndexOf(';') >= 0 ? "#,##0" : fmt;
                 }
             }
 
-            for (int c = 0; c < columns.Count; c++) sheet.Columns[c].WidthInCharacters = widths[c];
-            sheet.FreezeRows(headerRow);
+            for (int c = 0; c < columns.Count; c++) sheet.Column(c + 1).Width = widths[c];
+            sheet.View.FreezePanes(headerRow + 2, 1);
             if (columns.Count > 0 && lastDataRow >= headerRow + 1)
-                sheet.AutoFilter.Apply(sheet.Range.FromLTRB(0, headerRow, columns.Count - 1, lastDataRow));
+                sheet.Cells[headerRow + 1, 1, lastDataRow + 1, columns.Count].AutoFilter = true;
         }
 
         /// <summary>Ghi danh sách đối tượng; tiêu đề cột lấy từ [DisplayName]. Ngày/số ghi dạng giá trị thật.</summary>
-        private static void WriteObjects<T>(SS.Worksheet sheet, string title, IList<T> data, int[] fixedWidths)
+        private static void WriteObjects<T>(ExcelWorksheet sheet, string title, IList<T> data, int[] fixedWidths)
         {
             PropertyDescriptorCollection props = TypeDescriptor.GetProperties(typeof(T));
 
-            sheet.Cells[0, 0].Value = title;
-            sheet.Cells[0, 0].Font.Bold = true;
-            sheet.Cells[0, 0].Font.Size = 13;
+            Xl(sheet, 0, 0).Value = title;
+            Xl(sheet, 0, 0).Style.Font.Bold = true;
+            Xl(sheet, 0, 0).Style.Font.Size = 13;
 
             const int headerRow = 2;
             var widths = new int[props.Count];
             for (int c = 0; c < props.Count; c++)
             {
-                StyleHeader(sheet.Cells[headerRow, c], props[c].DisplayName);
+                StyleHeader(Xl(sheet, headerRow, c), props[c].DisplayName);
                 widths[c] = Math.Max(8, props[c].DisplayName.Length + 2);
             }
 
@@ -269,18 +273,18 @@ namespace PCTP.Modules.BaoCao.UI
                 {
                     object value = props[c].GetValue(data[i]);
                     if (value == null) continue;
-                    SS.Cell cell = sheet.Cells[row, c];
+                    ExcelRange cell = Xl(sheet, row, c);
                     int length;
                     if (value is DateTime)
                     {
                         cell.Value = (DateTime)value;
-                        cell.NumberFormat = "dd/MM/yyyy HH:mm:ss";
+                        cell.Style.Numberformat.Format = "dd/MM/yyyy HH:mm:ss";
                         length = 20;
                     }
                     else if (IsNumeric(value))
                     {
                         cell.Value = Convert.ToDouble(value, CultureInfo.InvariantCulture);
-                        cell.NumberFormat = value is int ? "0" : "#,##0";
+                        cell.Style.Numberformat.Format = value is int ? "0" : "#,##0";
                         length = 10;
                     }
                     else
@@ -295,21 +299,22 @@ namespace PCTP.Modules.BaoCao.UI
             }
 
             for (int c = 0; c < props.Count; c++)
-                sheet.Columns[c].WidthInCharacters = fixedWidths != null && c < fixedWidths.Length ? fixedWidths[c] : widths[c];
-            sheet.FreezeRows(headerRow);
+                sheet.Column(c + 1).Width = fixedWidths != null && c < fixedWidths.Length ? fixedWidths[c] : widths[c];
+            sheet.View.FreezePanes(headerRow + 2, 1);
             if (fixedWidths == null && data.Count > 0 && props.Count > 0)
-                sheet.AutoFilter.Apply(sheet.Range.FromLTRB(0, headerRow, props.Count - 1, row - 1));
+                sheet.Cells[headerRow + 1, 1, row, props.Count].AutoFilter = true;
         }
 
-        private static void StyleHeader(SS.Cell cell, string text)
+        private static void StyleHeader(ExcelRange cell, string text)
         {
             cell.Value = text;
-            cell.Font.Bold = true;
-            cell.Font.Color = Color.White;
-            cell.FillColor = HeaderBack;
+            cell.Style.Font.Bold = true;
+            cell.Style.Font.Color.SetColor(Color.White);
+            cell.Style.Fill.PatternType = ExcelFillStyle.Solid;
+            cell.Style.Fill.BackgroundColor.SetColor(HeaderBack);
         }
 
-        private static string UniqueName(SS.Workbook workbook, string wanted)
+        private static string UniqueName(ExcelWorkbook workbook, string wanted)
         {
             string clean = Regex.Replace(wanted ?? "Sheet", @"[\[\]\:\*\?\/\\]", " ").Trim();
             if (clean.Length == 0) clean = "Sheet";

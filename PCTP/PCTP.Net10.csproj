@@ -1677,6 +1677,7 @@
   <ItemGroup>
     <PackageReference Include="EntityFramework" Version="6.5.1" />
     <PackageReference Include="EPPlus" Version="8.7.0" />
+    <PackageReference Include="UglyToad.PdfPig" Version="0.1.9" />
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4255-prerelease" />
     <PackageReference Include="Oracle.ManagedDataAccess.Core" Version="23.26.301" />
     <PackageReference Include="Newtonsoft.Json" Version="13.0.4" />

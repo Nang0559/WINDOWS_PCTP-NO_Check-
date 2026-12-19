@@ -4157,7 +4157,8 @@
       "Oracle.ManagedDataAccess.Core >= 23.26.301",
       "QRCoder >= 1.8.0",
       "System.Data.SqlClient >= 4.9.1",
-      "System.Linq.Dynamic.Core >= 1.7.4"
+      "System.Linq.Dynamic.Core >= 1.7.4",
+      "UglyToad.PdfPig >= 0.1.9"
     ]
   },
   "packageFolders": {
@@ -4304,6 +4305,10 @@
           "System.Linq.Dynamic.Core": {
             "target": "Package",
             "version": "[1.7.4, )"
+          },
+          "UglyToad.PdfPig": {
+            "target": "Package",
+            "version": "[0.1.9, )"
           }
         },
         "imports": [
@@ -4618,5 +4623,16 @@
         }
       }
     }
-  }
+  },
+  "logs": [
+    {
+      "code": "NU1103",
+      "level": "Error",
+      "message": "Unable to find a stable package UglyToad.PdfPig with version (>= 0.1.9)\r\n  - Found 2 version(s) in nuget.org [ Nearest version: 1.7.0-custom-5 ]\r\n  - Found 0 version(s) in Microsoft Visual Studio Offline Packages\r\n  - Found 0 version(s) in DevExpress 22.2 Local\r\n  - Found 0 version(s) in DevExpress 25.2 Local\r\n  - Found 0 version(s) in C:\\Program Files\\dotnet\\library-packs",
+      "libraryId": "UglyToad.PdfPig",
+      "targetGraphs": [
+        "net10.0-windows"
+      ]
+    }
+  ]
 }

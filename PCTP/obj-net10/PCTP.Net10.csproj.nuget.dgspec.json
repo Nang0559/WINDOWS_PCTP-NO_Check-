@@ -142,6 +142,10 @@
             "System.Linq.Dynamic.Core": {
               "target": "Package",
               "version": "[1.7.4, )"
+            },
+            "UglyToad.PdfPig": {
+              "target": "Package",
+              "version": "[0.1.9, )"
             }
           },
           "imports": [
