@@ -113,6 +113,7 @@
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/Rollback/312_ROLLBACK.sql" Link="312_ROLLBACK.sql" CopyToOutputDirectory="PreserveNewest" />
     <Compile Include="../PCTP/Shared/Labels/FvnLabelCodec.cs" Link="Sut/FvnLabelCodec.cs" />
     <Compile Include="../PCTP/Shared/Labels/FvnLabelPrintModel.cs" Link="Sut/FvnLabelPrintModel.cs" />
+    <Compile Include="../PCTP/Shared/Labels/FvnLabelPrintRouter.cs" Link="Sut/FvnLabelPrintRouter.cs" />
     <Compile Include="../PCTP/Shared/Labels/FvnLabelPrintTable.cs" Link="Sut/FvnLabelPrintTable.cs" />
     <Compile Include="../PCTP/Shared/Labels/HandlingUnitLabelData.cs" Link="Sut/HandlingUnitLabelData.cs" />
     <Compile Include="../PCTP/Shared/Labels/FvnLabelIssuer.cs" Link="Sut/FvnLabelIssuer.cs" />

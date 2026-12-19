@@ -505,6 +505,10 @@ namespace PCTP.Modules.MesPlanning.UI
 
         private static bool Print(IWin32Window owner, DataTable labels, string title)
         {
+            // UNIFIED_LABEL_STANDARD §5/#22: tem đã là QR FVN v3 in từ snapshot (từng dòng LOT/Qty/Uom), không qua mẫu cũ.
+            if (FvnLabelPrintRouter.Classify(labels) == FvnPrintRoute.Fvn)
+                return LabelReportService.PreviewAndPrint(owner, FvnLabelCatalog.Carton, FvnLabelPrintRouter.BuildFvnTable(labels), title);
+
             IList<string> overflow = ComponentPoLabelData.FindOverflow(ComponentPoLabelData.PrepareCarton(labels, DateTime.Now));
             if (overflow.Count > 0)
             {

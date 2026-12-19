@@ -326,6 +326,8 @@ namespace PCTP.Modules.KhoLinhKien
         public static bool Print(IWin32Window owner, DataTable labels, string title)
         {
             // Xem trước như Ghép LOT; chỉ trả true (để luồng ghi lịch sử in) khi người dùng thật sự bấm In.
+            if (FvnLabelPrintRouter.Classify(labels) == FvnPrintRoute.Fvn)
+                return LabelReportService.PreviewAndPrint(owner, FvnLabelCatalog.Carton, FvnLabelPrintRouter.BuildFvnTable(labels), title);
             return LabelReportService.PreviewAndPrint(owner, ComponentLabelCatalog.Carton, labels, title);
         }
     }
@@ -409,7 +411,10 @@ namespace PCTP.Modules.KhoLinhKien
             bool keepClaimUntilExpiry = false;
             try
             {
-                IList<string> overflow = ComponentPoLabelData.FindOverflow(ComponentPoLabelData.PrepareCarton(labels, DateTime.Now));
+                // Tem FVN v3 in từ snapshot bằng FvnLabelReport (tự giãn dòng LOT): không dùng kiểm tràn của mẫu cũ.
+                IList<string> overflow = FvnLabelPrintRouter.Classify(labels) == FvnPrintRoute.Fvn
+                    ? new List<string>()
+                    : ComponentPoLabelData.FindOverflow(ComponentPoLabelData.PrepareCarton(labels, DateTime.Now));
                 if (overflow.Count > 0)
                 {
                     string warn = overflow.Count + " tem có chữ không vừa ô, sẽ bị co nhỏ hoặc cắt:\r\n" +
@@ -515,8 +520,9 @@ namespace PCTP.Modules.KhoLinhKien
             bool keepClaim = false;
             try
             {
-                IList<string> overflow = ComponentPoLabelData.FindOverflow(
-                    ComponentPoLabelData.PrepareCarton(labels, DateTime.Now));
+                IList<string> overflow = FvnLabelPrintRouter.Classify(labels) == FvnPrintRoute.Fvn
+                    ? new List<string>()
+                    : ComponentPoLabelData.FindOverflow(ComponentPoLabelData.PrepareCarton(labels, DateTime.Now));
                 if (overflow.Count > 0)
                 {
                     string warning = overflow.Count + " tem có nội dung dài, có thể bị co chữ/cắt:\r\n" +
