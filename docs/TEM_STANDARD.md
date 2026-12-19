@@ -23,7 +23,7 @@
    - Thùng: OPEN → SEALED → SHIPPED; kết thúc bằng RETIRED (bị tách/ghép thay thế) hoặc VOID (hủy).
 4. In chưa xác nhận thì không ghi sổ; hủy chứng từ, thùng nguồn giữ nguyên.
 5. Tách: tổng SL đầu ra = SL thùng nguồn; thùng nguồn RETIRED; mọi đầu ra có tem mới (quy tắc chặt).
-6. Ghép: một tem `GH-` kèm bảng LOT thành phần; thùng nguồn RETIRED; không sửa LOT thành phần sau khi ghi sổ.
+6. Ghép trong mô hình HU hiện tại chỉ nhận các HU cùng Site, PartNo và MaterialLotId; HU nguồn RETIRED và HU đầu ra có LabelId/QR mới. `GH-`/`FVNG|` chỉ là định dạng legacy cần tương thích/tra cứu, không phải ngoại lệ cho phép ghép khác LOT.
 7. In lại tem (hỏng/mất) giữ nguyên QR, ghi lý do và cách xử lý tem cũ; khác với tách/ghép.
 8. Đối soát `MES.vw_FVN_LotStockVsTem` chỉ cảnh báo.
 
