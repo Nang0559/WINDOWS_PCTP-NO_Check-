@@ -473,6 +473,11 @@ ORDER BY MES.ufn_FVN_FgLotFifoKey(ml.LotNo),ml.LotNo,c.MaterialLotId;",
             if (!string.Equals(lotType, "FG", StringComparison.OrdinalIgnoreCase) && !string.Equals(lotType, "RAW", StringComparison.OrdinalIgnoreCase)) throw new UnauthorizedAccessException("Loại LOT " + lotType + " không thuộc phạm vi HU FG hoặc linh kiện (RAW).");
             AuthorizationGuard.DemandActionAndScope(function, action, "SITE", site, site);
         }
+        public static void DemandPrintPermission(long operationId)
+        {
+            DemandOperationPermission(operationId, "PRINT");
+        }
+
         private static void DemandOperationPermission(long operationId, string action)
         {
             DataTable t = QueryText("SELECT o.SiteCode,o.OperationType,COUNT(DISTINCT ml.LotType) AS LotTypeCount,MIN(ml.LotType) AS LotType FROM MES.FVN_HandlingUnitOperation o INNER JOIN MES.FVN_HandlingUnitOperationLine l ON l.OperationId=o.OperationId AND l.LineRole='SOURCE' INNER JOIN MES.FVN_MaterialLot ml ON ml.MaterialLotId=l.MaterialLotId WHERE o.OperationId=@OperationId GROUP BY o.SiteCode,o.OperationType", cmd => cmd.Parameters.Add("@OperationId", SqlDbType.BigInt).Value = operationId);
