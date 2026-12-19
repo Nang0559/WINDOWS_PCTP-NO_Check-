@@ -16,9 +16,10 @@
 - Không duy trì tương thích tem/QR PCTP cũ; không fallback parser, không phát hành grammar cũ, không chuyển đổi/mapping QR cũ.
 - CARTON và PALLET dùng chung contract, phân biệt bằng LabelType. Linh kiện/WIP/FG được phân biệt bằng LabelCategory (`COMPONENT`/`WIP`/`FG`).
 - LabelId toàn cục, bất biến, không tái sử dụng. ORIGINAL cấp ID mới; REPRINT giữ nguyên LabelId và payload.
-- Một HU chỉ chứa một Site + PartNo + MaterialLotId. Không multi-LOT HU/pallet.
+- Một HU có một Site + PartNo và có thể chứa nhiều LOT qua các dòng content riêng; CARTON/PALLET multi-LOT được phép khi PackagingSpec/khách hàng cho phép.
+- QR dùng `contents[]` để lưu từng LOT/Quantity/Uom; không dùng một `lotNo` đơn lẻ đại diện cho HU nhiều LOT.
 - Pallet chứa carton; pack/unpack chỉ đổi quan hệ cha-con. Split/merge tuân theo lifecycle và lineage trong chuẩn.
-- Inventory là ledger/balance theo Site + Location + LOT; tem/carton không phải nguồn tồn độc lập.
+- Inventory là ledger/balance theo Site + Location + LOT; tem/carton không phải nguồn tồn độc lập. Quantity trong HU phải đối soát riêng từng LOT.
 - Mọi module phải dùng chung allocator, lifecycle, operation, packaging spec và print service thông qua FVN Label Service; không tạo logic định danh/lifecycle riêng.
 
 ## Tài liệu được phép dùng
