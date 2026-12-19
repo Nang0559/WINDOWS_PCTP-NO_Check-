@@ -288,7 +288,7 @@ namespace PCTP.Modules.GiaoHangKhach.HVN
         public void ShowKiemTraMaNG(string maHang) => _phieuDialogControl.ShowKiemTraMaNG(maHang);
         public void ShowTachLot()
         {
-            using (var form = new PCTP.Modules.GiaoHangKhach.SubForm.FormTachLotGiaoHang())
+            using (var form = new PCTP.Modules.GiaoHangKhach.SubForm.FormTachLotGiaoHang(true))
                 form.ShowDialog(this);
         }
         public void ShowLoiCapNhapKho(DataTable errors) => _phieuDialogControl.ShowLoiCapNhapKho(errors, () => Enabled = false);
