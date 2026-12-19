@@ -1,4 +1,4 @@
-# FVN Universal Label Standard — FVN3 QR Hybrid
+# FVN Universal Label Standard — QR Hybrid
 
 > **ĐÂY LÀ TÀI LIỆU CHUẨN DUY NHẤT (Single Source of Truth)** cho định danh, QR, nội dung tem, đóng gói, split/merge và vòng đời tem CARTON/PALLET dùng chung trong hệ sinh thái FVN. Đây là contract độc lập với PCTP, không phải chuẩn tem riêng của một ứng dụng.
 >
@@ -6,11 +6,11 @@
 
 ## 1. Mục tiêu và phạm vi
 
-FVN3 là **chuẩn định danh và trao đổi dữ liệu tem dùng chung**, không thuộc riêng PCTP. PCTP, MES, WMS, ERP và ứng dụng đối tác có thể cùng đọc và sử dụng tem FVN3 nếu tuân thủ contract và được cấp quyền phù hợp.
+FVN là **chuẩn định danh và trao đổi dữ liệu tem dùng chung**, không thuộc riêng PCTP. PCTP, MES, WMS, ERP và ứng dụng đối tác có thể cùng đọc và sử dụng tem FVN nếu tuân thủ contract và được cấp quyền phù hợp.
 
 Cần phân biệt rõ ba lớp:
 
-1. **FVN3 Label Standard (tài liệu này):** quy định cấu trúc QR, LabelId, snapshot, loại tem, quy tắc đóng gói và lifecycle. Chuẩn không yêu cầu consumer phải biết cấu trúc database hay code nội bộ PCTP.
+1. **FVN Label Standard (tài liệu này):** quy định cấu trúc QR, LabelId, snapshot, loại tem, quy tắc đóng gói và lifecycle. Chuẩn không yêu cầu consumer phải biết cấu trúc database hay code nội bộ PCTP.
 2. **FVN Label Service:** dịch vụ dùng chung quản lý định danh và là nguồn xác thực trạng thái tem hiện tại. Dịch vụ cung cấp API ổn định cho các ứng dụng; các consumer không truy cập trực tiếp database của PCTP hoặc database nội bộ của dịch vụ.
 3. **Consumer applications:** PCTP WinForms, MES, WMS, ERP hoặc ứng dụng bên ngoài. Các ứng dụng có thể tự giải mã QR offline; khi cần dữ liệu động hoặc thực hiện nghiệp vụ thì gọi API của FVN Label Service theo quyền.
 
@@ -59,10 +59,10 @@ LabelId là định danh toàn cục, bất biến của một lần phát hành
 
 ## 4. QR Hybrid — contract duy nhất
 
-QR dùng envelope **FVN3|** + JSON UTF-8 Base64URL không padding. Payload có schema identifier và version. Parser chỉ chấp nhận đúng envelope/schema/version đã công bố; không fallback, không đoán grammar, không parse các prefix cũ.
+QR dùng envelope **FVN|** + JSON UTF-8 Base64URL không padding. Payload khai báo `schema: "FVN"` và `version: 3`. Tiền tố xác định họ định dạng; schema/version bên trong xác định contract dữ liệu. Parser dùng chung chỉ chấp nhận đúng envelope/schema/version đã công bố; không fallback, không đoán grammar.
 
 ### 4.1. Snapshot bất biến trong QR
-Gồm schema, version, LabelId, LabelType (CARTON/PALLET), PartNo, LotNo, Quantity, Uom, Site, IssuedAt và PackageSpec Code/Version khi áp dụng.
+Gồm schema, version, LabelId, LabelCategory (COMPONENT/WIP/FG), LabelType (CARTON/PALLET), PartNo, LotNo, Quantity, Uom và Site. IssuedAt và PackageSpec Code/Version có thể được bổ sung theo phiên bản contract khi được đặc tả.
 
 ### 4.2. Dữ liệu động từ API
 LifecycleState, CurrentLocation, ParentLabelId/ChildLabelIds, lịch sử operation, replacement lineage và thông tin tồn kho theo quyền. QR offline chỉ cung cấp snapshot; không thể tự cập nhật trạng thái.
@@ -72,34 +72,39 @@ LifecycleState, CurrentLocation, ParentLabelId/ChildLabelIds, lịch sử operat
 QR text có dạng:
 
 ```text
-FVN3|eyJzY2hlbWEiOiJ1cm46ZnZuOnBjdHA6aGFuZGxpbmctdW5pdC1sYWJlbCIsInZlcnNpb24iOiIxLjAifQ
+FVN|<Base64URL(JSON)>
 ```
 
-JSON sau decode:
+JSON sau khi decode:
 
 ```json
 {
-  "schema": "urn:fvn:pctp:handling-unit-label",
-  "version": "1.0",
-  "labelId": "01JQ8X7K2M9ABCDEF012345678",
+  "schema": "FVN",
+  "version": 3,
+  "labelId": "01J...",
+  "labelCategory": "COMPONENT",
   "labelType": "CARTON",
-  "huId": "7f5b4e1a-7c21-4b6f-a820-9b34f09f22c1",
-  "partNo": "ABC-001",
-  "lotNo": "26A12001",
-  "quantity": "100",
+  "partNo": "ABC001",
+  "lotNo": "LOT20261219",
+  "quantity": 100,
   "uom": "PCS",
-  "site": "HN",
-  "issuedAt": "2026-12-19T10:15:00Z",
-  "packageSpec": { "code": "PK-ABC-100", "version": "3" }
+  "site": "FVN"
 }
 ```
 
-Quantity là decimal string theo invariant culture; Uom là mã chuẩn; thời gian ISO 8601 UTC. Field names/casing là contract. Consumer không hỗ trợ schema version phải từ chối, không parse gần đúng. Không nhúng token, password, API key hoặc private key vào QR. Có thể bổ sung signature để phát hiện sửa payload; key chỉ ở server. Signature không chống photocopy, do đó API vẫn phải kiểm tra trạng thái và duplicate/replay.
+Quy ước:
+- `schema` phải bằng `FVN`; `version` là số nguyên `3` trong contract này.
+- `labelCategory` nhận một trong các giá trị `COMPONENT`, `WIP`, `FG`.
+- `labelType` mô tả hình thức Handling Unit, ví dụ `CARTON` hoặc `PALLET`; không thay thế `labelCategory`.
+- `quantity` là JSON number theo quy tắc decimal của contract; `uom` là mã đơn vị chuẩn.
+- Tên field và casing là contract. Consumer không hỗ trợ schema/version phải từ chối, không parse gần đúng.
+- Không nhúng token, password, API key hoặc private key vào QR. Có thể bổ sung signature để phát hiện sửa payload; key chỉ ở server. Signature không chống photocopy, do đó API vẫn phải kiểm tra trạng thái và duplicate/replay.
+
 
 ## 5. Nội dung tem in
 
 ### 5.1. CARTON
-Bắt buộc: tiêu đề CARTON/BOX, LabelId, PartNo, LOT, Quantity + Uom, Site và QR FVN3.
+Bắt buộc: tiêu đề CARTON/BOX, LabelId, PartNo, LOT, Quantity + Uom, Site và QR FVN.
 
 ```text
 ┌──────────────────────────────────────────────┐
@@ -109,12 +114,12 @@ Bắt buộc: tiêu đề CARTON/BOX, LabelId, PartNo, LOT, Quantity + Uom, Site
 │ Qty    : 100 PCS                             │
 │ Site   : HN                                  │
 │ LabelId: 01JQ8X7K2M9ABCDEF012345678          │
-│                 [ QR FVN3 ]                  │
+│                 [ QR FVN ]                  │
 └──────────────────────────────────────────────┘
 ```
 
 ### 5.2. PALLET
-Bắt buộc: tiêu đề PALLET/CASE, LabelId, PartNo, LOT, tổng Quantity + Uom, Site và QR FVN3. Ví dụ 10 carton × 100 PCS cùng LOT A tạo pallet hiển thị 1,000 PCS; API trả 10 carton con. Không in LOT đại diện cho nhiều LOT vì multi-LOT không được phép.
+Bắt buộc: tiêu đề PALLET/CASE, LabelId, PartNo, LOT, tổng Quantity + Uom, Site và QR FVN. Ví dụ 10 carton × 100 PCS cùng LOT A tạo pallet hiển thị 1,000 PCS; API trả 10 carton con. Không in LOT đại diện cho nhiều LOT vì multi-LOT không được phép.
 
 ## 6. Quan hệ PALLET – CARTON
 
@@ -183,7 +188,7 @@ Service là nguồn xác thực tập trung cho trạng thái tem hiện tại, 
 
 ### 10.2. Hai cách sử dụng tem
 
-- **Đọc offline:** consumer giải mã FVN3 QR và sử dụng snapshot bất biến (LabelId, LabelType, PartNo, LotNo, Quantity, Uom, Site, IssuedAt, PackageSpec). Không cần kết nối PCTP hoặc Label Service để đọc các trường này.
+- **Đọc offline:** consumer giải mã FVN QR và sử dụng snapshot bất biến (LabelId, LabelType, PartNo, LotNo, Quantity, Uom, Site, IssuedAt, PackageSpec). Không cần kết nối PCTP hoặc Label Service để đọc các trường này.
 - **Resolve online:** consumer gọi FVN Label Service để xác minh tem còn hiệu lực và lấy LifecycleState, CurrentLocation, Parent/Children, replacement lineage, history hoặc thông tin inventory được phép xem. Snapshot QR không thay thế xác minh online.
 
 Nếu service không khả dụng, consumer có thể hiển thị snapshot nhưng phải đánh dấu trạng thái là **chưa xác minh**. Không được suy luận tem vẫn active, vẫn ở vị trí cũ hoặc cho phép nghiệp vụ ghi tồn/chuyển kho chỉ dựa trên QR offline.
@@ -235,7 +240,7 @@ FVN Label Service là logical service độc lập. Ở giai đoạn đầu, ser
 
 ### 11.2. Thành phần nghiệp vụ
 
-- LabelIdentityService/QrIdentityAllocator: cấp LabelId, encode/decode FVN3, idempotency.
+- LabelIdentityService/QrIdentityAllocator: cấp LabelId, encode/decode FVN, idempotency.
 - HandlingUnitLifecycleService: Create, Pack, Unpack, Split, Merge, Seal, Void, Resolve.
 - PackagingSpecService: resolve version/effective date và snapshot.
 - LabelPrintService: ORIGINAL, REPRINT, print status/audit.
@@ -245,7 +250,7 @@ FVN Label Service là logical service độc lập. Ở giai đoạn đầu, ser
 
 ### 11.3. Quy tắc tích hợp consumer
 
-- Consumer phải dùng đúng FVN3 schema/version; không tự diễn giải biến thể hoặc tạo QR riêng.
+- Consumer phải dùng đúng FVN schema/version; không tự diễn giải biến thể hoặc tạo QR riêng.
 - Consumer được decode snapshot offline mà không cần gọi PCTP.
 - Khi cần current state, consumer gọi FVN Label Service; không gọi database PCTP.
 - Mỗi consumer có client identity, credential và scope riêng; phân quyền theo Site/resource/operation.
@@ -263,7 +268,7 @@ Phân quyền cấp tem/split/merge/void/history; audit actor, client/workstatio
 1. Tạo CARTON, LabelId duy nhất, payload decode offline đúng PartNo/LOT/Qty/Uom/Site.
 2. Tạo PALLET và resolve đúng tổng quantity/carton con.
 3. Offline scan đọc đúng snapshot.
-4. Consumer độc lập giải mã snapshot FVN3 mà không kết nối PCTP; API FVN Label Service resolve trả lifecycle/current location theo quyền.
+4. Consumer độc lập giải mã snapshot FVN mà không kết nối PCTP; API FVN Label Service resolve trả lifecycle/current location theo quyền.
 5. Consumer gọi FVN Label Service API history và nhận đúng lineage/timeline theo quyền.
 6. ORIGINAL retry cùng idempotency key không tạo tem/HU thứ hai.
 7. REPRINT giữ nguyên LabelId/payload và ghi print event.
@@ -278,7 +283,7 @@ Phân quyền cấp tem/split/merge/void/history; audit actor, client/workstatio
 16. Concurrent operation trên cùng HU chỉ một giao dịch được POST.
 17. Location move tạo inventory movement chính xác.
 18. VOID/RETIRED trả terminal/replacement state.
-19. QR cũ/unknown prefix bị từ chối; chỉ FVN3 schema/version được chấp nhận.
+19. QR cũ/unknown prefix bị từ chối; chỉ FVN schema/version được chấp nhận.
 20. Malformed Base64URL/JSON, quantity invalid hoặc signature invalid bị từ chối.
 21. Split/merge thuần bao gói không đổi inventory.
 22. Nội dung tem in khớp payload.
@@ -288,7 +293,7 @@ Phân quyền cấp tem/split/merge/void/history; audit actor, client/workstatio
 1. Chốt ranh giới FVN Label Service độc lập với PCTP: API contract, service identity, ownership, deployment boundary và database access boundary.
 2. Audit toàn bộ QR writer/parser/printer/report/SQL/job/client và loại bỏ mọi đường phát hành/đọc grammar cũ.
 2. Chốt schema/version, LabelId format, Base64URL canonicalization và signature policy.
-3. Implement FVN3 encoder/decoder; parser chỉ có một contract FVN3, không fallback.
+3. Implement FVN encoder/decoder; parser chỉ có một contract FVN, không fallback.
 4. Implement FVN Label Service gồm LabelId allocator, lifecycle/operation, packaging spec, print service và API; PCTP là consumer/ứng dụng vận hành đầu tiên.
 5. Chuẩn hóa PCTP và các consumer để gọi FVN Label Service qua API; trong nội bộ service, các module dùng shared services; loại bỏ counter/parser/split-merge riêng.
 6. Migration dữ liệu cần thiết theo phương án cutover một lần; không giữ mapping tương thích QR cũ. Dữ liệu nghiệp vụ LOT/inventory vẫn được giữ theo schema dữ liệu, nhưng QR cũ không còn là định danh hợp lệ.
@@ -299,13 +304,13 @@ Phân quyền cấp tem/split/merge/void/history; audit actor, client/workstatio
 
 | Chủ đề | Quyết định duy nhất |
 |---|---|
-| Phạm vi FVN3 | Chuẩn tem dùng chung trong hệ sinh thái FVN, độc lập với PCTP |
+| Phạm vi FVN | Chuẩn tem dùng chung trong hệ sinh thái FVN, độc lập với PCTP |
 | Dịch vụ phân giải | FVN Label Service là nguồn xác thực trạng thái tem hiện tại |
 | Vai trò PCTP | Consumer/ứng dụng vận hành đầu tiên; không phải dependency bắt buộc của QR |
 | Tích hợp consumer | Đọc snapshot offline; gọi FVN Label Service API khi cần current state/command |
 | Database | Chỉ service truy cập; consumer không truy vấn SQL trực tiếp |
 |---|---|
-| QR | FVN3 QR Hybrid |
+| QR | FVN QR Hybrid (`FVN|`, schema FVN, version 3) |
 | QR cũ | Không hỗ trợ, không fallback, không chuyển đổi |
 | Payload | Schema/version + LabelId + type + PartNo + LOT + Qty + Uom + Site + issued time |
 | LabelId | Toàn cục, bất biến, không tái sử dụng |
@@ -319,4 +324,4 @@ Phân quyền cấp tem/split/merge/void/history; audit actor, client/workstatio
 
 ## 16. Quy tắc tài liệu
 
-Tài liệu này là chuẩn duy nhất có thẩm quyền cho FVN3 Label Standard. `docs/TEM_STANDARD.md` là trang điều hướng tới tài liệu này. `FVN Label Service` là dịch vụ phân giải dùng chung, không đồng nghĩa với PCTP. Tài liệu lifecycle chỉ mô tả chi tiết triển khai HU/service và không được định nghĩa QR/LabelId khác. Các tài liệu lịch sử, kế hoạch cũ, catalogue prefix cũ và tài liệu cutover tương thích đã bị loại khỏi bộ tài liệu chuẩn để tránh áp dụng nhầm.
+Tài liệu này là chuẩn duy nhất có thẩm quyền cho FVN Label Standard. QR sử dụng tiền tố `FVN|`; schema là `FVN`, version là số nguyên `3`. `docs/TEM_STANDARD.md` là trang điều hướng tới tài liệu này. `FVN Label Service` là dịch vụ phân giải dùng chung, không đồng nghĩa với PCTP. Tài liệu lifecycle chỉ mô tả chi tiết triển khai HU/service và không được định nghĩa QR/LabelId khác. Các tài liệu lịch sử, kế hoạch cũ, catalogue prefix cũ và tài liệu cutover tương thích đã bị loại khỏi bộ tài liệu chuẩn để tránh áp dụng nhầm.
