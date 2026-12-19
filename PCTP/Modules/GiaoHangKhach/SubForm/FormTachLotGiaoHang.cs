@@ -814,6 +814,7 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
             _status.Text = text;
             _status.ForeColor = error ? Color.Firebrick : SystemColors.ControlText;
         }
+    }
 
     /// <summary>Sổ vòng đời HU thành phẩm theo Site, gồm trạng thái hiện tại, sự kiện và lineage SPLIT/MERGE.</summary>
     public sealed class FormFgHuLifecycle : XtraForm
