@@ -457,6 +457,7 @@ ORDER BY MES.ufn_FVN_FgLotFifoKey(ml.LotNo),ml.LotNo,c.MaterialLotId;",
                     throw new InvalidOperationException("Thùng " + qr.Trim() + ": tổng SL các LOT (" + source.Quantity.ToString("#,##0.######", CultureInfo.CurrentCulture) +
                         ") không khớp SL hiệu lực (" + effective.ToString("#,##0.######", CultureInfo.CurrentCulture) + "); cần đối soát trước khi tách/ghép.");
             }
+            DemandHuPermission(site, source.LotType, "VIEW");
             return source;
         }
 
