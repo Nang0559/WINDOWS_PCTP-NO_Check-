@@ -101,6 +101,7 @@
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/Rollback/315_ROLLBACK.sql" Link="315_ROLLBACK.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/372_MES_HandlingUnitSameLotPartialMerge.sql" Link="372_MES_HandlingUnitSameLotPartialMerge.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/374_MES_FvnLabelIdentityAllocator.sql" Link="374_MES_FvnLabelIdentityAllocator.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../SQL/FVN_PCTP/05_MES/Migrations/375_MES_FvnQrV3ColumnWidth.sql" Link="375_MES_FvnQrV3ColumnWidth.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/Rollback/372_ROLLBACK.sql" Link="372_ROLLBACK.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/Rollback/314_ROLLBACK.sql" Link="314_ROLLBACK.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/Diagnostics/313_PRECHECK_READONLY.sql" Link="313_PRECHECK_READONLY.sql" CopyToOutputDirectory="PreserveNewest" />
@@ -111,6 +112,7 @@
     <Compile Include="../PCTP/Shared/Labels/FvnLabelCodec.cs" Link="Sut/FvnLabelCodec.cs" />
     <Compile Include="../PCTP/Shared/Labels/FvnLabelPrintModel.cs" Link="Sut/FvnLabelPrintModel.cs" />
     <Compile Include="../PCTP/Shared/Labels/FvnLabelPrintTable.cs" Link="Sut/FvnLabelPrintTable.cs" />
+    <Compile Include="../PCTP/Shared/Labels/FvnLabelIssuer.cs" Link="Sut/FvnLabelIssuer.cs" />
     <Compile Include="../PCTP/Modules/GiaoHangKhach/Services/FgDeliveryHuPlan.cs" Link="Sut/FgDeliveryHuPlan.cs" />
     <None Include="../PCTP/Modules/GiaoHangKhach/Services/FgDeliveryHuMergeService.cs" Link="FgDeliveryHuMergeService.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/GiaoHangKhach/Services/HuOperationPrintFlow.cs" Link="HuOperationPrintFlow.source.cs" CopyToOutputDirectory="PreserveNewest" />
