@@ -167,6 +167,7 @@ ORDER BY MES.ufn_FVN_FgLotFifoKey(ml.LotNo),ml.LotNo,c.MaterialLotId;",
 
             Source src = ResolveSource(site, sourceQr);
             DemandHuPermission(site, src.LotType, "CREATE");
+            DemandHuPermission(site, src.LotType, "PRINT");
             if (src.IsMultiLot)
                 throw new InvalidOperationException("Thùng nguồn có nhiều LOT: dùng DraftSplitByLot để chia số lượng theo từng LOT.");
             if (parts.Sum() != src.Quantity)
@@ -252,6 +253,7 @@ ORDER BY MES.ufn_FVN_FgLotFifoKey(ml.LotNo),ml.LotNo,c.MaterialLotId;",
 
             List<Source> sources = qrs.Select(q => ResolveSource(site, q)).ToList();
             DemandHuPermission(site, RequireSingleLotType(sources), "CREATE");
+            DemandHuPermission(site, sources[0].LotType, "PRINT");
             if (sources.Select(s => s.PartNo).Distinct(StringComparer.OrdinalIgnoreCase).Count() != 1)
                 throw new InvalidOperationException("Các thùng ghép phải cùng một mã hàng.");
 
@@ -345,6 +347,7 @@ ORDER BY MES.ufn_FVN_FgLotFifoKey(ml.LotNo),ml.LotNo,c.MaterialLotId;",
             RequireText(labelTemplateCode, "Mã mẫu tem"); RequireText(labelTemplateVersion, "Phiên bản mẫu tem");
             Source main = ResolveSource(site, baseQr), donor = ResolveSource(site, donorQr);
             DemandHuPermission(site, RequireSingleLotType(new[] { main, donor }), "CREATE");
+            DemandHuPermission(site, main.LotType, "PRINT");
             if (main.HandlingUnitId == donor.HandlingUnitId) throw new InvalidOperationException("Hai thùng ghép phải khác nhau.");
             if (!string.Equals(main.PartNo, donor.PartNo, StringComparison.OrdinalIgnoreCase))
                 throw new InvalidOperationException("Hai thùng phải cùng mã hàng.");
