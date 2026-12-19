@@ -257,7 +257,7 @@
     <None Include="../PCTP/Shared/MesControls/FvnLookupModel.cs" Link="FvnLookupModel.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Shared/MesControls/FvnMasterLookupEdit.cs" Link="FvnMasterLookupEdit.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Shared/MesControls/FvnPartLookupEdit.cs" Link="FvnPartLookupEdit.source.cs" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="../PCTP/PCTP.csproj" Link="PCTP.csproj.source.xml" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../PCTP/PCTP.Net10.csproj" Link="PCTP.csproj.source.xml" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/155_MES_HandlingUnitAndContainerQr.sql" Link="155_MES_HandlingUnitAndContainerQr.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/156_MES_DeliveryHandlingUnitQrExactLotScan.sql" Link="156_MES_DeliveryHandlingUnitQrExactLotScan.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/IfsSync/FormLotCodeRuleAdmin.cs" Link="FormLotCodeRuleAdmin.source.cs" CopyToOutputDirectory="PreserveNewest" />
@@ -536,7 +536,6 @@
     <None Include="../PCTP.QC.UI/Invoke-PctpLiveDataProfile.ps1" Link="Invoke-PctpLiveDataProfile.source.ps1" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP.QC.UI/PctpLiveData.Common.ps1" Link="PctpLiveData.Common.source.ps1" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../docs/SCHEMA_COVERAGE_EFFECTIVE.csv" Link="SCHEMA_COVERAGE_EFFECTIVE.csv" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="../docs/FG_MANUAL_MERGE_WORKFLOW.md" Link="FG_MANUAL_MERGE_WORKFLOW.md" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../docs/HU_FG_14_ITEM_READINESS.md" Link="HU_FG_14_ITEM_READINESS.md" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Diagnostics/HuFg14ItemReadiness_READONLY.sql" Link="HuFg14ItemReadiness_READONLY.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/06_Programmability/LegacyCandidates/QR/Usp_Qrcode_LUU_PHIEU_RetireUnsafeLegacy.sql" Link="Usp_Qrcode_LUU_PHIEU_RetireUnsafeLegacy.sql" CopyToOutputDirectory="PreserveNewest" Condition="Exists('../SQL/FVN_PCTP/06_Programmability/LegacyCandidates/QR/Usp_Qrcode_LUU_PHIEU_RetireUnsafeLegacy.sql')" />

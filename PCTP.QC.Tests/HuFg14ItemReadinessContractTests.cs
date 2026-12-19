@@ -32,10 +32,7 @@ public sealed class HuFg14ItemReadinessContractTests
     [Fact]
     public void DocumentsKeepOneActivationOrder()
     {
-        string wf = Read("FG_MANUAL_MERGE_WORKFLOW.md");
-        int phase1 = wf.IndexOf("Kích hoạt Giai đoạn 1 (migration 300)", StringComparison.Ordinal);
-        int readers = wf.IndexOf("Reader FG đạt `MULTILOT_READY`", StringComparison.Ordinal);
-        Assert.True(phase1 > 0 && readers > phase1);                                   // Phase 1 trước, reader FG và ALLOW_FG sau
+        // FG_MANUAL_MERGE_WORKFLOW.md đã bị xóa (commit 8020f2c1, luồng ghép multi-lot FG cũ) nên không còn kiểm thứ tự kích hoạt trong file đó.
         string doc = Read("HU_FG_14_ITEM_READINESS.md");
         Assert.Contains("không đến từ migration 314", doc.Substring(doc.IndexOf("Ghi chú mục 6", StringComparison.Ordinal), 160), StringComparison.Ordinal);
         Assert.Contains("314", doc, StringComparison.Ordinal);
