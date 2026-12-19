@@ -284,7 +284,7 @@ namespace PCTP.Modules.KhoLinhKien.UI
             catch (Exception ex) { SetStatus("Không tải được: " + ex.GetBaseException().Message, true); }
         }
 
-        private DataRow Focused() { return _view.GetFocusedDataRow(); }
+        private new DataRow Focused() { return _view.GetFocusedDataRow(); }
 
         private void EditFocused()
         {

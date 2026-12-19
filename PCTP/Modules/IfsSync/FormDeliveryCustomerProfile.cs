@@ -460,7 +460,7 @@ namespace PCTP.Modules.IfsSync
             catch (Exception ex) { SetStatus("Không lưu được cấu hình động: " + ex.GetBaseException().Message, true); }
         }
 
-        private void Deactivate()
+        private new void Deactivate()
         {
             if (!CanEdit) { SetStatus("Bạn không có quyền ngừng profile.", true); return; }
             DataRow row = _view.GetFocusedDataRow();

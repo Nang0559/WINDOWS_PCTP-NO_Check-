@@ -20,7 +20,8 @@
     <OutputPath>bin-net10\$(Configuration)\</OutputPath>
     <Prefer32Bit>false</Prefer32Bit>
     <AutoGenerateBindingRedirects>false</AutoGenerateBindingRedirects>
-    <NoWarn>$(NoWarn);SYSLIB0011;SYSLIB0021;SYSLIB0050</NoWarn>
+    <!-- CS0618: System.Data.SqlClient (SqlConnection/SqlCommand/SqlParameter...) bị đánh dấu obsolete; tạm tắt cho tới khi chuyển sang Microsoft.Data.SqlClient. -->
+    <NoWarn>$(NoWarn);SYSLIB0011;SYSLIB0021;SYSLIB0050;CS0618</NoWarn>
   </PropertyGroup>
 
   <!-- Source and designer/resource items are copied from the legacy project manifest.
@@ -882,6 +883,7 @@
     <Compile Include="Infrastructure\Configuration\RuntimeConfigurationBootstrap.cs" />
     <Compile Include="Program.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />
+    <Compile Include="Properties\AssemblyInfo.Net10.cs" />
     <Compile Include="Modules\GiaoHangKhach\SubForm\FRM_LISTRUNGMSL.cs">
       <SubType>Form</SubType>
     </Compile>

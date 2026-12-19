@@ -23,7 +23,7 @@ namespace PCTP.Security
         private const int FormWidth = 780;
         private const int FormHeight = 480;
         private const int BrandWidth = 290;
-        private const int Margin = 44;
+        private new const int Margin = 44;
 
         private readonly AuthenticationService _authentication;
         private readonly Panel _brand = new Panel { Dock = DockStyle.Left, Width = BrandWidth };

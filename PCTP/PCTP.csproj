@@ -335,6 +335,9 @@
     <Compile Include="Modules\KhoLinhKien\UI\FormGhepHaiLotHu.cs">
       <SubType>Form</SubType>
     </Compile>
+    <Compile Include="Modules\KhoLinhKien\UI\FormGhepHuLinhKien.cs">
+      <SubType>Form</SubType>
+    </Compile>
     <None Include="AI\Knowledge\*.md">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>

@@ -62,7 +62,7 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
         /// <summary>Giữ nguyên qua các lần thử lại của cùng một phiếu để không ghi trùng.</summary>
         private string _commitKey = Guid.NewGuid().ToString("N");
 
-        private static string Site { get { return AppSettingsSiteContext.Default.SiteCode; } }
+        private static new string Site { get { return AppSettingsSiteContext.Default.SiteCode; } }
 
         public FormGhepLotThuCong()
         {

@@ -138,7 +138,7 @@ namespace PCTP.Modules.IfsSync
             if (col != null) col.Caption = caption;
         }
 
-        private DataRow Focused() { return _view.GetFocusedDataRow(); }
+        private new DataRow Focused() { return _view.GetFocusedDataRow(); }
 
         private void SetActive(bool active)
         {

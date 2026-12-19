@@ -834,8 +834,7 @@ namespace PCTP.Shell.Widgets
             diagram.AxisY.Tickmarks.MinorVisible = false;
             diagram.AxisY.Label.TextColor = muted;
             diagram.AxisY.Label.Font = new Font("Segoe UI", 8.5F);
-            diagram.AxisY.Label.NumericOptions.Format = NumericFormat.Number;
-            diagram.AxisY.Label.NumericOptions.Precision = 0;
+            diagram.AxisY.Label.TextPattern = "{V:N0}";
         }
 
         // Cột mảnh, màu indigo, nhãn giá trị nhỏ phía trên.
