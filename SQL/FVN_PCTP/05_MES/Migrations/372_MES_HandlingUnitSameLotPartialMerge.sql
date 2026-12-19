@@ -299,7 +299,7 @@ BEGIN
         ) p
         WHERE p.PackQty IS NULL OR p.PackQty<=0 OR l.Quantity>=p.PackQty
     )
-        THROW 63166,N'Không thể POST MERGE: cùng LOT chỉ được có nhiều HU nguồn khi tất cả đều là thùng lẻ.',1;
+        THROW 63166,N''Không thể POST MERGE: cùng LOT chỉ được có nhiều HU nguồn khi tất cả đều là thùng lẻ.'',1;
 END;');
 
  UPDATE MES.FVN_HandlingUnitMergeSourceGuard372Backup
@@ -328,9 +328,16 @@ GO
 
 SELECT MigrationVersion,MigrationName
 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='372';
-SELECT ObjectName,LEN(Definition) AS BackupDefinitionLength,LEN(AppliedDefinition) AS AppliedDefinitionLength
-FROM MES.FVN_HandlingUnitMergeSourceGuard372Backup
-ORDER BY ObjectName;
+IF OBJECT_ID(N'MES.FVN_HandlingUnitMergeSourceGuard372Backup',N'U') IS NOT NULL
+BEGIN
+    SELECT ObjectName,LEN(Definition) AS BackupDefinitionLength,LEN(AppliedDefinition) AS AppliedDefinitionLength
+    FROM MES.FVN_HandlingUnitMergeSourceGuard372Backup
+    ORDER BY ObjectName;
+END
+ELSE
+BEGIN
+    PRINT N'Migration 372 chưa hoàn tất; không có bảng backup 372. Xem lỗi phía trên và không coi migration đã áp dụng.';
+END;
 SELECT name,is_disabled
 FROM sys.triggers
 WHERE object_id IN(OBJECT_ID(N'MES.tr_FVN_HUOperation_MergeSourceGuard'),OBJECT_ID(N'MES.tr_FVN_HUOperation_MergePostGuard'));
