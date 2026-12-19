@@ -207,7 +207,7 @@ ORDER BY MES.ufn_FVN_FgLotFifoKey(ml.LotNo),ml.LotNo,c.MaterialLotId;",
                 throw new InvalidOperationException("Mỗi phần phải có ít nhất một LOT và mọi số lượng phải lớn hơn 0.");
 
             Source src = ResolveSource(site, sourceQr);
-            DemandHuPermission(site, src.LotType, "CREATE");
+            DemandHuPermission(site, src.LotType, "CREATE", "SPLIT");
             DemandHuPermission(site, src.LotType, "PRINT");
             foreach (LotLine l in src.Lines)
             {
@@ -299,7 +299,7 @@ ORDER BY MES.ufn_FVN_FgLotFifoKey(ml.LotNo),ml.LotNo,c.MaterialLotId;",
                 throw new InvalidOperationException("Chọn từ 2 đến 20 HU cần ghép.");
 
             List<Source> sources = sourceQrs.Select(q => ResolveSource(site, q)).ToList();
-            DemandHuPermission(site, RequireSingleLotType(sources), "CREATE");
+            DemandHuPermission(site, RequireSingleLotType(sources), "CREATE", "MERGE");
             if (sources.Select(s => s.PartNo).Distinct(StringComparer.OrdinalIgnoreCase).Count() != 1)
                 throw new InvalidOperationException("Chỉ được ghép các HU cùng mã hàng.");
 
