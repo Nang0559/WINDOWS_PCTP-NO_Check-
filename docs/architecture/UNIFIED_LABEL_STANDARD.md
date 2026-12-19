@@ -308,13 +308,13 @@ Phân quyền cấp tem/split/merge/void/history; audit actor, client/workstatio
 
 1. Chốt ranh giới FVN Label Service độc lập với PCTP: API contract, service identity, ownership, deployment boundary và database access boundary.
 2. Audit toàn bộ QR writer/parser/printer/report/SQL/job/client và loại bỏ mọi đường phát hành/đọc grammar cũ.
-2. Chốt schema/version, LabelId format, Base64URL canonicalization và signature policy.
-3. Implement FVN encoder/decoder; parser chỉ có một contract FVN, không fallback.
-4. Implement FVN Label Service gồm LabelId allocator, lifecycle/operation, packaging spec, print service và API; PCTP là consumer/ứng dụng vận hành đầu tiên.
-5. Chuẩn hóa PCTP và các consumer để gọi FVN Label Service qua API; trong nội bộ service, các module dùng shared services; loại bỏ counter/parser/split-merge riêng.
-6. Migration dữ liệu cần thiết theo phương án cutover một lần; không giữ mapping tương thích QR cũ. Dữ liệu nghiệp vụ LOT/inventory vẫn được giữ theo schema dữ liệu, nhưng QR cũ không còn là định danh hợp lệ.
-7. Test SQL integration, concurrency, printer/scanner, UI journey và inventory reconciliation trên DB test.
-8. Chỉ phát hành khi toàn bộ acceptance tests đạt; không coi docs hoặc build riêng lẻ là production-ready.
+3. Chốt schema/version, LabelId format, Base64URL canonicalization và signature policy.
+4. Implement FVN encoder/decoder; parser chỉ có một contract FVN, không fallback.
+5. Implement FVN Label Service gồm LabelId allocator, lifecycle/operation, packaging spec, print service và API; PCTP là consumer/ứng dụng vận hành đầu tiên.
+6. Chuẩn hóa PCTP và các consumer để gọi FVN Label Service qua API; trong nội bộ service, các module dùng shared services; loại bỏ counter/parser/split-merge riêng.
+7. Migration dữ liệu cần thiết theo phương án cutover một lần; không giữ mapping tương thích QR cũ. Dữ liệu nghiệp vụ LOT/inventory vẫn được giữ theo schema dữ liệu, nhưng QR cũ không còn là định danh hợp lệ.
+8. Test SQL integration, concurrency, printer/scanner, UI journey và inventory reconciliation trên DB test.
+9. Chỉ phát hành khi toàn bộ acceptance tests đạt; không coi docs hoặc build riêng lẻ là production-ready.
 
 ## 15. Quyết định kiến trúc
 
@@ -326,7 +326,7 @@ Phân quyền cấp tem/split/merge/void/history; audit actor, client/workstatio
 | Tích hợp consumer | Đọc snapshot offline; gọi FVN Label Service API khi cần current state/command |
 | Database | Chỉ service truy cập; consumer không truy vấn SQL trực tiếp |
 |---|---|
-| QR | FVN QR Hybrid (`FVN|`, schema FVN, version 3) |
+| QR | FVN QR Hybrid (`FVN\|`, schema FVN, version 3) |
 | QR cũ | Không hỗ trợ, không fallback, không chuyển đổi |
 | Payload | Schema/version + LabelId + category/type + PartNo + Site + contents[] theo LOT/Qty/Uom |
 | LabelId | Toàn cục, bất biến, không tái sử dụng |

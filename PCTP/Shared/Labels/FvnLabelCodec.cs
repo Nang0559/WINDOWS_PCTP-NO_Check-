@@ -8,7 +8,17 @@ using Newtonsoft.Json.Linq;
 
 namespace PCTP.Shared.Labels
 {
-    /// <summary>Snapshot bất biến trong QR FVN (UNIFIED_LABEL_STANDARD.md §4.1).</summary>
+    /// <summary>Một dòng nội dung HU: một LOT + Quantity + Uom (UNIFIED_LABEL_STANDARD.md §2.2, §4.1).</summary>
+    public sealed class FvnLabelContent
+    {
+        public FvnLabelContent() { }
+        public FvnLabelContent(string lotNo, decimal quantity, string uom) { LotNo = lotNo; Quantity = quantity; Uom = uom; }
+        public string LotNo { get; set; }
+        public decimal Quantity { get; set; }
+        public string Uom { get; set; }
+    }
+
+    /// <summary>Snapshot bất biến trong QR FVN (UNIFIED_LABEL_STANDARD.md §4.1): PartNo/Site cấp HU, LOT/Qty/Uom theo từng dòng <see cref="Contents"/>.</summary>
     public sealed class FvnLabelSnapshot
     {
         public string LabelId { get; set; }
@@ -17,15 +27,31 @@ namespace PCTP.Shared.Labels
         /// <summary>CARTON / PALLET.</summary>
         public string LabelType { get; set; }
         public string PartNo { get; set; }
-        public string LotNo { get; set; }
-        public decimal Quantity { get; set; }
-        public string Uom { get; set; }
         public string Site { get; set; }
+        /// <summary>Một hoặc nhiều dòng LOT. HU một LOT vẫn có đúng một phần tử; không có lotNo đơn lẻ ở cấp HU.</summary>
+        public IList<FvnLabelContent> Contents { get; set; } = new List<FvnLabelContent>();
         /// <summary>Tùy chọn. UTC.</summary>
         public DateTime? IssuedAtUtc { get; set; }
         /// <summary>Tùy chọn, phải đi cặp với PackageSpecVersion.</summary>
         public string PackageSpecCode { get; set; }
         public string PackageSpecVersion { get; set; }
+
+        /// <summary>Tổng Quantity khi mọi dòng cùng Uom; null khi nhiều Uom (không được cộng thành tổng giả, §4.3).</summary>
+        public decimal? TotalQuantity
+        {
+            get
+            {
+                if (Contents == null || Contents.Count == 0) return null;
+                string uom = Contents[0] == null ? null : Contents[0].Uom;
+                decimal sum = 0m;
+                foreach (var c in Contents)
+                {
+                    if (c == null || !string.Equals(c.Uom, uom, StringComparison.Ordinal)) return null;
+                    sum += c.Quantity;
+                }
+                return sum;
+            }
+        }
     }
 
     /// <summary>
@@ -54,9 +80,14 @@ namespace PCTP.Shared.Labels
         public const int MaxPackageSpecLength = 40;
         public const decimal MaxQuantity = 9999999999m;
         public const int MaxQuantityScale = 4;
+        /// <summary>Giới hạn mềm số dòng LOT trong một QR; giới hạn thực là <see cref="MaxQrLength"/> (Encode/Decode đều kiểm tra).</summary>
+        public const int MaxContents = 30;
 
         private static readonly HashSet<string> RequiredFields = new HashSet<string>(StringComparer.Ordinal)
-        { "schema", "version", "labelId", "labelCategory", "labelType", "partNo", "lotNo", "quantity", "uom", "site" };
+        { "schema", "version", "labelId", "labelCategory", "labelType", "partNo", "site", "contents" };
+
+        private static readonly HashSet<string> ContentFields = new HashSet<string>(StringComparer.Ordinal)
+        { "lotNo", "quantity", "uom" };
 
         private static readonly HashSet<string> OptionalFields = new HashSet<string>(StringComparer.Ordinal)
         { "issuedAt", "packageSpecCode", "packageSpecVersion" };
@@ -79,10 +110,18 @@ namespace PCTP.Shared.Labels
                 w.WritePropertyName("labelCategory"); w.WriteValue(s.LabelCategory);
                 w.WritePropertyName("labelType"); w.WriteValue(s.LabelType);
                 w.WritePropertyName("partNo"); w.WriteValue(s.PartNo);
-                w.WritePropertyName("lotNo"); w.WriteValue(s.LotNo);
-                w.WritePropertyName("quantity"); w.WriteRawValue(FormatQuantity(s.Quantity));
-                w.WritePropertyName("uom"); w.WriteValue(s.Uom);
                 w.WritePropertyName("site"); w.WriteValue(s.Site);
+                w.WritePropertyName("contents");
+                w.WriteStartArray();
+                foreach (var c in s.Contents)
+                {
+                    w.WriteStartObject();
+                    w.WritePropertyName("lotNo"); w.WriteValue(c.LotNo);
+                    w.WritePropertyName("quantity"); w.WriteRawValue(FormatQuantity(c.Quantity));
+                    w.WritePropertyName("uom"); w.WriteValue(c.Uom);
+                    w.WriteEndObject();
+                }
+                w.WriteEndArray();
                 if (s.IssuedAtUtc.HasValue)
                 {
                     w.WritePropertyName("issuedAt");
@@ -142,6 +181,8 @@ namespace PCTP.Shared.Labels
 
             foreach (var p in obj.Properties())
             {
+                if (p.Name == "lotNo" || p.Name == "quantity" || p.Name == "uom")
+                { error = "Payload QR FVN không được có " + p.Name + " ở cấp HU; LOT/quantity/uom phải nằm trong contents[]."; return false; }
                 if (!RequiredFields.Contains(p.Name) && !OptionalFields.Contains(p.Name))
                 { error = "Payload QR FVN có trường không thuộc contract v3: " + p.Name + "."; return false; }
             }
@@ -170,15 +211,31 @@ namespace PCTP.Shared.Labels
             if (!TryString(obj, "labelCategory", 16, out v, out error)) return false; s.LabelCategory = v;
             if (!TryString(obj, "labelType", 16, out v, out error)) return false; s.LabelType = v;
             if (!TryString(obj, "partNo", MaxPartNoLength, out v, out error)) return false; s.PartNo = v;
-            if (!TryString(obj, "lotNo", MaxLotNoLength, out v, out error)) return false; s.LotNo = v;
-            if (!TryString(obj, "uom", MaxUomLength, out v, out error)) return false; s.Uom = v;
             if (!TryString(obj, "site", MaxSiteLength, out v, out error)) return false; s.Site = v;
 
-            JToken q = obj["quantity"];
-            if (q.Type != JTokenType.Integer && q.Type != JTokenType.Float)
-            { error = "quantity phải là JSON number."; return false; }
-            try { s.Quantity = q.Value<decimal>(); }
-            catch (Exception) { error = "quantity không hợp lệ."; return false; }
+            JArray arr = obj["contents"] as JArray;
+            if (arr == null) { error = "contents phải là mảng JSON."; return false; }
+            if (arr.Count == 0) { error = "contents không được rỗng."; return false; }
+            if (arr.Count > MaxContents) { error = "contents tối đa " + MaxContents + " dòng LOT."; return false; }
+            foreach (JToken item in arr)
+            {
+                JObject co = item as JObject;
+                if (co == null) { error = "Mỗi phần tử contents phải là JSON object."; return false; }
+                foreach (var cp in co.Properties())
+                    if (!ContentFields.Contains(cp.Name)) { error = "contents[] có trường không thuộc contract v3: " + cp.Name + "."; return false; }
+                foreach (string f in ContentFields)
+                    if (co[f] == null) { error = "contents[] thiếu trường bắt buộc: " + f + "."; return false; }
+
+                var c = new FvnLabelContent();
+                if (!TryString(co, "lotNo", MaxLotNoLength, out v, out error)) return false; c.LotNo = v;
+                if (!TryString(co, "uom", MaxUomLength, out v, out error)) return false; c.Uom = v;
+                JToken q = co["quantity"];
+                if (q.Type != JTokenType.Integer && q.Type != JTokenType.Float)
+                { error = "quantity phải là JSON number."; return false; }
+                try { c.Quantity = q.Value<decimal>(); }
+                catch (Exception) { error = "quantity không hợp lệ."; return false; }
+                s.Contents.Add(c);
+            }
 
             JToken issued = obj["issuedAt"];
             if (issued != null)
@@ -213,11 +270,20 @@ namespace PCTP.Shared.Labels
             { error = "labelCategory phải là COMPONENT, WIP hoặc FG."; return false; }
             if (s.LabelType != TypeCarton && s.LabelType != TypePallet) { error = "labelType phải là CARTON hoặc PALLET."; return false; }
             if (!IsCleanText(s.PartNo, MaxPartNoLength)) { error = "partNo không hợp lệ."; return false; }
-            if (!IsCleanText(s.LotNo, MaxLotNoLength)) { error = "lotNo không hợp lệ."; return false; }
-            if (!IsCleanText(s.Uom, MaxUomLength)) { error = "uom không hợp lệ."; return false; }
             if (!IsCleanText(s.Site, MaxSiteLength)) { error = "site không hợp lệ."; return false; }
-            if (s.Quantity <= 0m || s.Quantity > MaxQuantity) { error = "quantity phải > 0 và ≤ " + MaxQuantity.ToString(CultureInfo.InvariantCulture) + "."; return false; }
-            if (Scale(s.Quantity) > MaxQuantityScale) { error = "quantity tối đa " + MaxQuantityScale + " chữ số thập phân."; return false; }
+            if (s.Contents == null || s.Contents.Count == 0) { error = "contents không được rỗng."; return false; }
+            if (s.Contents.Count > MaxContents) { error = "contents tối đa " + MaxContents + " dòng LOT."; return false; }
+            var seenLots = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var c in s.Contents)
+            {
+                if (c == null) { error = "contents có phần tử null."; return false; }
+                if (!IsCleanText(c.LotNo, MaxLotNoLength)) { error = "lotNo không hợp lệ."; return false; }
+                if (!IsCleanText(c.Uom, MaxUomLength)) { error = "uom không hợp lệ."; return false; }
+                if (c.Quantity <= 0m || c.Quantity > MaxQuantity) { error = "quantity phải > 0 và ≤ " + MaxQuantity.ToString(CultureInfo.InvariantCulture) + "."; return false; }
+                if (Scale(c.Quantity) > MaxQuantityScale) { error = "quantity tối đa " + MaxQuantityScale + " chữ số thập phân."; return false; }
+                // §4.3: một LOT không lặp trong cùng HU (chặt hơn khoá (HU, LOT, Uom) của HANDLING_UNIT_LIFECYCLE §2).
+                if (!seenLots.Add(c.LotNo)) { error = "lotNo '" + c.LotNo + "' lặp trong contents; phải cộng gộp thành một dòng trước khi phát hành."; return false; }
+            }
             if ((s.PackageSpecCode == null) != (s.PackageSpecVersion == null)) { error = "PackageSpecCode và PackageSpecVersion phải đi cùng nhau."; return false; }
             if (s.PackageSpecCode != null && (!IsCleanText(s.PackageSpecCode, MaxPackageSpecLength) || !IsCleanText(s.PackageSpecVersion, MaxPackageSpecLength)))
             { error = "PackageSpec Code/Version không hợp lệ."; return false; }
