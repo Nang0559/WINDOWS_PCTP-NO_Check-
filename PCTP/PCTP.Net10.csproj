@@ -449,7 +449,7 @@
     <Compile Include="Modules\KhoLinhKien\UI\FormGhepHaiLotHu.cs">
       <SubType>Form</SubType>
     </Compile>
-    <Compile Include="Modules\KhoLinhKien\UI\FormGhepHuLinhKien.cs">\n      <SubType>Form</SubType>\n    </Compile>\n    <Compile Include="Modules\KhoLinhKien\UI\FormComponentPurchaseOrderDetail.cs">
+    <Compile Include="Modules\KhoLinhKien\UI\FormComponentPurchaseOrderDetail.cs">
       <SubType>Form</SubType>
     </Compile>
     <Compile Include="Modules\KhoLinhKien\UI\FormComponentHuLifecycle.cs">
