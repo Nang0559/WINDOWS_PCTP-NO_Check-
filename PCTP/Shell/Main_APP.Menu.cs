@@ -86,7 +86,7 @@ namespace PCTP
                 OpenTachHuLinhKien));
             menuXuLyHuLinhKien.Elements.Add(CreateMenuItem(
                 "menuGhepHuLinhKien",
-                "Ghép HU linh kiện / Vòng đời PO",
+                "Ghép HU linh kiện (chọn PO)",
                 OpenGhepHuLinhKien));
             _menuLinhKien.Elements.Add(menuXuLyHuLinhKien);
             _menuLinhKien.Elements.Add(CreateMenuItem("menuChungTuYeuCauLinhKien", "Chứng từ kho linh kiện (cấp NO_TRACK / bổ sung / trả thừa)", OpenChungTuYeuCauLinhKien));
@@ -1115,13 +1115,13 @@ namespace PCTP
             }, "Tách HU linh kiện");
         }
 
-        /// <summary>Ghép HU linh kiện thao tác từ sổ PO/HU để giữ đúng ngữ cảnh nguồn và kiểm soát LOT.</summary>
+        /// <summary>Mở điểm vào chuyên dụng để chọn PO rồi thao tác ghép tại sổ Vòng đời HU; không mở console điều hành kho.</summary>
         private void OpenGhepHuLinhKien(object sender, EventArgs e)
         {
             OpenFromMenu(() => FormWindowManager.ShowSingle(
                 this,
-                () => new PCTP.Modules.KhoLinhKien.UI.FormKhoLinhKien()),
-                "Ghép HU linh kiện / Vòng đời PO");
+                () => new PCTP.Modules.KhoLinhKien.UI.FormGhepHuLinhKien()),
+                "Ghép HU linh kiện");
         }
 
         /// <summary>Vùng PART / WIP / FG gán cho Kho, Rack / Slot kế thừa (màn từng Slot: nút "Chi tiết Slot…"; Location IFS do Kho quyết định). Quyền WAREHOUSE.SLOT_MES_LOCATION (VIEW/EDIT + SITE).</summary>
