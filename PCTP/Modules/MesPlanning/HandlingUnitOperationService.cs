@@ -217,8 +217,8 @@ ORDER BY MES.ufn_FVN_FgLotFifoKey(ml.LotNo),ml.LotNo,c.MaterialLotId;",
             }
             if (parts.SelectMany(p => p.Keys).Any(k => src.Lines.All(l => l.MaterialLotId != k)))
                 throw new InvalidOperationException("Có LOT trong các phần không thuộc thùng nguồn.");
-            if (parts.Any(p => p.Count > 1) && !IsMultiLotEnabled())
-                throw new InvalidOperationException("Một phần có nhiều LOT nhưng chế độ HU nhiều LOT chưa được bật (MULTILOT_HU_MODE=BLOCK).");
+            if (parts.Any(p => p.Count > 1) && !IsMultiLotEnabledForLotType(src.LotType))
+                throw new InvalidOperationException("Một phần có nhiều LOT nhưng chế độ HU nhiều LOT chưa được bật cho loại HU này.");
 
             var draft = new HandlingUnitOperationDraft { OperationType = "SPLIT" };
             draft.OperationId = CreateOperation(site, "SPLIT", reason, idempotencyKey);
@@ -264,9 +264,8 @@ ORDER BY MES.ufn_FVN_FgLotFifoKey(ml.LotNo),ml.LotNo,c.MaterialLotId;",
             foreach (Source src in sources)
                 foreach (LotLine l in src.Lines)
                     perLot[l.MaterialLotId] = (perLot.ContainsKey(l.MaterialLotId) ? perLot[l.MaterialLotId] : 0m) + l.Quantity;
-            if (perLot.Count > 1 && !IsMultiLotEnabled())
-                throw new InvalidOperationException(
-                    "Các thùng thuộc nhiều LOT khác nhau nhưng chế độ HU nhiều LOT chưa được bật (MULTILOT_HU_MODE=BLOCK); chỉ ghép được các thùng cùng LOT.");
+            if (perLot.Count > 1 && !IsMultiLotEnabledForLotType(sources[0].LotType))
+                throw new InvalidOperationException("Các thùng thuộc nhiều LOT khác nhau nhưng chế độ HU nhiều LOT chưa được bật cho loại HU này.");
 
             // Kiểm quy cách và tổng TRƯỚC khi lập chứng từ để không in tem rồi mới bị SQL Post từ chối.
             string overPack = CartonMergeRules.CheckTotal(ResolvePackQty(perLot.Keys.First()), perLot);
@@ -317,6 +316,13 @@ ORDER BY MES.ufn_FVN_FgLotFifoKey(ml.LotNo),ml.LotNo,c.MaterialLotId;",
                     perLot[line.MaterialLotId] = (perLot.ContainsKey(line.MaterialLotId) ? perLot[line.MaterialLotId] : 0m) + line.Quantity;
             string overPack = CartonMergeRules.CheckTotal(multiLotPack, perLot);
             if (overPack != null) throw new InvalidOperationException(overPack);
+        }
+
+        private static bool IsMultiLotEnabledForLotType(string lotType)
+        {
+            if (string.Equals(lotType, "FG", StringComparison.OrdinalIgnoreCase)) return IsMultiLotEnabled();
+            if (string.Equals(lotType, "RAW", StringComparison.OrdinalIgnoreCase)) return IsComponentMultiLotEnabled();
+            return false;
         }
 
         /// <summary>Ghép khác LOT cho linh kiện chỉ chạy khi MULTILOT_HU_MODE = ALLOW (ALLOW_FG chỉ dành cho thành phẩm).</summary>
