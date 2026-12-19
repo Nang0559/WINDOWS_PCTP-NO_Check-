@@ -23,7 +23,7 @@ namespace PCTP.Shared.Labels
         public string PartNo { get; private set; }
         /// <summary>Mỗi LOT một dòng, giữ đúng thứ tự contents[] trong QR.</summary>
         public IList<FvnLabelPrintLine> Lines { get; private set; }
-        /// <summary>"100 PCS" khi mọi dòng cùng Uom; null khi nhiều Uom (không in tổng giả, §6).</summary>
+        /// <summary>"100 PCS" khi mọi dòng cùng Uom; null khi nhiều Uom (không in tổng giả, §4.3/§5).</summary>
         public string TotalText { get; private set; }
         /// <summary>true khi cần in dòng TOTAL (nhiều LOT và có tổng hợp lệ). HU một LOT chỉ in một dòng.</summary>
         public bool ShowTotal { get { return Lines != null && Lines.Count > 1 && TotalText != null; } }

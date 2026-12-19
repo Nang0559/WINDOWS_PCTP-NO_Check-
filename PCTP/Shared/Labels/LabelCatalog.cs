@@ -75,6 +75,7 @@ namespace PCTP.Shared.Labels
                 PCTP.Modules.KhoLinhKien.ComponentLabelCatalog.Register();
                 PCTP.Modules.MesPlanning.ProductionLabelCatalog.Register();
                 GhepLotLabelCatalog.Register();
+                FvnLabelCatalog.Register();
             }
         }
     }
