@@ -552,7 +552,7 @@ namespace PCTP.Modules.MesPlanning.UI
 
         private void PrintSafe(IList<string> qrs, string title)
         {
-            try { ComponentTemLabelPrinter.PrintCartons(this, _service, _site, qrs, title); }
+            try { AuthorizationGuard.DemandActionAndScope("HU.COMPONENT","PRINT","SITE",_site,_site); ComponentTemLabelPrinter.PrintCartons(this, _service, _site, qrs, title); }
             catch (Exception ex)
             {
                 XtraMessageBox.Show(this, "Đã tách xong nhưng chưa in được tem: " + ex.Message + "\r\nDùng IN LẠI TEM ĐÃ TÁCH để in lại.",
