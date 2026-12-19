@@ -1,4 +1,6 @@
-# Tách / ghép LOT thành phẩm khi giao hàng — rà soát kiến trúc
+# Lịch sử rà soát tách / ghép LOT thành phẩm (SUPERSEDED)
+
+> **Tài liệu đánh giá lịch sử**, không phải chuẩn nghiệp vụ hiện hành. Các nội dung/đề xuất tại thời điểm migration 290 phải được đối chiếu với `docs/architecture/UNIFIED_LABEL_STANDARD.md` trước khi sử dụng. Hiện tại HU chỉ chứa một LOT; không áp dụng hướng dẫn ghép nhiều LOT trong tài liệu cũ.
 
 Trạng thái: **đã chốt 3 quyết định (mục 5), triển khai ở migration 290; chưa chạy SQL Server, chưa build**. Rà soát từ code ở commit `ea91b41`; không chạy SQL Server, không build.
 
