@@ -757,7 +757,7 @@ namespace PCTP.Modules.KhoLinhKien.UI
             if (selected.Length < 2 || selected.Length > 20)
                 throw new InvalidOperationException("Chọn từ 2 đến 20 HU cần ghép.");
 
-            AuthorizationGuard.DemandActionAndScope("WAREHOUSE.COMPONENT_RECEIPT","CONFIRM","SITE",_site,_site);
+            AuthorizationGuard.DemandActionAndScope("HU.COMPONENT","CREATE","SITE",_site,_site);
 
             var qrs = new List<string>();
             var held = new List<string>();
