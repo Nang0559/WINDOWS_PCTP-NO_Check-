@@ -126,10 +126,10 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
             bottom.Controls.Add(editor);
             bottom.Controls.Add(actions);
 
-            Controls.Add(_list);
-            Controls.Add(bottom);
-            Controls.Add(scanRow);
-            Controls.Add(_status);
+            this.Controls.Add(_list);
+            this.Controls.Add(bottom);
+            this.Controls.Add(scanRow);
+            this.Controls.Add(_status);
             Shown += (s, e) => _scan.Focus();
         }
 
@@ -887,9 +887,9 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
             _summary.Padding = new Padding(8, 4, 4, 4);
             _summary.Text = "Chọn một HU để xem các sự kiện của toàn bộ lineage. Mỗi lần tách/ghép tạo HU mới; QR cũ được giữ trong lịch sử.";
 
-            Controls.Add(split);
-            Controls.Add(_summary);
-            Controls.Add(bar);
+            this.Controls.Add(split);
+            this.Controls.Add(_summary);
+            this.Controls.Add(bar);
             _huView.FocusedRowChanged += (s, e) => FilterEventsForSelectedHu();
             _huView.DoubleClick += (s, e) => OpenSelectedPrintHistory();
             Shown += (s, e) =>
