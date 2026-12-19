@@ -74,6 +74,8 @@ namespace PCTP.Presentation.Views
         event EventHandler InPhieuClicked;
         event EventHandler InGhepLotClicked;
         event EventHandler InTachLotClicked;
+        event EventHandler GhepLotThuCongClicked;
+        event EventHandler SoVongDoiHUClicked;
         event EventHandler DocQRCodeClicked;
         event EventHandler DeliverySessionViewRequested;
         event EventHandler KiemTraGhepLotClicked;
