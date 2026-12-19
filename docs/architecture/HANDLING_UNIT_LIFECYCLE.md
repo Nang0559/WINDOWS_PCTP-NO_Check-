@@ -1,10 +1,10 @@
 # Handling Unit Lifecycle — triển khai theo chuẩn tem duy nhất
 
-> Tài liệu này chỉ mô tả lifecycle HU, operation và các ràng buộc triển khai. Contract duy nhất về LabelId/QR/tem là [UNIFIED_LABEL_STANDARD.md](UNIFIED_LABEL_STANDARD.md). Nếu có mâu thuẫn, tài liệu chuẩn tem được ưu tiên.
+> Tài liệu này mô tả lifecycle HU và phần triển khai dịch vụ. Contract duy nhất về LabelId/QR/tem dùng chung là [UNIFIED_LABEL_STANDARD.md](UNIFIED_LABEL_STANDARD.md). FVN Label Service là dịch vụ phân giải độc lập; PCTP chỉ là consumer/ứng dụng vận hành đầu tiên, không phải dependency bắt buộc của QR. Nếu có mâu thuẫn, tài liệu chuẩn tem được ưu tiên.
 
 ## 1. Phạm vi và invariant
 
-PCTP dùng một mô hình Handling Unit thống nhất cho linh kiện, WIP và FG.
+FVN Label Service quản lý một mô hình Handling Unit thống nhất cho linh kiện, WIP và FG; PCTP và các consumer khác sử dụng qua API, không truy cập database trực tiếp.
 
 - Một HU có đúng một Site, một PartNo và một MaterialLotId.
 - Một LOT có thể được chia thành nhiều HU; mỗi HU có quantity và LabelId riêng.
@@ -50,7 +50,9 @@ Split/merge thuần bao gói, pack/unpack và reprint không làm thay đổi In
 
 ## 6. Dịch vụ dùng chung
 
-HandlingUnitOperationService là cổng C# duy nhất cho các operation SQL. Tất cả module dùng chung LabelIdentityService/QrIdentityAllocator, HandlingUnitLifecycleService, HandlingUnitOperationService, PackagingSpecService, LabelPrintService, LabelQuery/API service và Inventory integration service.
+FVN Label Service là ranh giới API dùng chung cho PCTP, MES, WMS, ERP và consumer được cấp quyền. Consumer chỉ gọi API, không truy vấn SQL trực tiếp. Service có thể được host cùng máy chủ PCTP lúc đầu nhưng phải giữ deployment/API boundary độc lập để có thể tách riêng sau này.
+
+HandlingUnitOperationService là cổng C# duy nhất bên trong service cho các operation SQL. Tất cả module dùng chung LabelIdentityService/QrIdentityAllocator, HandlingUnitLifecycleService, HandlingUnitOperationService, PackagingSpecService, LabelPrintService, LabelQuery/API service và Inventory integration service.
 
 Không module nào tự cấp LabelId, tự tạo QR, tự viết split/merge hoặc tự ghi lifecycle ngoài cổng chung.
 
