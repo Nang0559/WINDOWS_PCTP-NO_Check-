@@ -84,6 +84,6 @@ GO
 
 SELECT FunctionCode, FunctionName, IsActive
 FROM SEC.FunctionCatalog
-WHERE FunctionCode IN ('HU.FG','HU.COMPONENT')
+WHERE FunctionCode IN ('HU.FG','HU.FG.SPLIT','HU.FG.MERGE','HU.COMPONENT','HU.COMPONENT.SPLIT','HU.COMPONENT.MERGE')
 ORDER BY FunctionCode;
 GO
