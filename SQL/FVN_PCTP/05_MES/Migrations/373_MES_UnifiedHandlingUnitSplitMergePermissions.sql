@@ -31,21 +31,39 @@ BEGIN TRY
         UPDATE SEC.FunctionCatalog SET ModuleCode='WAREHOUSE', FunctionName=N'Quản lý vòng đời HU linh kiện', IsActive=1
         WHERE FunctionCode='HU.COMPONENT';
 
-    /* VIEW: open/read; CREATE: split/merge DRAFT; CONFIRM: POST; CANCEL: cancel DRAFT; PRINT: reprint. */
+    /* Read/post/cancel/print are scoped by HU kind; split and merge creation are independently assignable. */
+    IF NOT EXISTS (SELECT 1 FROM SEC.FunctionCatalog WHERE FunctionCode='HU.FG.SPLIT')
+        INSERT SEC.FunctionCatalog(FunctionCode,ModuleCode,FunctionName,SortOrder,IsActive)
+        VALUES('HU.FG.SPLIT','WAREHOUSE',N'Tách HU thành phẩm',411,1);
+    IF NOT EXISTS (SELECT 1 FROM SEC.FunctionCatalog WHERE FunctionCode='HU.FG.MERGE')
+        INSERT SEC.FunctionCatalog(FunctionCode,ModuleCode,FunctionName,SortOrder,IsActive)
+        VALUES('HU.FG.MERGE','WAREHOUSE',N'Ghép HU thành phẩm',412,1);
+    IF NOT EXISTS (SELECT 1 FROM SEC.FunctionCatalog WHERE FunctionCode='HU.COMPONENT.SPLIT')
+        INSERT SEC.FunctionCatalog(FunctionCode,ModuleCode,FunctionName,SortOrder,IsActive)
+        VALUES('HU.COMPONENT.SPLIT','WAREHOUSE',N'Tách HU linh kiện',421,1);
+    IF NOT EXISTS (SELECT 1 FROM SEC.FunctionCatalog WHERE FunctionCode='HU.COMPONENT.MERGE')
+        INSERT SEC.FunctionCatalog(FunctionCode,ModuleCode,FunctionName,SortOrder,IsActive)
+        VALUES('HU.COMPONENT.MERGE','WAREHOUSE',N'Ghép HU linh kiện',422,1);
+
     INSERT SEC.RoleFunctionPermission(RoleId, FunctionCode, ActionCode, IsAllowed)
-    SELECT r.RoleId, f.FunctionCode, a.ActionCode, 1
+    SELECT r.RoleId, x.FunctionCode, x.ActionCode, 1
     FROM SEC.Role r
-    CROSS JOIN (SELECT 'HU.FG' FunctionCode UNION ALL SELECT 'HU.COMPONENT') f
-    CROSS JOIN (SELECT 'VIEW' ActionCode UNION ALL SELECT 'CREATE' UNION ALL SELECT 'CONFIRM' UNION ALL SELECT 'CANCEL' UNION ALL SELECT 'PRINT') a
+    CROSS JOIN (VALUES
+        ('HU.FG','VIEW'),('HU.FG','CONFIRM'),('HU.FG','CANCEL'),('HU.FG','PRINT'),
+        ('HU.COMPONENT','VIEW'),('HU.COMPONENT','CONFIRM'),('HU.COMPONENT','CANCEL'),('HU.COMPONENT','PRINT'),
+        ('HU.FG.SPLIT','CREATE'),('HU.FG.MERGE','CREATE'),
+        ('HU.COMPONENT.SPLIT','CREATE'),('HU.COMPONENT.MERGE','CREATE')
+    ) x(FunctionCode,ActionCode)
     WHERE r.RoleCode='SYSTEM_ADMIN'
-      AND EXISTS (SELECT 1 FROM SEC.ActionCatalog ac WHERE ac.ActionCode=a.ActionCode)
+      AND EXISTS (SELECT 1 FROM SEC.ActionCatalog ac WHERE ac.ActionCode=x.ActionCode)
       AND NOT EXISTS (SELECT 1 FROM SEC.RoleFunctionPermission p
-          WHERE p.RoleId=r.RoleId AND p.FunctionCode=f.FunctionCode AND p.ActionCode=a.ActionCode);
+          WHERE p.RoleId=r.RoleId AND p.FunctionCode=x.FunctionCode AND p.ActionCode=x.ActionCode);
 
     INSERT SEC.RoleDataScope(RoleId, FunctionCode, ScopeType, ScopeValue, SiteCode, IsAllowed)
     SELECT r.RoleId, f.FunctionCode, 'SITE', s.SiteCode, s.SiteCode, 1
     FROM SEC.Role r
-    CROSS JOIN (SELECT 'HU.FG' FunctionCode UNION ALL SELECT 'HU.COMPONENT') f
+    CROSS JOIN (VALUES ('HU.FG'),('HU.FG.SPLIT'),('HU.FG.MERGE'),
+                       ('HU.COMPONENT'),('HU.COMPONENT.SPLIT'),('HU.COMPONENT.MERGE')) f(FunctionCode)
     CROSS JOIN dbo.FVN_PCTPSite s
     WHERE r.RoleCode='SYSTEM_ADMIN' AND s.IsActive=1
       AND NOT EXISTS (SELECT 1 FROM SEC.RoleDataScope x
