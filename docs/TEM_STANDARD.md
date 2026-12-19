@@ -1,6 +1,14 @@
-# Chuẩn tem PCTP — trang điều hướng chính thức
+# Chuẩn tem FVN3 — trang điều hướng chính thức
 
-> **Chỉ có một hướng triển khai:** [PCTP Unified Label Standard — QR Hybrid](architecture/UNIFIED_LABEL_STANDARD.md).
+> **Chỉ có một chuẩn tem dùng chung:** [FVN Universal Label Standard — FVN3 QR Hybrid](architecture/UNIFIED_LABEL_STANDARD.md). FVN3 độc lập với PCTP; PCTP, MES, WMS, ERP và consumer được cấp quyền đều có thể sử dụng.
+
+## Phân biệt chuẩn tem và dịch vụ phân giải
+
+- **FVN3** là contract QR/LabelId dùng chung, không phải format riêng của PCTP.
+- **FVN Label Service** là dịch vụ API dùng chung, chịu trách nhiệm cấp phát/định danh và xác thực trạng thái tem hiện tại.
+- **PCTP** là một ứng dụng consumer và có thể là nơi host service ở giai đoạn đầu; điều đó không biến FVN3 thành chuẩn phụ thuộc PCTP.
+- Consumer có thể tự giải mã snapshot QR offline. Khi cần trạng thái hiện tại, lịch sử, vị trí hoặc command nghiệp vụ, consumer gọi FVN Label Service API.
+- Consumer không truy cập trực tiếp database PCTP/service và không tự cấp LabelId hoặc tự thay đổi lifecycle.
 
 ## Quy định bắt buộc
 
@@ -11,7 +19,7 @@
 - Một HU chỉ chứa một Site + PartNo + MaterialLotId. Không multi-LOT HU/pallet.
 - Pallet chứa carton; pack/unpack chỉ đổi quan hệ cha-con. Split/merge tuân theo lifecycle và lineage trong chuẩn.
 - Inventory là ledger/balance theo Site + Location + LOT; tem/carton không phải nguồn tồn độc lập.
-- Mọi module phải dùng chung allocator, lifecycle, operation, packaging spec và print service.
+- Mọi module phải dùng chung allocator, lifecycle, operation, packaging spec và print service thông qua FVN Label Service; không tạo logic định danh/lifecycle riêng.
 
 ## Tài liệu được phép dùng
 
