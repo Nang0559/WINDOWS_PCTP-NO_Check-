@@ -4,6 +4,7 @@ using DevExpress.XtraGrid;
 using DevExpress.XtraGrid.Columns;
 using DevExpress.XtraGrid.Views.Grid;
 using PCTP.Security;
+using PCTP.Infrastructure.Security;
 using System;
 using System.Collections.Generic;
 using System.Data;
@@ -235,6 +236,7 @@ namespace PCTP.Modules.MesPlanning.UI
             try
             {
                 if (qr.Length == 0) return;
+                AuthorizationGuard.DemandScope("HU.COMPONENT", "SITE", _site, _site);
                 if (ComponentTemSplitCombineRules.IsCombineQr(qr))
                     throw new InvalidOperationException("Đây là tem ghép LOT (" + ComponentTemSplitCombineRules.CombineQrPrefix + "). Chỉ tách được tem thùng.");
                 if (!WarehouseVoucherRules.IsHandlingUnitQr(qr))
@@ -489,6 +491,7 @@ namespace PCTP.Modules.MesPlanning.UI
                         {
                             DataTable labels = ComponentTemLabelPrinter.CollapseToOneRowPerHu(
                                 _service.GetHandlingUnitLabels(_site, toPrint.Select(o => o.QrPayload).ToList()));
+                            AuthorizationGuard.DemandActionAndScope("HU.COMPONENT", "PRINT", "SITE", _site, _site);
                             printedOk = labels != null && labels.Rows.Count == toPrint.Count &&
                                 ComponentTemLabelPrinter.PrintPendingCartons(this, labels,
                                     toPrint.Select(o => o.PendingPrintId.Value).ToList(), "Tem tách linh kiện");
