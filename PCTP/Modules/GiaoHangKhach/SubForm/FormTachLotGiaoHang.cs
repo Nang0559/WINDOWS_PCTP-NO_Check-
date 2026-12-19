@@ -68,7 +68,7 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
             StartPosition = FormStartPosition.CenterParent;
             Size = new Size(1200, 680);
             BuildUi();
-            SetStatus("Quét QR tem gốc (4 phần: LOT+SL:MÃ HÀNG:NGÀY SX:SL).", false);
+            SetStatus(handlingUnitOnly ? "Quét QR HU thành phẩm đang ở trạng thái được phép tách. Hệ thống tạo tem HU mới và ghi nhận vòng đời." : "Quét QR tem gốc (4 phần: LOT+SL:MÃ HÀNG:NGÀY SX:SL).", false);
         }
 
         private static TextBox QtyBox()
