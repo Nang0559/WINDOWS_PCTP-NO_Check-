@@ -193,7 +193,7 @@ namespace PCTP.Modules.MesPlanning.UI
             btnReprintNew.Click += (s, e) => ReprintSplit();
             btnReprint.Click += (s, e) => ReprintSource();
             btnRemove.Click += (s, e) => RemoveRow();
-            _btnSplit.Enabled = UserSession.Current != null && UserSession.Current.HasPermission("HU.COMPONENT.SPLIT", "CREATE") && UserSession.Current.HasPermission("HU.COMPONENT", "PRINT");
+            _btnSplit.Enabled = UserSession.Current != null && UserSession.Current.HasPermission("HU.COMPONENT", "VIEW") && UserSession.Current.HasPermission("HU.COMPONENT.SPLIT", "CREATE") && UserSession.Current.HasPermission("HU.COMPONENT", "PRINT") && UserSession.Current.HasDataScope("HU.COMPONENT", "SITE", _site, _site) && UserSession.Current.HasDataScope("HU.COMPONENT.SPLIT", "SITE", _site, _site);
             actions.Controls.Add(btnClose);
             actions.Controls.Add(_btnSplit);
             actions.Controls.Add(btnReprintNew);
@@ -532,7 +532,7 @@ namespace PCTP.Modules.MesPlanning.UI
             finally
             {
                 UseWaitCursor = false;
-                _btnSplit.Enabled = UserSession.Current != null && UserSession.Current.HasPermission("HU.COMPONENT.SPLIT", "CREATE") && UserSession.Current.HasPermission("HU.COMPONENT", "PRINT");
+                _btnSplit.Enabled = UserSession.Current != null && UserSession.Current.HasPermission("HU.COMPONENT", "VIEW") && UserSession.Current.HasPermission("HU.COMPONENT.SPLIT", "CREATE") && UserSession.Current.HasPermission("HU.COMPONENT", "PRINT") && UserSession.Current.HasDataScope("HU.COMPONENT", "SITE", _site, _site) && UserSession.Current.HasDataScope("HU.COMPONENT.SPLIT", "SITE", _site, _site);
             }
             _lblStatus.Text = "Đã tách " + ok + "/" + todo.Count + " thùng" + (failed > 0 ? "; " + failed + " thùng lỗi (xem cột Trạng thái)." : ".");
         }
