@@ -208,6 +208,7 @@ ORDER BY MES.ufn_FVN_FgLotFifoKey(ml.LotNo),ml.LotNo,c.MaterialLotId;",
 
             Source src = ResolveSource(site, sourceQr);
             DemandHuPermission(site, src.LotType, "CREATE");
+            DemandHuPermission(site, src.LotType, "PRINT");
             foreach (LotLine l in src.Lines)
             {
                 decimal total = parts.Sum(p => p.ContainsKey(l.MaterialLotId) ? p[l.MaterialLotId] : 0m);
