@@ -27,7 +27,9 @@ namespace PCTP.Modules.GiaoHangKhach.HVN.Controls
         HoanThanhYMVN,
         UploadMilkrunSP,
         ToggleLoaiPhieu,
-        OpenDeliverySessionView
+        OpenDeliverySessionView,
+        GhepLotThuCong,
+        SoVongDoiHU
     }
 
     public sealed class PhieuActionBarEventArgs : EventArgs
@@ -96,8 +98,10 @@ namespace PCTP.Modules.GiaoHangKhach.HVN.Controls
             if (!IsPanelUsable()) return;
             Clear();
             Add("In Phiếu", "Print;Size16x16;Colored", PhieuActionBarAction.InPhieu);
-            Add("In Ghép Lot", "Print;Size16x16;Colored", PhieuActionBarAction.InGhepLot);
-            Add("In Tách Lot", "Print;Size16x16;Colored", PhieuActionBarAction.InTachLot);
+            Add("Ghép LOT tự động", "Print;Size16x16;Colored", PhieuActionBarAction.InGhepLot);
+            Add("Ghép LOT thủ công", "Add;Size16x16;Colored", PhieuActionBarAction.GhepLotThuCong);
+            Add("Tách / xử lý tem", "Print;Size16x16;Colored", PhieuActionBarAction.InTachLot);
+            Add("Sổ vòng đời HU", "Find;Size16x16;Colored", PhieuActionBarAction.SoVongDoiHU);
             if (showHangThieuCaNgay)
                 Add("Xem Hàng Thiếu Cả Ngày", "Find;Size16x16;Colored", PhieuActionBarAction.XemHangThieuCaNgay);
             _panel.Buttons.Insert(0, new WindowsUISeparator());
@@ -139,6 +143,10 @@ namespace PCTP.Modules.GiaoHangKhach.HVN.Controls
             _panel.Buttons.Add(CreateButton("DOC QRCODE", "IndentIncrease;Size16x16;Colored", PhieuActionBarAction.DocQRCode));
             _panel.Buttons.Insert(1, new WindowsUISeparator());
             _panel.Buttons.Add(ghepLot);
+            _panel.Buttons.Add(CreateButton("Ghép LOT tự động", "Print;Size16x16;Colored", PhieuActionBarAction.InGhepLot));
+            _panel.Buttons.Add(CreateButton("Ghép LOT thủ công", "Add;Size16x16;Colored", PhieuActionBarAction.GhepLotThuCong));
+            _panel.Buttons.Add(CreateButton("Tách / xử lý tem", "Print;Size16x16;Colored", PhieuActionBarAction.InTachLot));
+            _panel.Buttons.Add(CreateButton("Sổ vòng đời HU", "Find;Size16x16;Colored", PhieuActionBarAction.SoVongDoiHU));
             _panel.Buttons.Add(CreateButton("In Phiếu", "Print;Size16x16;Colored", PhieuActionBarAction.InPhieu));
             _panel.Buttons.Add(CreateButton("Mở MES Session", "Find;Size16x16;Colored", PhieuActionBarAction.OpenDeliverySessionView));
         }
