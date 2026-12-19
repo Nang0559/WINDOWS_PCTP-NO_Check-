@@ -261,7 +261,7 @@ namespace PCTP.Modules.KhoLinhKien.UI
         {
             try
             {
-                AuthorizationGuard.DemandScope(ComponentPoStatus.Function,"SITE",_site,_site);
+                AuthorizationGuard.DemandScope("HU.COMPONENT","SITE",_site,_site);
                 DataSet lifecycle = _po.ListHuLifecycle(_id);
                 if (lifecycle == null || lifecycle.Tables.Count != 3 || lifecycle.Tables[0].Rows.Count == 0)
                 {
