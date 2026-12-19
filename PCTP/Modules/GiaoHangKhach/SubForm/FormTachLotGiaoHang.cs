@@ -325,7 +325,7 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
             catch (Exception ex)
             {
                 SetStatus(ex.GetBaseException().Message, true);
-                MessageBox.Show(ex.GetBaseException().Message, "Không thể in tem", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                MessageBox.Show(ex.GetBaseException().Message, "Thao tác không thành công", MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
         }
 
@@ -862,13 +862,15 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
             bar.Controls.Add(allEvents);
             bar.Controls.Add(close);
 
+            // SplitContainer chưa có kích thước thực khi dựng form; gán SplitterDistance=300
+            // tại đây có thể vượt Height mặc định và ném ArgumentOutOfRangeException.
+            // Khởi tạo với khoảng cách mặc định hợp lệ, sau khi form hiển thị mới đặt kích thước.
             var split = new SplitContainer
             {
                 Dock = DockStyle.Fill,
                 Orientation = Orientation.Horizontal,
-                Panel1MinSize = 180,
-                Panel2MinSize = 180,
-                SplitterDistance = 300
+                Panel1MinSize = 0,
+                Panel2MinSize = 0
             };
             split.Panel1.Controls.Add(_huGrid);
             split.Panel2.Controls.Add(_eventGrid);
@@ -883,7 +885,21 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
             Controls.Add(bar);
             _huView.FocusedRowChanged += (s, e) => FilterEventsForSelectedHu();
             _huView.DoubleClick += (s, e) => OpenSelectedPrintHistory();
-            Shown += (s, e) => Reload();
+            Shown += (s, e) =>
+            {
+                // Lúc Shown, Dock layout đã cấp kích thước thực cho SplitContainer.
+                // Giữ tối thiểu 140 px cho mỗi vùng và đặt vùng HU phía trên khoảng 300 px.
+                BeginInvoke((MethodInvoker)(() =>
+                {
+                    int minPane = 140;
+                    int maxDistance = split.Height - split.SplitterWidth - minPane;
+                    if (maxDistance < minPane) return;
+                    split.SplitterDistance = Math.Max(minPane, Math.Min(300, maxDistance));
+                    split.Panel1MinSize = minPane;
+                    split.Panel2MinSize = minPane;
+                }));
+                Reload();
+            };
         }
 
         private static void Configure(GridControl grid, GridView view)
