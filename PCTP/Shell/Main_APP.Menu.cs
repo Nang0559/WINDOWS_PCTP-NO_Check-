@@ -568,7 +568,7 @@ namespace PCTP
                 "menuIfsMapCenter", "menuLotCodeRule", "menuLotNoLayout", "menuCustomerDeliveryProfiles",
                 "menuSalesPartInventoryVariant", "menuSalesPartManagement", "menuWarehouseIfsMap", "menuWarehouseAreaSetup",
                 "menuKhaiBaoChuyenSanXuat", "menuChinhSachTheoDoiBtp", "menuKhaiBaoCaSanXuat", "menuMaHangTheoChuyen",
-                "menuLienKetWorkCenter", "menuMaChuyen5Va3", "menuMaBoPhan4", "accordionControlElement38"
+                "menuLienKetWorkCenter", "menuMaChuyen5Va3", "menuMaBoPhan4", "menuTachLot", "menuGhepLotThuCong", "accordionControlElement38"
             };
 
         /// <summary>Thao tác của chính tài khoản đang đăng nhập: luôn hiện, không tính là "việc nghiệp vụ" của nhóm.</summary>
