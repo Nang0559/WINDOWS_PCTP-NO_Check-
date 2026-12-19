@@ -489,7 +489,7 @@ namespace PCTP
             new HashSet<string>(StringComparer.OrdinalIgnoreCase)
             {
                 "menuDonHangKhachHang", "menuLinhKien", "menuSanXuat", "menuThanhPham", "menuQuanTri", "menuIfsMap", "menuKiemKe", "menuNhapKhoQc",
-                "menuKho", "menuDieuChuyenNoiBo", "menuXuLyLot", "menuGiaoKhach", "menuGiaoCauHinh",
+                "menuKho", "menuDieuChuyenNoiBo", "menuXuLyLot", "menuXuLyHuLinhKien", "menuGiaoKhach", "menuGiaoCauHinh",
                 "NHAccordionControlElement", "E_Trahang", "accordionControlElement22", "accordionControlElement28"
             };
 
