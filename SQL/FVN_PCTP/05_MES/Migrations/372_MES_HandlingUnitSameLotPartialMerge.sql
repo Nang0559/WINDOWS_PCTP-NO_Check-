@@ -145,6 +145,11 @@ BEGIN TRY
  SET @AddLine=REPLACE(@AddLine,@OldGuard,@NewGuard+N' /* 372 */'+NCHAR(10)+N'        ');
  IF CHARINDEX(N'/* 372 */',@AddLine)=0
     THROW 65209,N'Không gắn được marker 372 vào AddLine.',1;
+ /* OBJECT_DEFINITION trả đúng câu lệnh tạo/sửa gần nhất; proc đã tồn tại nên phải chạy bằng ALTER (như 313/315). */
+ IF CHARINDEX(N'CREATE PROCEDURE',@AddLine)>0
+    SET @AddLine=STUFF(@AddLine,CHARINDEX(N'CREATE PROCEDURE',@AddLine),6,N'ALTER');
+ ELSE IF CHARINDEX(N'ALTER PROCEDURE',@AddLine)=0
+    THROW 65211,N'Không xác định được CREATE/ALTER AddLine để vá.',1;
  EXEC sys.sp_executesql @AddLine;
 
  DROP TRIGGER MES.tr_FVN_HUOperation_MergeSourceGuard;

@@ -52,6 +52,21 @@ IF EXISTS
 
 BEGIN TRY
  BEGIN TRANSACTION;
+ /* Backup lưu nguyên văn OBJECT_DEFINITION: proc còn tồn tại nên chạy bằng ALTER; trigger đã DROP nên chạy bằng CREATE. */
+ IF CHARINDEX(N'CREATE PROCEDURE',@OriginalProc)>0
+    SET @OriginalProc=STUFF(@OriginalProc,CHARINDEX(N'CREATE PROCEDURE',@OriginalProc),6,N'ALTER');
+ ELSE IF CHARINDEX(N'ALTER PROCEDURE',@OriginalProc)=0
+    THROW 65256,N'Không xác định được CREATE/ALTER AddLine trong backup 372.',1;
+ IF CHARINDEX(N'CREATE TRIGGER',@OriginalSource)=0
+ BEGIN
+    IF CHARINDEX(N'ALTER TRIGGER',@OriginalSource)=0 THROW 65257,N'Không xác định được CREATE/ALTER trigger nguồn trong backup 372.',1;
+    SET @OriginalSource=STUFF(@OriginalSource,CHARINDEX(N'ALTER TRIGGER',@OriginalSource),5,N'CREATE');
+ END;
+ IF CHARINDEX(N'CREATE TRIGGER',@OriginalPost)=0
+ BEGIN
+    IF CHARINDEX(N'ALTER TRIGGER',@OriginalPost)=0 THROW 65258,N'Không xác định được CREATE/ALTER trigger POST trong backup 372.',1;
+    SET @OriginalPost=STUFF(@OriginalPost,CHARINDEX(N'ALTER TRIGGER',@OriginalPost),5,N'CREATE');
+ END;
  DROP TRIGGER MES.tr_FVN_HUOperation_MergeSourceGuard;
  DROP TRIGGER MES.tr_FVN_HUOperation_MergePostGuard;
  EXEC sys.sp_executesql @OriginalProc;
