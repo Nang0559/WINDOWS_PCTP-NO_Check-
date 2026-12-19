@@ -12,7 +12,7 @@ using PCTP.Framework.Documents.UI;
 namespace PCTP.Modules.MesPlanning.Documents
 {
     /// <summary>
-    /// Scan one sealed FVN-HU carton per posting. Each confirmed scan posts one immutable
+    /// Scan one sealed FVN v3 carton per posting. Each confirmed scan posts one immutable
     /// carton line under the stable IssueNo for the component demand; later top-ups append
     /// lines to the same handover slip.
     /// </summary>

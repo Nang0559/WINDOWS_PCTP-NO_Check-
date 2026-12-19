@@ -151,12 +151,12 @@ namespace PCTP.Modules.MesPlanning
         [Obsolete("Use PostIssueHandlingUnit; component issue must be recorded by carton QR.")]
         public DataTable PostIssue(string site,string no,long line,long lot,int from,int to,decimal qty,string user)
         {
-            throw new InvalidOperationException("Đã khóa xuất linh kiện theo LOT rời. Kho phải quét QR thùng FVN-HU.");
+            throw new InvalidOperationException("Đã khóa xuất linh kiện theo LOT rời. Kho phải quét QR thùng FVN v3.");
         }
         [Obsolete("Use PostIssueHandlingUnit; component issue must be recorded by carton QR.")]
         public DataTable PostIssue(string site,string no,long line,long lot,int from,int to,decimal qty,string user,string idempotencyKey)
         {
-            throw new InvalidOperationException("Đã khóa xuất linh kiện theo LOT rời. Kho phải quét QR thùng FVN-HU.");
+            throw new InvalidOperationException("Đã khóa xuất linh kiện theo LOT rời. Kho phải quét QR thùng FVN v3.");
         }
     }
 }

@@ -202,7 +202,7 @@ namespace PCTP.Modules.GiaoHangKhach.Services
                 if (spec == null || !spec.HasFormats || !spec.TryParse(customerPayload, out customerLabel, out parseError))
                     throw new InvalidOperationException("Tem khách không khớp Delivery.Labels: " + (spec == null ? "chưa khai báo định dạng tem." : parseError));
                 if (!customerLabel.IsRole(LabelRole.Customer))
-                    throw new InvalidOperationException("QR FVN-HU phải ghép với tem có Role=CUSTOMER.");
+                    throw new InvalidOperationException("QR FVN v3 phải ghép với tem có Role=CUSTOMER.");
                 if (customerLabel.EffectivePairing == LabelPairing.PoPart)
                 {
                     if (!customerLabel.Has(LabelKey.OrderNo))
@@ -225,7 +225,7 @@ namespace PCTP.Modules.GiaoHangKhach.Services
                     throw new InvalidOperationException("HU chỉ hỗ trợ tem CUSTOMER Pairing=PO_PART hoặc Pairing=LOT.");
 
                 if (!quantity.HasValue || quantity.Value <= 0m)
-                    throw new InvalidOperationException("QR FVN-HU cần nhập Scan Qty chính xác; SQL sẽ đối chiếu với tổng số lượng niêm phong của HU.");
+                    throw new InvalidOperationException("QR FVN v3 cần nhập Scan Qty chính xác; SQL sẽ đối chiếu với tổng số lượng niêm phong của HU.");
                 scanQty = quantity.Value;
                 customer = ValidateConfiguredSessionLabel(session, lineId, customerPayload, scanQty, true);
             }
@@ -301,14 +301,14 @@ namespace PCTP.Modules.GiaoHangKhach.Services
             if (PCTP.Shared.QrKindRegistry.Is(fccPayload, PCTP.Shared.QrKind.FinishedGood))
             {
                 if (!quantity.HasValue || quantity.Value <= 0m)
-                    throw new InvalidOperationException("QR FVN-HU cần nhập Scan Qty chính xác trước khi tự chọn dòng đơn.");
+                    throw new InvalidOperationException("QR FVN v3 cần nhập Scan Qty chính xác trước khi tự chọn dòng đơn.");
                 CustomerLabelSpec huSpec = ResolveLabelSpec();
                 ParsedLabel huCustomer;
                 string huParseError = null;
                 if (huSpec == null || !huSpec.HasFormats || !huSpec.TryParse(customerPayload, out huCustomer, out huParseError))
                     throw new InvalidOperationException("Tem khách không khớp Delivery.Labels: " + (huSpec == null ? "chưa khai báo định dạng tem." : huParseError));
                 if (!huCustomer.IsRole(LabelRole.Customer))
-                    throw new InvalidOperationException("QR FVN-HU phải ghép với tem có Role=CUSTOMER.");
+                    throw new InvalidOperationException("QR FVN v3 phải ghép với tem có Role=CUSTOMER.");
                 if (huCustomer.EffectivePairing == LabelPairing.PoPart)
                 {
                     if (!huCustomer.Has(LabelKey.OrderNo))
@@ -456,7 +456,7 @@ namespace PCTP.Modules.GiaoHangKhach.Services
             if (!spec.TryParse(qrPayload, out label, out parseError))
                 throw new InvalidOperationException("Tem không khớp Delivery.Labels của khách hàng: " + parseError);
             if (!label.IsRole(LabelRole.Customer))
-                throw new InvalidOperationException("MES Delivery Session chỉ nhận tem CUSTOMER hoặc QR Handling Unit FVN-HU.");
+                throw new InvalidOperationException("MES Delivery Session chỉ nhận tem CUSTOMER hoặc QR Handling Unit FVN v3.");
 
             string effectivePairing = label.EffectivePairing;
             if (effectivePairing != LabelPairing.PoPart && effectivePairing != LabelPairing.Lot)

@@ -8,9 +8,9 @@ namespace PCTP.Modules.MesPlanning
         DataTable GetDemandLines(long planLineId,string siteCode);
         DataTable GetPartLots(string site,string partNo,string areaCode);
         DataTable GetWipSlots(string site);
-        /// <summary>Dữ liệu của thùng/LOT vừa quét (QR FVN1|LotNo): mã linh kiện, SL trên tem, tồn theo khu vực/slot.</summary>
+        /// <summary>Dữ liệu của thùng/LOT vừa quét (QR FVN v3): mã linh kiện, SL trên tem, tồn theo khu vực/slot.</summary>
         DataTable GetScannedLot(string site,string lotNo);
-        /// <summary>Resolve exact FVN-HU carton QR and its PART stock slots.</summary>
+        /// <summary>Resolve exact FVN v3 carton QR and its PART stock slots.</summary>
         DataTable GetHandlingUnitForIssue(string site,string qrPayload);
         DataTable GetHandlingUnitMaterialBalance(string site,string qrPayload);
         DataTable GetHandlingUnitIssueCandidates(string site,string partNo);

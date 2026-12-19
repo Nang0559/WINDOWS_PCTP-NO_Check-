@@ -157,7 +157,7 @@ namespace PCTP.Modules.MesPlanning.UI
             var receive = new GroupControl { Text = "1. NG CHƯA TIÊU HAO - WIP → PART QUARANTINE", Dock = DockStyle.Fill };
             var r = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 4, RowCount = 2, Padding = new Padding(6) };
             for (int i=0;i<4;i++) r.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,25));
-            AddField(r,0,0,"QR thùng FVN-HU",_qr); AddField(r,1,0,"Số lượng NG",_qty);
+            AddField(r,0,0,"QR thùng FVN v3",_qr); AddField(r,1,0,"Số lượng NG",_qty);
             AddField(r,2,0,"Slot WIP nguồn",_fromSlot); AddField(r,3,0,"Slot PART cách ly",_quarantineSlot);
             var receiveBtn = new SimpleButton { Text = "TIẾP NHẬN & CÁCH LY", Dock = DockStyle.Fill };
             receiveBtn.Click += (s,e) => Safe(ReceiveWip);
@@ -186,7 +186,7 @@ namespace PCTP.Modules.MesPlanning.UI
             var issue = new GroupControl { Text = "4. KHO PART GIAO BÙ - QR thùng, PART → WIP", Dock = DockStyle.Fill };
             var iPanel = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 5, RowCount = 2, Padding = new Padding(6) };
             for (int i=0;i<5;i++) iPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,20));
-            AddField(iPanel,0,0,"ComponentRequestId",_replacementId); AddField(iPanel,1,0,"QR thùng FVN-HU",_issueQr);
+            AddField(iPanel,0,0,"ComponentRequestId",_replacementId); AddField(iPanel,1,0,"QR thùng FVN v3",_issueQr);
             AddField(iPanel,2,0,"Slot PART",_issueFrom); AddField(iPanel,3,0,"Slot WIP",_issueTo); AddField(iPanel,4,0,"Số lượng",_issueQty);
             var issueBtn = new SimpleButton { Text = "KHO XUẤT GIAO BÙ", Dock = DockStyle.Fill };
             issueBtn.Click += (s,e) => Safe(IssueReplacement); iPanel.Controls.Add(issueBtn,0,1); iPanel.SetColumnSpan(issueBtn,2);

@@ -49,7 +49,7 @@ namespace PCTP.Modules.GiaoHangKhach.Services
 
         /// <summary>
         /// Chọn dòng đầu tiên (theo hạn giao, giờ giao, id dòng) còn số lượng, khớp mã FCC và mã khách.
-        /// customerPartNo rỗng (tem khách là QR Handling Unit FVN-HU) thì bỏ qua điều kiện mã khách.
+        /// customerPartNo rỗng (tem khách là QR Handling Unit FVN v3) thì bỏ qua điều kiện mã khách.
         /// </summary>
         public static bool TryPick(DataTable lines, string fccPartNo, string customerPartNo, decimal? quantity,
             out long lineId, out string error, Func<string, string, bool> mapsToFactoryPart = null)

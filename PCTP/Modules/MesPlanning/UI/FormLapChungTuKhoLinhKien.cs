@@ -19,7 +19,7 @@ namespace PCTP.Modules.MesPlanning.UI
     /// <summary>
     /// Lập và ghi nhận MỘT chứng từ kho linh kiện tự khai báo (migration 196).
     /// Luồng: chọn loại + lý do → thêm dòng (NO_TRACK: danh sách mã NO_TRACK theo BOM của dòng kế hoạch Firm hiện sẵn trên lưới, chọn dòng rồi tạo chứng từ;
-    /// cấp bổ sung / trả thừa: nhập mã + SL dự kiến) → QUÉT QR THÙNG (FVN-HU:...) → tồn kho được ghi NGAY cho từng thùng →
+    /// cấp bổ sung / trả thừa: nhập mã + SL dự kiến) → QUÉT QR THÙNG (FVN v3) → tồn kho được ghi NGAY cho từng thùng →
     /// ghi chú giao bù cho dòng chưa đủ → IN chứng từ có chữ ký (chỉ in được sau khi đã có thao tác ghi nhận).
     /// </summary>
     public sealed class FormLapChungTuKhoLinhKien : XtraForm
@@ -171,7 +171,7 @@ namespace PCTP.Modules.MesPlanning.UI
             body.Controls.Add(Card(_postGrid), 0, 1);
 
             _frame = FvnConsoleScreen.Compose(this, "LẬP / GHI NHẬN CHỨNG TỪ KHO LINH KIỆN",
-                "Quét QR thùng FVN-HU → tồn ghi ngay | dòng chưa đủ phải có ghi chú giao bù trước khi in",
+                "Quét QR thùng FVN v3 → tồn ghi ngay | dòng chưa đủ phải có ghi chú giao bù trước khi in",
                 top, 3 * FvnConsoleScreen.FilterCardHeight + 16, body);
         }
 

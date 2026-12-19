@@ -21,7 +21,7 @@ namespace PCTP.Modules.MesPlanning
         public const string NoTrackIssue = "NO_TRACK_ISSUE";
         public const string ExtraIssue = "EXTRA_ISSUE";
         public const string ReturnToPart = "RETURN_TO_PART";
-        public const int MaxQrLength = 120;
+        public const int MaxQrLength = PCTP.Shared.Labels.FvnLabelCodec.MaxQrLength;
 
         public static readonly string[] AllTypes = { NoTrackIssue, ExtraIssue, ReturnToPart };
 
@@ -70,15 +70,19 @@ namespace PCTP.Modules.MesPlanning
         }
 
         /// <summary>
-        /// QR định danh thùng linh kiện được kho/sản xuất chấp nhận: <c>FVN-HU:&lt;uid&gt;</c> (thùng đóng tay) hoặc tem nhập hàng
-        /// <c>FVN1|LOT|TEM</c> (tem cũ <c>FVN1|LOT</c>) — mỗi tem nhận hàng là một thùng đã niêm phong có QR đúng bằng QR in trên tem
-        /// (migration 224). SQL vẫn là nơi cưỡng chế cuối cùng: QR phải trùng chính xác QrPayload của một thùng SEALED.
+        /// QR định danh thùng được kho/sản xuất chấp nhận: QR FVN v3 hợp lệ (FvnLabelCodec). Alias cũ chỉ còn được đọc tạm thời
+        /// qua QrKindRegistry cho tới đợt cutover SQL. SQL vẫn là nơi cưỡng chế cuối cùng: QR phải trùng chính xác QrPayload của một thùng SEALED.
         /// </summary>
         public static bool IsHandlingUnitQr(string raw)
         {
             string text = (raw ?? string.Empty).Trim();
             if (text.Length == 0 || text.Length > MaxQrLength) return false;
-            // Một bảng tiền tố duy nhất: linh kiện (FVN| / FVN1|), thành phẩm (FVNFG| / FVN-HU:), bán thành phẩm (FVNWIP|).
+            // QR FVN v3 mang đủ LOT/Qty/Uom trong contents[]: chỉ cần giải mã hợp lệ, không ép về khuôn lot|stt.
+            if (text.StartsWith(PCTP.Shared.Labels.FvnLabelCodec.Prefix, StringComparison.OrdinalIgnoreCase))
+            {
+                PCTP.Shared.Labels.FvnLabelSnapshot v3; string v3Error;
+                return PCTP.Shared.QrKindRegistry.TryDecodeFvn(text, out v3, out v3Error);
+            }
             var kind = PCTP.Shared.QrKindRegistry.Classify(text);
             if (kind == PCTP.Shared.QrKind.Unknown || kind == PCTP.Shared.QrKind.PalletOrProcess) return false;
             if (kind == PCTP.Shared.QrKind.Component)
@@ -93,9 +97,7 @@ namespace PCTP.Modules.MesPlanning
         {
             get
             {
-                return PCTP.Shared.QrKindRegistry.FormatHint(PCTP.Shared.QrKind.FinishedGood) + " hoặc "
-                    + PCTP.Shared.QrKindRegistry.FormatHint(PCTP.Shared.QrKind.SemiFinished) + " hoặc tem linh kiện "
-                    + PCTP.Shared.QrKindRegistry.FormatHint(PCTP.Shared.QrKind.Component);
+                return PCTP.Shared.QrKindRegistry.FormatHintV3(null);
             }
         }
 

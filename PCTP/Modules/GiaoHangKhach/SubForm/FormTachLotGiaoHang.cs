@@ -34,7 +34,7 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
         {
             public TachLotSource Source;
             public int Part1, Part2, Part3;
-            /// <summary>QR thùng thành phẩm (FVN-HU:...). Khác null => TÁCH THÙNG THẬT (tạo HU + QR mới), không in tem con tạm.</summary>
+            /// <summary>QR thùng thành phẩm (FVN v3). Khác null => TÁCH THÙNG THẬT (tạo HU + QR mới), không in tem con tạm.</summary>
             public string HuQr;
             /// <summary>Thùng ghép nhiều LOT (migration 311): tách theo LOT qua chứng từ HU chung, mỗi LOT giao thành một HU mới.</summary>
             public bool MultiLot;

@@ -707,7 +707,7 @@ namespace PCTP.Modules.MesPlanning.UI
             return null;
         }
 
-        /// <summary>Scan exact carton QR (FVN-HU or received-tem FVN1|LOT|TEM). One row is queued per carton, while the issue slip remains stable for the production plan line.</summary>
+        /// <summary>Scan exact carton QR (FVN v3). One row is queued per carton, while the issue slip remains stable for the production plan line.</summary>
         /// <summary>Lấy mã đang gõ/quét vào hàng đợi rồi xử lý lần lượt (tra cứu SQL chạy nền, UI không đứng).</summary>
         private async void EnqueueScan()
         {

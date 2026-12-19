@@ -52,7 +52,7 @@ namespace PCTP.Modules.KhoLinhKien.UI
             _site.Properties.TextEditStyle = DevExpress.XtraEditors.Controls.TextEditStyles.DisableTextEditor;
             _site.Properties.Items.AddRange(_sites.ToArray());
             _site.SelectedIndex = 0;
-            _qr.Properties.NullValuePrompt = "Quét hoặc nhập QR HU (FVN-HU:...)";
+            _qr.Properties.NullValuePrompt = "Quét hoặc nhập QR HU (FVN v3)";
             _qr.Properties.NullValuePromptShowForEmptyValue = true;
             if (!string.IsNullOrWhiteSpace(initialQr)) _qr.EditValue = initialQr.Trim();
             _qr.KeyDown += (sender, args) =>

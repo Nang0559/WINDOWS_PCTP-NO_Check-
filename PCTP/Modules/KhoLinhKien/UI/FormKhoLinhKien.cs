@@ -781,7 +781,7 @@ namespace PCTP.Modules.KhoLinhKien.UI
         {
             var panel = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, Padding = new Padding(16), WrapContents = false };
             panel.Controls.Add(InfoLabel(
-                "Nhận linh kiện từ nhà cung cấp: chọn/quét mã LOT nhận hàng nội bộ (FVN1|LOT) của PO đã phát hành, chọn slot PART đích. " +
+                "Nhận linh kiện từ nhà cung cấp: chọn/quét mã LOT nhận hàng nội bộ (QR FVN v3) của PO đã phát hành, chọn slot PART đích. " +
                 "Mã LOT này không phải tem thùng vật lý; HU và tem thùng thực nhận được phát hành tại bước xác nhận nhận hàng."));
             panel.Controls.Add(InfoLabel(Can(FnReceipt, "CONFIRM")
                 ? "Quyền xác nhận nhận hàng: có."

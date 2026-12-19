@@ -33,7 +33,7 @@ namespace PCTP.Modules.MesPlanning
     /// <summary>
     /// Cổng C# duy nhất tới cơ chế tách/ghép HU chung (migration 293–303: usp_FVN_HandlingUnitOperation_*).
     /// Quy trình: DRAFT (chứng từ + dòng nguồn + HU đầu ra mới + yêu cầu in ORIGINAL) -> in tem mới -> POST.
-    /// POST mới khóa (RETIRED) HU nguồn; QR nguồn không được dùng lại. Mọi HU đầu ra đều có QR FVN-HU mới.
+    /// POST mới khóa (RETIRED) HU nguồn; QR nguồn không được dùng lại. Mọi HU đầu ra đều có QR FVN v3 mới.
     /// Mặc định (MULTILOT_HU_MODE = BLOCK, migration 308): một HU = một PartNo + một LOT nên MERGE chỉ ghép thùng cùng LOT.
     /// Khi MULTILOT_HU_MODE = ALLOW: mọi loại LOT theo policy; khi = ALLOW_FG: chỉ LOT FG (SQL guard migration 313 bắt buộc LotType=FG).
     /// Cả hai mode chỉ bật sau khi đạt reader gate tương ứng. MERGE ghép khác LOT vào một HU nhiều LOT

@@ -48,7 +48,7 @@ namespace PCTP.Modules.GiaoHangKhach.Services
             string error;
             if (!spec.TryParse(text, out label, out error))
             {
-                // Tem linh kiện (FVN1|LOT|Tem) chỉ có LOT và số tem, không có mã hàng / số lượng nên không thể là tem FCC.
+                // Tem linh kiện cũ (chỉ LOT|Tem) chỉ có LOT và số tem, không có mã hàng / số lượng nên không thể là tem FCC.
                 // Báo đúng nguyên nhân thay vì "không khớp định dạng nào" để người quét không đoán mò.
                 string componentLot; int componentTem; string ignored;
                 if (QrKindRegistry.Is(text, QrKind.Component)

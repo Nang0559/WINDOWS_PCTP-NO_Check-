@@ -167,7 +167,7 @@ namespace PCTP.Modules.MesPlanning
         public DataTable ConsumeMaterial(long orderMaterialId, long productionLotId, long materialLotId,
             int fromSlotId, decimal quantity, string actor)
         {
-            throw new InvalidOperationException("Đã khóa tiêu hao theo LOT rời. Sản xuất phải quét QR thùng FVN-HU để ghi nhận chính xác tồn từng thùng.");
+            throw new InvalidOperationException("Đã khóa tiêu hao theo LOT rời. Sản xuất phải quét QR thùng FVN v3 để ghi nhận chính xác tồn từng thùng.");
         }
         public DataTable PrepareLabels(long productionLotId, string operationNo, int targetQty, string actor)
         {

@@ -229,21 +229,18 @@ namespace PCTP.Shared
         {
             if (kind == QrKind.PalletOrProcess) return CanonicalPrefix(kind) + "PalletNo hoặc " + CanonicalPrefix(kind) + "LabelCode|LOT|OperationNo";
             if (kind == QrKind.ComponentMergedLabel) return AcceptedPrefixes(kind)[0] + "ID";
-            if (kind == QrKind.FinishedGood)
-            {
-                string legacy = null;
-                foreach (var entry in Entries)
-                    if (entry.Kind == kind && entry.IsLegacy) { legacy = entry.Prefix; break; }
-                return CanonicalPrefix(kind) + "LOT|STT" + (legacy == null ? string.Empty : " hoặc " + legacy + "<GUID>");
-            }
-            if (kind == QrKind.Component)
-            {
-                string legacy = null;
-                foreach (var entry in Entries)
-                    if (entry.Kind == kind && entry.IsLegacy) { legacy = entry.Prefix; break; }
-                return CanonicalPrefix(kind) + "LOT|STT" + (legacy == null ? string.Empty : " hoặc " + legacy + "LOT[|STT]");
-            }
+            // UNIFIED_LABEL_STANDARD §4: tem linh kiện / WIP / thành phẩm chỉ có một định dạng QR FVN v3; không quảng bá alias cũ.
+            if (kind == QrKind.FinishedGood) return FormatHintV3(FvnLabelCodec.CategoryFg);
+            if (kind == QrKind.Component) return FormatHintV3(FvnLabelCodec.CategoryComponent);
+            if (kind == QrKind.SemiFinished) return FormatHintV3(FvnLabelCodec.CategoryWip);
             return CanonicalPrefix(kind) + "LOT|STT";
+        }
+
+        /// <summary>Gợi ý định dạng QR FVN v3 cho người dùng; <paramref name="labelCategory"/> null = mọi loại.</summary>
+        public static string FormatHintV3(string labelCategory)
+        {
+            return "QR FVN v3 (" + FvnLabelCodec.Prefix + "<Base64URL JSON>, labelCategory "
+                + (labelCategory ?? "COMPONENT/WIP/FG") + ")";
         }
 
         /// <summary>Mã lô ghép có tiền tố cố định <c>GH-</c>; LotNo thật không bao giờ bắt đầu bằng tiền tố này.</summary>

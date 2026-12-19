@@ -934,7 +934,7 @@ namespace PCTP.Modules.MesPlanning.UI
             ReadOnly(_materialVirtualInfo, "Linh kiện tiêu hao trực tiếp tại công đoạn của sản phẩm");
             _consumeProductionLotId.Properties.NullValuePrompt = "ProductionLotId";
             _consumeProductionLotId.Properties.NullValuePromptShowForEmptyValue = true;
-            _componentLotId.Properties.NullValuePrompt = "Quét QR thùng linh kiện FVN-HU";
+            _componentLotId.Properties.NullValuePrompt = "Quét QR thùng linh kiện FVN v3";
             _componentLotId.Properties.NullValuePromptShowForEmptyValue = true;
             // Keep one idempotency key while retrying the same scan after a timeout.
             // Any edited input starts a new consumption attempt.

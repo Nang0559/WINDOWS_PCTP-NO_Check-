@@ -188,7 +188,7 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
 
         private void AddCarton(string qr)
         {
-            // Cổng QR chung theo miền: chỉ nhận QR HU thành phẩm (FVNFG|); QR linh kiện bị từ chối kèm chỉ dẫn đúng menu.
+            // Cổng QR chung theo miền: chỉ nhận QR HU thành phẩm (FVN v3, labelCategory FG); QR linh kiện bị từ chối kèm chỉ dẫn đúng menu.
             PCTP.Shared.HuDomainProfile.For(PCTP.Shared.HuDomain.FinishedGood).RequireQr(qr);
             if (Rows().Any(r => string.Equals(CellText(r, ColQr), qr, StringComparison.OrdinalIgnoreCase)))
                 throw new InvalidOperationException("Thùng này đã quét.");

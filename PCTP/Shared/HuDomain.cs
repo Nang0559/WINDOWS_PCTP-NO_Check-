@@ -1,4 +1,5 @@
 using System;
+using PCTP.Shared.Labels;
 
 namespace PCTP.Shared
 {
@@ -20,8 +21,8 @@ namespace PCTP.Shared
         public string SplitFunction { get; private set; }
         public string MergeFunction { get; private set; }
         public QrKind AcceptedKind { get; private set; }
-        public string CanonicalPrefix { get; private set; }
-        public string LegacyPrefixHint { get; private set; }
+        /// <summary>labelCategory của QR FVN v3 mà miền này nhận (FG / COMPONENT).</summary>
+        public string LabelCategory { get; private set; }
         public string MenuSuffix { get; private set; }
         /// <summary>Loại LOT trong MES.FVN_MaterialLot của miền này (FG / RAW): dùng để lọc sổ vòng đời và đối chiếu QR.</summary>
         public string LotType { get; private set; }
@@ -29,8 +30,8 @@ namespace PCTP.Shared
         private HuDomainProfile() { }
 
         /// <summary>
-        /// true (mặc định): vẫn nhận alias cũ cùng loại (FVN1| / FVN-HU:) vì tem đã in ngoài thực tế và dữ liệu cũ còn tồn.
-        /// Đặt false khi hết tem cũ để chỉ còn FVN| (linh kiện) và FVNFG| (thành phẩm).
+        /// TẠM THỜI (xóa ở đợt cutover SQL P4-P6): true = vẫn nhận alias QR cũ cùng loại vì SQL writer chưa chuyển sang v3.
+        /// Chuẩn FVN không có tương thích QR cũ; đặt false (hoặc xóa cờ) ngay khi writer/reader SQL chỉ còn v3.
         /// Không bao giờ nhận QR khác loại, bất kể giá trị này.
         /// </summary>
         public static bool AllowLegacyAlias = true;
@@ -39,13 +40,13 @@ namespace PCTP.Shared
         {
             Domain = HuDomain.FinishedGood, Title = "thành phẩm", MenuSuffix = "thành phẩm",
             RootFunction = "HU.FG", SplitFunction = "HU.FG.SPLIT", MergeFunction = "HU.FG.MERGE",
-            LotType = "FG", AcceptedKind = QrKind.FinishedGood, CanonicalPrefix = "FVNFG|", LegacyPrefixHint = "FVN-HU:"
+            LotType = "FG", AcceptedKind = QrKind.FinishedGood, LabelCategory = FvnLabelCodec.CategoryFg
         };
         private static readonly HuDomainProfile Comp = new HuDomainProfile
         {
             Domain = HuDomain.Component, Title = "linh kiện", MenuSuffix = "linh kiện",
             RootFunction = "HU.COMPONENT", SplitFunction = "HU.COMPONENT.SPLIT", MergeFunction = "HU.COMPONENT.MERGE",
-            LotType = "RAW", AcceptedKind = QrKind.Component, CanonicalPrefix = "FVN|", LegacyPrefixHint = "FVN1|"
+            LotType = "RAW", AcceptedKind = QrKind.Component, LabelCategory = FvnLabelCodec.CategoryComponent
         };
 
         public static HuDomainProfile For(HuDomain domain)
@@ -92,7 +93,7 @@ namespace PCTP.Shared
         /// <summary>Gợi ý định dạng QR hiển thị cho người dùng.</summary>
         public string QrHint
         {
-            get { return CanonicalPrefix + "LOT|STT" + (AllowLegacyAlias ? " (hoặc tem cũ " + LegacyPrefixHint + ")" : string.Empty); }
+            get { return QrKindRegistry.FormatHintV3(LabelCategory); }
         }
 
         /// <summary>
@@ -105,13 +106,13 @@ namespace PCTP.Shared
             if (text.Length == 0) { error = "Chưa có QR."; return false; }
             bool legacy;
             QrKind kind = QrKindRegistry.Classify(text, out legacy);
-            // FVN-HU:<GUID> là alias cũ DÙNG CHUNG: thùng thành phẩm hoặc thùng linh kiện đóng tay. Tiền tố không đủ phân biệt,
+            // Alias cũ (tạm thời) DÙNG CHUNG: thùng thành phẩm hoặc thùng linh kiện đóng tay. Tiền tố không đủ phân biệt,
             // LotType trong DB mới quyết định (form tra theo miền + HandlingUnitOperationService.RequireQrMatchesLotType).
             if (kind == QrKind.FinishedGood && legacy)
             {
                 if (!AllowLegacyAlias)
                 {
-                    error = "Tem cũ (FVN-HU:) không còn được nhận. Chỉ nhận QR " + CanonicalPrefix + ". In lại tem mới trước khi thao tác.";
+                    error = "Tem cũ không còn được nhận. Chỉ nhận " + QrHint + ". In lại tem mới trước khi thao tác.";
                     return false;
                 }
                 return true;
@@ -120,29 +121,29 @@ namespace PCTP.Shared
             {
                 if (legacy && !AllowLegacyAlias)
                 {
-                    error = "Tem cũ (" + LegacyPrefixHint + ") không còn được nhận. Chỉ nhận QR " + CanonicalPrefix + ". In lại tem mới trước khi thao tác.";
+                    error = "Tem cũ không còn được nhận. Chỉ nhận " + QrHint + ". In lại tem mới trước khi thao tác.";
                     return false;
                 }
                 return true;
             }
             HuDomainProfile other = Other(Domain);
             if (kind == other.AcceptedKind)
-                error = "Đây là QR HU " + other.Title + " (" + other.CanonicalPrefix + "). Màn hình này chỉ nhận QR HU " + Title + " (" + CanonicalPrefix + "). "
+                error = "Đây là QR HU " + other.Title + " (labelCategory " + other.LabelCategory + "). Màn hình này chỉ nhận QR HU " + Title + " (labelCategory " + LabelCategory + "). "
                       + "Hãy dùng menu \"" + other.GroupText + "\".";
             else if (kind == QrKind.ComponentMergedLabel)
-                error = "Đây là tem ghép LOT linh kiện (FVNG|), không phải tem thùng HU. Chỉ nhận QR " + CanonicalPrefix + ".";
+                error = "Đây là tem ghép LOT linh kiện (định dạng cũ), không phải tem thùng HU. Chỉ nhận " + QrHint + ".";
             else if (kind == QrKind.SemiFinished)
-                error = "Đây là tem bán thành phẩm (FVNWIP|), không thuộc vòng đời HU " + Title + ". Chỉ nhận QR " + CanonicalPrefix + ".";
+                error = "Đây là tem bán thành phẩm (WIP), không thuộc vòng đời HU " + Title + ". Chỉ nhận " + QrHint + ".";
             else if (kind == QrKind.PalletOrProcess)
-                error = "Đây là QR palet/công đoạn (FVN2|), không phải tem thùng HU. Chỉ nhận QR " + CanonicalPrefix + ".";
+                error = "Đây là QR palet/công đoạn, không phải tem thùng HU. Chỉ nhận " + QrHint + ".";
             else
                 error = "QR không hợp lệ. Màn hình này chỉ nhận QR HU " + Title + ": " + QrHint + ".";
             return false;
         }
 
         /// <summary>
-        /// Chốt cuối ở service: QR phải khớp loại LOT của HU. FG chỉ FVNFG| (hoặc FVN-HU: cũ); RAW chỉ FVN| / FVN1|
-        /// (hoặc FVN-HU: cũ của thùng đóng tay). QR chuẩn của miền kia luôn bị từ chối.
+        /// Chốt cuối ở service: QR phải khớp loại LOT của HU. FG chỉ QR v3 labelCategory FG; RAW chỉ QR v3 labelCategory COMPONENT
+        /// (cộng alias cũ tạm thời, xem AllowLegacyAlias). QR chuẩn của miền kia luôn bị từ chối.
         /// </summary>
         public static void RequireQrMatchesLotType(string qr, string lotType)
         {
@@ -155,7 +156,7 @@ namespace PCTP.Shared
             if (ok) return;
             HuDomainProfile need = fg ? Fg : Comp;
             throw new InvalidOperationException("QR " + (qr ?? string.Empty).Trim() + " không khớp loại LOT " + lotType + ": thùng " + need.Title
-                + " chỉ dùng QR " + need.CanonicalPrefix + ". Kiểm tra đúng menu \"" + need.GroupText + "\".");
+                + " chỉ dùng " + need.QrHint + ". Kiểm tra đúng menu \"" + need.GroupText + "\".");
         }
 
         /// <summary>Ném InvalidOperationException với thông điệp tiếng Việt nếu QR không thuộc miền; dùng ngay đầu hàm quét.</summary>
