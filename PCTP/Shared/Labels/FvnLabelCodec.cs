@@ -1,0 +1,300 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Text;
+using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
+
+namespace PCTP.Shared.Labels
+{
+    /// <summary>Snapshot bất biến trong QR FVN (UNIFIED_LABEL_STANDARD.md §4.1).</summary>
+    public sealed class FvnLabelSnapshot
+    {
+        public string LabelId { get; set; }
+        /// <summary>COMPONENT / WIP / FG.</summary>
+        public string LabelCategory { get; set; }
+        /// <summary>CARTON / PALLET.</summary>
+        public string LabelType { get; set; }
+        public string PartNo { get; set; }
+        public string LotNo { get; set; }
+        public decimal Quantity { get; set; }
+        public string Uom { get; set; }
+        public string Site { get; set; }
+        /// <summary>Tùy chọn. UTC.</summary>
+        public DateTime? IssuedAtUtc { get; set; }
+        /// <summary>Tùy chọn, phải đi cặp với PackageSpecVersion.</summary>
+        public string PackageSpecCode { get; set; }
+        public string PackageSpecVersion { get; set; }
+    }
+
+    /// <summary>
+    /// Bộ mã hóa/giải mã DUY NHẤT cho QR <c>FVN|&lt;Base64URL(JSON UTF-8)&gt;</c>, schema "FVN", version 3.
+    /// Parser chặt: không fallback sang grammar cũ (FVN|LOT|STT, FVN1|, FVNFG|, FVN-HU: ...), không đoán, không parse gần đúng.
+    /// Chưa hỗ trợ trường "signature": chính sách ký chưa được chốt (§14), nên trường lạ — kể cả signature — bị từ chối.
+    /// </summary>
+    public static class FvnLabelCodec
+    {
+        public const string Prefix = "FVN|";
+        public const string Schema = "FVN";
+        public const int Version = 3;
+        /// <summary>Giới hạn độ dài chuỗi QR; payload v3 điển hình ~270 ký tự nên các cột/tham số 120 ký tự cũ KHÔNG đủ.</summary>
+        public const int MaxQrLength = 1024;
+
+        public const string CategoryComponent = "COMPONENT";
+        public const string CategoryWip = "WIP";
+        public const string CategoryFg = "FG";
+        public const string TypeCarton = "CARTON";
+        public const string TypePallet = "PALLET";
+
+        public const int MaxPartNoLength = 60;
+        public const int MaxLotNoLength = 120;
+        public const int MaxUomLength = 16;
+        public const int MaxSiteLength = 16;
+        public const int MaxPackageSpecLength = 40;
+        public const decimal MaxQuantity = 9999999999m;
+        public const int MaxQuantityScale = 4;
+
+        private static readonly HashSet<string> RequiredFields = new HashSet<string>(StringComparer.Ordinal)
+        { "schema", "version", "labelId", "labelCategory", "labelType", "partNo", "lotNo", "quantity", "uom", "site" };
+
+        private static readonly HashSet<string> OptionalFields = new HashSet<string>(StringComparer.Ordinal)
+        { "issuedAt", "packageSpecCode", "packageSpecVersion" };
+
+        // ---------------------------------------------------------------- Encode
+
+        public static string Encode(FvnLabelSnapshot s)
+        {
+            string error;
+            if (!TryValidate(s, out error)) throw new ArgumentException(error, "s");
+
+            var sb = new StringBuilder(256);
+            using (var sw = new StringWriter(sb, CultureInfo.InvariantCulture))
+            using (var w = new JsonTextWriter(sw) { Formatting = Formatting.None })
+            {
+                w.WriteStartObject();
+                w.WritePropertyName("schema"); w.WriteValue(Schema);
+                w.WritePropertyName("version"); w.WriteValue(Version);
+                w.WritePropertyName("labelId"); w.WriteValue(s.LabelId);
+                w.WritePropertyName("labelCategory"); w.WriteValue(s.LabelCategory);
+                w.WritePropertyName("labelType"); w.WriteValue(s.LabelType);
+                w.WritePropertyName("partNo"); w.WriteValue(s.PartNo);
+                w.WritePropertyName("lotNo"); w.WriteValue(s.LotNo);
+                w.WritePropertyName("quantity"); w.WriteRawValue(FormatQuantity(s.Quantity));
+                w.WritePropertyName("uom"); w.WriteValue(s.Uom);
+                w.WritePropertyName("site"); w.WriteValue(s.Site);
+                if (s.IssuedAtUtc.HasValue)
+                {
+                    w.WritePropertyName("issuedAt");
+                    w.WriteValue(s.IssuedAtUtc.Value.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture));
+                }
+                if (s.PackageSpecCode != null)
+                {
+                    w.WritePropertyName("packageSpecCode"); w.WriteValue(s.PackageSpecCode);
+                    w.WritePropertyName("packageSpecVersion"); w.WriteValue(s.PackageSpecVersion);
+                }
+                w.WriteEndObject();
+            }
+            string qr = Prefix + Base64UrlEncode(new UTF8Encoding(false).GetBytes(sb.ToString()));
+            if (qr.Length > MaxQrLength) throw new ArgumentException("QR FVN vượt quá " + MaxQrLength + " ký tự.", "s");
+            return qr;
+        }
+
+        /// <summary>Số theo JSON: dấu '.' bất biến, bỏ số 0 thừa ở phần thập phân (100 → 100, 12.50 → 12.5).</summary>
+        public static string FormatQuantity(decimal q)
+        {
+            decimal n = q / 1.000000000000000000000000000000000m;
+            return n.ToString(CultureInfo.InvariantCulture);
+        }
+
+        // ---------------------------------------------------------------- Decode
+
+        public static bool TryDecode(string raw, out FvnLabelSnapshot snapshot, out string error)
+        {
+            snapshot = null; error = null;
+            string text = (raw ?? string.Empty).Trim();
+            if (text.Length == 0) { error = "QR trống."; return false; }
+            if (text.Length > MaxQrLength) { error = "QR vượt quá " + MaxQrLength + " ký tự."; return false; }
+            if (!text.StartsWith(Prefix, StringComparison.Ordinal))
+            { error = "Không phải QR FVN v3: thiếu tiền tố \"" + Prefix + "\" (tem/QR cũ không còn được hỗ trợ)."; return false; }
+
+            string body = text.Substring(Prefix.Length);
+            byte[] bytes;
+            if (!TryBase64UrlDecode(body, out bytes)) { error = "QR FVN không phải Base64URL hợp lệ (không padding)."; return false; }
+
+            string json;
+            try { json = new UTF8Encoding(false, true).GetString(bytes); }
+            catch (ArgumentException) { error = "Payload QR FVN không phải UTF-8 hợp lệ."; return false; }
+
+            JObject obj;
+            try
+            {
+                using (var jr = new JsonTextReader(new StringReader(json))
+                { DateParseHandling = DateParseHandling.None, FloatParseHandling = FloatParseHandling.Decimal })
+                {
+                    var token = JToken.ReadFrom(jr, new JsonLoadSettings { DuplicatePropertyNameHandling = DuplicatePropertyNameHandling.Error });
+                    if (jr.Read()) { error = "Payload QR FVN có dữ liệu thừa sau JSON."; return false; }
+                    obj = token as JObject;
+                }
+            }
+            catch (JsonException) { error = "Payload QR FVN không phải JSON hợp lệ (hoặc trùng tên trường)."; return false; }
+            if (obj == null) { error = "Payload QR FVN phải là JSON object."; return false; }
+
+            foreach (var p in obj.Properties())
+            {
+                if (!RequiredFields.Contains(p.Name) && !OptionalFields.Contains(p.Name))
+                { error = "Payload QR FVN có trường không thuộc contract v3: " + p.Name + "."; return false; }
+            }
+            foreach (string f in RequiredFields)
+                if (obj[f] == null) { error = "Payload QR FVN thiếu trường bắt buộc: " + f + "."; return false; }
+
+            string schema;
+            if (!TryString(obj, "schema", 3, out schema, out error)) return false;
+            if (!string.Equals(schema, Schema, StringComparison.Ordinal)) { error = "schema phải là \"FVN\"."; return false; }
+
+            JToken ver = obj["version"];
+            if (ver.Type != JTokenType.Integer || !object.Equals(ver.Value<long>(), (long)Version))
+            { error = "version phải là số nguyên " + Version + "; consumer không hỗ trợ version khác."; return false; }
+
+            var s = new FvnLabelSnapshot();
+            string labelId;
+            if (!TryString(obj, "labelId", 36, out labelId, out error)) return false;
+            s.LabelId = labelId;
+            return Finish(obj, s, out snapshot, out error);
+        }
+
+        private static bool Finish(JObject obj, FvnLabelSnapshot s, out FvnLabelSnapshot snapshot, out string error)
+        {
+            snapshot = null;
+            string v;
+            if (!TryString(obj, "labelCategory", 16, out v, out error)) return false; s.LabelCategory = v;
+            if (!TryString(obj, "labelType", 16, out v, out error)) return false; s.LabelType = v;
+            if (!TryString(obj, "partNo", MaxPartNoLength, out v, out error)) return false; s.PartNo = v;
+            if (!TryString(obj, "lotNo", MaxLotNoLength, out v, out error)) return false; s.LotNo = v;
+            if (!TryString(obj, "uom", MaxUomLength, out v, out error)) return false; s.Uom = v;
+            if (!TryString(obj, "site", MaxSiteLength, out v, out error)) return false; s.Site = v;
+
+            JToken q = obj["quantity"];
+            if (q.Type != JTokenType.Integer && q.Type != JTokenType.Float)
+            { error = "quantity phải là JSON number."; return false; }
+            try { s.Quantity = q.Value<decimal>(); }
+            catch (Exception) { error = "quantity không hợp lệ."; return false; }
+
+            JToken issued = obj["issuedAt"];
+            if (issued != null)
+            {
+                DateTime dt;
+                if (issued.Type != JTokenType.String || !TryParseUtc(issued.Value<string>(), out dt))
+                { error = "issuedAt phải là ISO-8601 UTC dạng yyyy-MM-ddTHH:mm:ssZ."; return false; }
+                s.IssuedAtUtc = dt;
+            }
+            bool hasCode = obj["packageSpecCode"] != null, hasVer = obj["packageSpecVersion"] != null;
+            if (hasCode != hasVer) { error = "packageSpecCode và packageSpecVersion phải đi cùng nhau."; return false; }
+            if (hasCode)
+            {
+                if (!TryString(obj, "packageSpecCode", MaxPackageSpecLength, out v, out error)) return false; s.PackageSpecCode = v;
+                if (!TryString(obj, "packageSpecVersion", MaxPackageSpecLength, out v, out error)) return false; s.PackageSpecVersion = v;
+            }
+
+            if (!TryValidate(s, out error)) return false;
+            snapshot = s;
+            return true;
+        }
+
+        // ---------------------------------------------------------------- Validate
+
+        /// <summary>Kiểm tra ngữ nghĩa snapshot (dùng chung cho Encode và Decode).</summary>
+        public static bool TryValidate(FvnLabelSnapshot s, out string error)
+        {
+            error = null;
+            if (s == null) { error = "Thiếu snapshot."; return false; }
+            if (!IsValidLabelId(s.LabelId)) { error = "labelId phải là ULID (26 ký tự, in hoa) hoặc UUID (chữ thường, có gạch)."; return false; }
+            if (s.LabelCategory != CategoryComponent && s.LabelCategory != CategoryWip && s.LabelCategory != CategoryFg)
+            { error = "labelCategory phải là COMPONENT, WIP hoặc FG."; return false; }
+            if (s.LabelType != TypeCarton && s.LabelType != TypePallet) { error = "labelType phải là CARTON hoặc PALLET."; return false; }
+            if (!IsCleanText(s.PartNo, MaxPartNoLength)) { error = "partNo không hợp lệ."; return false; }
+            if (!IsCleanText(s.LotNo, MaxLotNoLength)) { error = "lotNo không hợp lệ."; return false; }
+            if (!IsCleanText(s.Uom, MaxUomLength)) { error = "uom không hợp lệ."; return false; }
+            if (!IsCleanText(s.Site, MaxSiteLength)) { error = "site không hợp lệ."; return false; }
+            if (s.Quantity <= 0m || s.Quantity > MaxQuantity) { error = "quantity phải > 0 và ≤ " + MaxQuantity.ToString(CultureInfo.InvariantCulture) + "."; return false; }
+            if (Scale(s.Quantity) > MaxQuantityScale) { error = "quantity tối đa " + MaxQuantityScale + " chữ số thập phân."; return false; }
+            if ((s.PackageSpecCode == null) != (s.PackageSpecVersion == null)) { error = "PackageSpecCode và PackageSpecVersion phải đi cùng nhau."; return false; }
+            if (s.PackageSpecCode != null && (!IsCleanText(s.PackageSpecCode, MaxPackageSpecLength) || !IsCleanText(s.PackageSpecVersion, MaxPackageSpecLength)))
+            { error = "PackageSpec Code/Version không hợp lệ."; return false; }
+            return true;
+        }
+
+        /// <summary>
+        /// Định dạng LabelId. Tài liệu chuẩn còn để ngỏ "ULID hoặc UUID, chốt casing" (§3): tạm chấp nhận hai dạng
+        /// chuẩn hoá duy nhất (ULID in hoa Crockford, UUID chữ thường). Đổi quyết định ở ĐÚNG một chỗ này.
+        /// </summary>
+        public static bool IsValidLabelId(string id)
+        {
+            if (id == null) return false;
+            if (id.Length == 26)
+            {
+                if (id[0] > '7') return false; // ULID: 48-bit timestamp nên ký tự đầu ≤ 7
+                const string crockford = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
+                foreach (char c in id) if (crockford.IndexOf(c) < 0) return false;
+                return true;
+            }
+            if (id.Length == 36)
+            {
+                Guid g;
+                return Guid.TryParseExact(id, "D", out g) && g != Guid.Empty && id == g.ToString("D");
+            }
+            return false;
+        }
+
+        private static bool IsCleanText(string s, int max)
+        {
+            if (string.IsNullOrEmpty(s) || s.Length > max || s != s.Trim()) return false;
+            foreach (char c in s) if (char.IsControl(c)) return false;
+            return true;
+        }
+
+        private static int Scale(decimal d) { return (decimal.GetBits(d)[3] >> 16) & 0xFF; }
+
+        private static bool TryString(JObject obj, string name, int max, out string value, out string error)
+        {
+            value = null; error = null;
+            JToken t = obj[name];
+            if (t == null || t.Type != JTokenType.String) { error = name + " phải là chuỗi."; return false; }
+            value = t.Value<string>();
+            if (value.Length == 0 || value.Length > max) { error = name + " trống hoặc dài quá " + max + " ký tự."; return false; }
+            return true;
+        }
+
+        private static bool TryParseUtc(string s, out DateTime dt)
+        {
+            dt = default(DateTime);
+            if (string.IsNullOrEmpty(s) || s.Length != 20 || s[19] != 'Z') return false;
+            return DateTime.TryParseExact(s, "yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture,
+                DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out dt);
+        }
+
+        // ---------------------------------------------------------------- Base64URL (RFC 4648 §5, không padding)
+
+        public static string Base64UrlEncode(byte[] data)
+        {
+            return Convert.ToBase64String(data).TrimEnd('=').Replace('+', '-').Replace('/', '_');
+        }
+
+        public static bool TryBase64UrlDecode(string s, out byte[] data)
+        {
+            data = null;
+            if (string.IsNullOrEmpty(s) || s.Length % 4 == 1) return false;
+            foreach (char c in s)
+            {
+                bool ok = (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-' || c == '_';
+                if (!ok) return false; // gồm '=', '+', '/', khoảng trắng
+            }
+            string b64 = s.Replace('-', '+').Replace('_', '/');
+            switch (b64.Length % 4) { case 2: b64 += "=="; break; case 3: b64 += "="; break; }
+            try { data = Convert.FromBase64String(b64); }
+            catch (FormatException) { return false; }
+            // Canonical: chặn bit thừa ở ký tự cuối làm một payload có nhiều chuỗi QR khác nhau.
+            return Base64UrlEncode(data) == s;
+        }
+    }
+}
