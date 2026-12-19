@@ -1,4 +1,5 @@
 using System;
+using PCTP.Shared.Labels;
 
 namespace PCTP.Shared
 {
@@ -56,12 +57,35 @@ namespace PCTP.Shared
             isLegacyPrefix = false;
             string text = (raw ?? string.Empty).Trim();
             if (text.Length == 0) return QrKind.Unknown;
+            // UNIFIED_LABEL_STANDARD §4: "FVN|" chỉ là envelope QR v3 (FVN|Base64URL(JSON)). Phân loại theo labelCategory đã giải mã;
+            // envelope sai/không đọc được là Unknown, TUYỆT ĐỐI không rơi về khuôn lot|stt.
+            if (text.StartsWith(FvnLabelCodec.Prefix, StringComparison.OrdinalIgnoreCase)) return ClassifyFvnV3(text);
             foreach (var e in Entries)
             {
                 if (text.Length > e.Prefix.Length && text.StartsWith(e.Prefix, StringComparison.OrdinalIgnoreCase))
                 { isLegacyPrefix = e.IsLegacy; return e.Kind; }
             }
             return QrKind.Unknown;
+        }
+
+        /// <summary>QR v3 hợp lệ → loại theo labelCategory (COMPONENT/FG/WIP); mọi trường hợp khác → Unknown.</summary>
+        private static QrKind ClassifyFvnV3(string text)
+        {
+            FvnLabelSnapshot snapshot; string error;
+            if (!FvnLabelCodec.TryDecode(text, out snapshot, out error)) return QrKind.Unknown;
+            switch (snapshot.LabelCategory)
+            {
+                case FvnLabelCodec.CategoryComponent: return QrKind.Component;
+                case FvnLabelCodec.CategoryFg: return QrKind.FinishedGood;
+                case FvnLabelCodec.CategoryWip: return QrKind.SemiFinished;
+                default: return QrKind.Unknown;
+            }
+        }
+
+        /// <summary>Giải mã snapshot QR v3 (đọc offline). false nếu không phải envelope FVN v3 hợp lệ; không fallback grammar cũ.</summary>
+        public static bool TryDecodeFvn(string raw, out FvnLabelSnapshot snapshot, out string error)
+        {
+            return FvnLabelCodec.TryDecode(raw, out snapshot, out error);
         }
 
         public static bool Is(string raw, QrKind kind) { return Classify(raw) == kind; }
@@ -116,7 +140,10 @@ namespace PCTP.Shared
             // FVN2| đã dùng cho QR palet / tem công đoạn: tuyệt đối không sinh tem lot|stt với tiền tố này.
             if (kind == QrKind.PalletOrProcess || kind == QrKind.ComponentMergedLabel || kind == QrKind.Unknown) throw new ArgumentOutOfRangeException("kind", "Loại QR này không được sinh theo khuôn lot|stt.");
             if (string.IsNullOrWhiteSpace(lotCode) || lotCode.IndexOf('|') >= 0 || temNo <= 0) throw new ArgumentException("Mã lô / số tem không hợp lệ.");
-            return EmitPrefix(kind) + lotCode.Trim() + "|" + temNo.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            string prefix = EmitPrefix(kind);
+            if (string.Equals(prefix, FvnLabelCodec.Prefix, StringComparison.Ordinal))
+                throw new InvalidOperationException("Tiền tố \"FVN|\" dành cho QR v3: phát hành tem phải đi qua FvnLabelIssuer, không dựng chuỗi lot|stt.");
+            return prefix + lotCode.Trim() + "|" + temNo.ToString(System.Globalization.CultureInfo.InvariantCulture);
         }
 
         /// <summary>Tách <c>prefix|LOT|STT</c> (mọi tiền tố dạng '|' trừ FVN2|). STT = 0 khi QR cũ không mang số tem (FVN1|LOT).</summary>
@@ -124,6 +151,8 @@ namespace PCTP.Shared
         {
             kind = QrKind.Unknown; lotCode = string.Empty; temNo = 0;
             string text = (raw ?? string.Empty).Trim();
+            // QR v3 không mang LOT|STT: không được đọc "FVN|<Base64URL>" như một mã lô.
+            if (text.StartsWith(FvnLabelCodec.Prefix, StringComparison.OrdinalIgnoreCase)) return false;
             kind = Classify(text);
             if (kind == QrKind.Unknown || kind == QrKind.PalletOrProcess || kind == QrKind.ComponentMergedLabel) return false;
             int bar = text.IndexOf('|');

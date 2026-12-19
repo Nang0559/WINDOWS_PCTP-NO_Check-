@@ -7,10 +7,8 @@ namespace PCTP.QC.Tests;
 public sealed class QrKindRegistryTests
 {
     [Theory]
-    [InlineData("FVN|LOT-A|1", QrKind.Component, false)]
     [InlineData("FVN1|261208A001SA00JS|15", QrKind.Component, true)]
     [InlineData("fvn1|lot", QrKind.Component, true)]
-    [InlineData("FVN|GH-VN2W-0007|1", QrKind.Component, false)]
     [InlineData("FVNFG|abc", QrKind.FinishedGood, false)]
     [InlineData("FVN-HU:3F2504E0-4F89-11D3-9A0C-0305E82C3301", QrKind.FinishedGood, true)]
     [InlineData("FVNWIP|x", QrKind.SemiFinished, false)]
@@ -28,6 +26,8 @@ public sealed class QrKindRegistryTests
     [InlineData("FVN|")]
     [InlineData("FVN-HU:")]
     [InlineData("FVNX|abc")]
+    [InlineData("FVN|LOT-A|1")]
+    [InlineData("FVN|GH-VN2W-0007|1")]
     [InlineData("28130-KWW-7403")]
     public void Unknown_when_no_prefix_or_empty_payload(string raw)
     {
@@ -51,7 +51,7 @@ public sealed class QrKindRegistryTemFormatTests
         QrKindRegistry.EmitCanonicalPrefixes = true;
         try
         {
-            Assert.Equal("FVN|GH-VN2W-0007|1", QrKindRegistry.FormatTem(QrKind.Component, "GH-VN2W-0007", 1));
+            Assert.Throws<InvalidOperationException>(() => QrKindRegistry.FormatTem(QrKind.Component, "GH-VN2W-0007", 1));
             Assert.Equal("FVNFG|GH-VN2W-0007|1", QrKindRegistry.FormatTem(QrKind.FinishedGood, "GH-VN2W-0007", 1));
             Assert.Equal("FVNWIP|GH-VN2W-0007|1", QrKindRegistry.FormatTem(QrKind.SemiFinished, "GH-VN2W-0007", 1));
         }
@@ -68,7 +68,6 @@ public sealed class QrKindRegistryTemFormatTests
     [Theory]
     [InlineData("FVNFG|GH-VN2W-0007|3", QrKind.FinishedGood, "GH-VN2W-0007", 3)]
     [InlineData("FVNWIP|L1|1", QrKind.SemiFinished, "L1", 1)]
-    [InlineData("FVN|L1|9", QrKind.Component, "L1", 9)]
     [InlineData("FVN1|L1-87-1", QrKind.Component, "L1-87-1", 0)]
     public void Parses_lot_and_sequence(string raw, QrKind kind, string lot, int tem)
     {
@@ -78,6 +77,7 @@ public sealed class QrKindRegistryTemFormatTests
 
     [Theory]
     [InlineData("FVN2|PALLET|1")]
+    [InlineData("FVN|L1|9")]
     [InlineData("FVNFG|L|0")]
     [InlineData("FVNFG|L|1|2")]
     [InlineData("FVN-HU:3F2504E0-4F89-11D3-9A0C-0305E82C3301")]

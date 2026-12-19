@@ -23,10 +23,10 @@ public sealed class ComponentLabelQrTests
     }
 
     [Fact]
-    public void New_canonical_prefix_is_read_like_the_legacy_one()
+    public void Fvn_prefix_is_v3_envelope_only_not_lot_tem()
     {
-        Assert.True(ComponentLabelQr.TryParse("FVN|261207A0021A02E3|3", true, out var lot, out var tem, out _));
-        Assert.Equal(("261207A0021A02E3", 3), (lot, tem));
+        Assert.False(ComponentLabelQr.TryParse("FVN|261207A0021A02E3|3", true, out _, out _, out var error));
+        Assert.False(string.IsNullOrEmpty(error));
     }
 
     [Theory]
