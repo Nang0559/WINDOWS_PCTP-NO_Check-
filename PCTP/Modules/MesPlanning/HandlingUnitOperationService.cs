@@ -467,6 +467,7 @@ ORDER BY MES.ufn_FVN_FgLotFifoKey(ml.LotNo),ml.LotNo,c.MaterialLotId;",
                         ") không khớp SL hiệu lực (" + effective.ToString("#,##0.######", CultureInfo.CurrentCulture) + "); cần đối soát trước khi tách/ghép.");
             }
             DemandHuPermission(site, source.LotType, "VIEW");
+            PCTP.Shared.HuDomainProfile.RequireQrMatchesLotType(source.Qr, source.LotType);
             return source;
         }
 

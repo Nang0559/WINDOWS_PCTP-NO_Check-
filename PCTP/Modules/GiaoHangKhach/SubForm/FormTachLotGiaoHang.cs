@@ -160,6 +160,12 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
             if (raw.Length == 0) return;
             try
             {
+                if (_handlingUnitOnly)
+                {
+                    string qrGateError;
+                    if (!PCTP.Shared.HuDomainProfile.For(PCTP.Shared.HuDomain.FinishedGood).AcceptsQr(raw, out qrGateError))
+                        throw new FormatException(qrGateError);
+                }
                 if (FgCartonService.IsCartonQr(raw)) { AddCartonSource(raw); return; }
                 if (_handlingUnitOnly)
                     throw new FormatException("Chức năng này chỉ xử lý QR HU thành phẩm đã được tạo và quản lý trong MES. Không nhận QR LOT rời theo quy trình cũ.");
