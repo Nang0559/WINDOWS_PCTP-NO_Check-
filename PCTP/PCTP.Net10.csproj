@@ -423,6 +423,7 @@
     <Compile Include="Shared\Labels\FvnLabelCodec.cs" />
     <Compile Include="Shared\Labels\FvnLabelPrintModel.cs" />
     <Compile Include="Shared\Labels\FvnLabelPrintTable.cs" />
+    <Compile Include="Shared\Labels\HandlingUnitLabelData.cs" />
     <Compile Include="Shared\Labels\FvnLabelIssuer.cs" />
     <Compile Include="Shared\Labels\SqlLabelIdAllocator.cs" />
     <Compile Include="Shared\Labels\FvnLabelReport.cs" />

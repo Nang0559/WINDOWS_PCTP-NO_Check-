@@ -303,7 +303,7 @@ namespace PCTP.Modules.IfsSync
 
         /// <summary>
         /// Shows the box label (the same HandlingUnitLabelReport that FormHandlingUnitPacking prints) with the previewed LOT code.
-        /// The QR / container / internal LotNo are placeholders and the page carries a watermark: it is a layout preview, not a label to use.
+        /// The QR / LabelId / Site are placeholders and the page carries a watermark: it is a layout preview, not a label to use.
         /// </summary>
         private void PreviewLabel()
         {
@@ -314,18 +314,16 @@ namespace PCTP.Modules.IfsSync
                 decimal qty;
                 if (!decimal.TryParse(_pvQty.Text, NumberStyles.Number, CultureInfo.InvariantCulture, out qty) || qty <= 0) qty = 1;
                 var table = new DataTable();
-                foreach (string column in new[] { "PartNo", "ProductionLotCode", "InternalLotNo", "PackedQty", "ContainerCode", "QrPayload" })
-                    table.Columns.Add(column, typeof(string));
-                table.Rows.Add(part.Length == 0 ? "(PartNo)" : part, code, "(MES tự cấp khi tạo LOT)",
-                    qty.ToString("#,##0.###", CultureInfo.InvariantCulture), "(MẪU - chưa phát hành)",
-                    PCTP.Shared.Labels.FvnLabelSampleQr.Build(PCTP.Shared.Labels.FvnLabelCodec.CategoryFg, PCTP.Shared.Labels.FvnLabelCodec.TypeCarton, part, code, qty));
+                table.Columns.Add("QrPayload", typeof(string));
+                table.Rows.Add(PCTP.Shared.Labels.FvnLabelSampleQr.Build(PCTP.Shared.Labels.FvnLabelCodec.CategoryFg,
+                    PCTP.Shared.Labels.FvnLabelCodec.TypeCarton, part, code, qty));
                 using (var report = new PCTP.Modules.MesPlanning.Reports.HandlingUnitLabelReport())
                 {
-                    report.DataSource = PCTP.Shared.Labels.MergedTemLabel.Prepare(table);
+                    report.DataSource = PCTP.Shared.Labels.HandlingUnitLabelData.Prepare(table);
                     report.Watermark.Text = "MẪU XEM TRƯỚC";
                     new DevExpress.XtraReports.UI.ReportPrintTool(report).ShowPreviewDialog();
                 }
-                SetStatus("Tem mẫu với mã lô " + code + ". Đây là bản xem trước bố cục: QR / thùng / LotNo là giá trị giả, không ghi vào hệ thống. "
+                SetStatus("Tem mẫu với mã lô " + code + ". Đây là bản xem trước bố cục: QR / LabelId / Site là giá trị giả, không ghi vào hệ thống. "
                     + "Tem thật được in ở màn Đóng gói LOT / QR thùng.", false);
             }
             catch (Exception ex) { SetStatus(ex.GetBaseException().Message, true); }

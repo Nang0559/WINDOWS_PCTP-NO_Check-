@@ -13,7 +13,7 @@ namespace PCTP.Shared.Labels
     /// LabelId, QR FVN và danh sách từng LOT/Qty. Report KHÔNG tự ghép dữ liệu: chỉ gắn cột của <see cref="FvnLabelPrintTable"/>.
     /// Danh sách LOT nằm dưới cùng và tự giãn (CanGrow) để HU nhiều LOT không đè lên các trường khác.
     /// </summary>
-    public sealed class FvnLabelReport : XtraReport
+    public class FvnLabelReport : XtraReport
     {
         public FvnLabelReport()
         {

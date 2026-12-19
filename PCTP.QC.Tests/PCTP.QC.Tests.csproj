@@ -114,6 +114,7 @@
     <Compile Include="../PCTP/Shared/Labels/FvnLabelCodec.cs" Link="Sut/FvnLabelCodec.cs" />
     <Compile Include="../PCTP/Shared/Labels/FvnLabelPrintModel.cs" Link="Sut/FvnLabelPrintModel.cs" />
     <Compile Include="../PCTP/Shared/Labels/FvnLabelPrintTable.cs" Link="Sut/FvnLabelPrintTable.cs" />
+    <Compile Include="../PCTP/Shared/Labels/HandlingUnitLabelData.cs" Link="Sut/HandlingUnitLabelData.cs" />
     <Compile Include="../PCTP/Shared/Labels/FvnLabelIssuer.cs" Link="Sut/FvnLabelIssuer.cs" />
     <Compile Include="../PCTP/Modules/GiaoHangKhach/Services/FgDeliveryHuPlan.cs" Link="Sut/FgDeliveryHuPlan.cs" />
     <None Include="../PCTP/Modules/GiaoHangKhach/Services/FgDeliveryHuMergeService.cs" Link="FgDeliveryHuMergeService.source.cs" CopyToOutputDirectory="PreserveNewest" />

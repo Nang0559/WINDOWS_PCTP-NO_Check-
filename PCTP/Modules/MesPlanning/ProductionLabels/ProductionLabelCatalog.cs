@@ -25,17 +25,27 @@ namespace PCTP.Modules.MesPlanning
             LabelCatalog.Register(new LabelDefinition("FG_OUTPUT_PALLET", "Phiếu pallet thành phẩm (phân chia sản lượng)", "A4 ngang, 1 phiếu / trang",
                 () => ProductionPalletLabelReport.ForOutputVoucher(), OutputPalletVoucherSample));
             LabelCatalog.Register(new LabelDefinition("FG_HU_CARTON", "Tem thùng HU thành phẩm (đóng gói LOT)", "A5 dọc, 1 tem / trang",
-                () => new HandlingUnitLabelReport(), HuCartonSample, MergedTemLabel.Prepare));
+                () => new HandlingUnitLabelReport(), HuCartonSample, HandlingUnitLabelData.Prepare));
         }
 
+        /// <summary>Mẫu tem thùng HU nhiều LOT (§5.1). Chỉ cột QrPayload được dùng: chữ in được dựng lại từ chính QR này.</summary>
         private static DataTable HuCartonSample()
         {
             var t = new DataTable();
-            foreach (string c in new[] { "PartNo", "ProductionLotCode", "InternalLotNo", "PackedQty", "ContainerCode", "QrPayload" })
-                t.Columns.Add(c, typeof(string));
-            t.Rows.Add("23010-K1Z-J510-M1", "1.261127.1.2.1", "2611270361510085170001",
-                "500", "TEM-2611270361510085170001-1",
-                FvnLabelSampleQr.Build(FvnLabelCodec.CategoryFg, FvnLabelCodec.TypeCarton, "23010-K1Z-J510-M1", "2611270361510085170001", 500m));
+            t.Columns.Add("QrPayload", typeof(string));
+            t.Rows.Add(FvnLabelCodec.Encode(new FvnLabelSnapshot
+            {
+                LabelId = "00000000-0000-0000-0000-0000000000a1",
+                LabelCategory = FvnLabelCodec.CategoryFg,
+                LabelType = FvnLabelCodec.TypeCarton,
+                PartNo = "23010-K1Z-J510-M1",
+                Site = "SAMPLE",
+                Contents = new System.Collections.Generic.List<FvnLabelContent>
+                {
+                    new FvnLabelContent("2611270361510085170001", 300m, "PCS"),
+                    new FvnLabelContent("2611270361510085170002", 200m, "PCS")
+                }
+            }));
             return t;
         }
 
