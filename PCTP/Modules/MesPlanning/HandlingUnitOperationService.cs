@@ -166,7 +166,7 @@ ORDER BY MES.ufn_FVN_FgLotFifoKey(ml.LotNo),ml.LotNo,c.MaterialLotId;",
             if (parts.Any(p => p <= 0m)) throw new InvalidOperationException("Mọi phần tách phải lớn hơn 0.");
 
             Source src = ResolveSource(site, sourceQr);
-            DemandHuPermission(site, src.LotType, "CREATE");
+            DemandHuPermission(site, src.LotType, "CREATE", "SPLIT");
             DemandHuPermission(site, src.LotType, "PRINT");
             if (src.IsMultiLot)
                 throw new InvalidOperationException("Thùng nguồn có nhiều LOT: dùng DraftSplitByLot để chia số lượng theo từng LOT.");
@@ -253,7 +253,7 @@ ORDER BY MES.ufn_FVN_FgLotFifoKey(ml.LotNo),ml.LotNo,c.MaterialLotId;",
                 throw new InvalidOperationException("Danh sách thùng nguồn rỗng hoặc trùng QR.");
 
             List<Source> sources = qrs.Select(q => ResolveSource(site, q)).ToList();
-            DemandHuPermission(site, RequireSingleLotType(sources), "CREATE");
+            DemandHuPermission(site, RequireSingleLotType(sources), "CREATE", "MERGE");
             DemandHuPermission(site, sources[0].LotType, "PRINT");
             if (sources.Select(s => s.PartNo).Distinct(StringComparer.OrdinalIgnoreCase).Count() != 1)
                 throw new InvalidOperationException("Các thùng ghép phải cùng một mã hàng.");
@@ -347,7 +347,7 @@ ORDER BY MES.ufn_FVN_FgLotFifoKey(ml.LotNo),ml.LotNo,c.MaterialLotId;",
             RequireText(reason, "Lý do"); RequireText(idempotencyKey, "Khóa chống gửi lặp");
             RequireText(labelTemplateCode, "Mã mẫu tem"); RequireText(labelTemplateVersion, "Phiên bản mẫu tem");
             Source main = ResolveSource(site, baseQr), donor = ResolveSource(site, donorQr);
-            DemandHuPermission(site, RequireSingleLotType(new[] { main, donor }), "CREATE");
+            DemandHuPermission(site, RequireSingleLotType(new[] { main, donor }), "CREATE", "MERGE");
             DemandHuPermission(site, main.LotType, "PRINT");
             if (main.HandlingUnitId == donor.HandlingUnitId) throw new InvalidOperationException("Hai thùng ghép phải khác nhau.");
             if (!string.Equals(main.PartNo, donor.PartNo, StringComparison.OrdinalIgnoreCase))
@@ -477,10 +477,19 @@ ORDER BY MES.ufn_FVN_FgLotFifoKey(ml.LotNo),ml.LotNo,c.MaterialLotId;",
             if (list.Select(s => s.LotType).Distinct(StringComparer.OrdinalIgnoreCase).Count() != 1) throw new UnauthorizedAccessException("Không được ghép HU thành phẩm với HU linh kiện trong cùng một chứng từ.");
             return list[0].LotType;
         }
-        private static void DemandHuPermission(string site, string lotType, string action)
+        private static void DemandHuPermission(string site, string lotType, string action, string operationType = null)
         {
             string function = string.Equals(lotType, "FG", StringComparison.OrdinalIgnoreCase) ? "HU.FG" : "HU.COMPONENT";
-            if (!string.Equals(lotType, "FG", StringComparison.OrdinalIgnoreCase) && !string.Equals(lotType, "RAW", StringComparison.OrdinalIgnoreCase)) throw new UnauthorizedAccessException("Loại LOT " + lotType + " không thuộc phạm vi HU FG hoặc linh kiện (RAW).");
+            if (!string.Equals(lotType, "FG", StringComparison.OrdinalIgnoreCase) &&
+                !string.Equals(lotType, "RAW", StringComparison.OrdinalIgnoreCase))
+                throw new UnauthorizedAccessException("Loại LOT " + lotType + " không thuộc phạm vi HU FG hoặc linh kiện (RAW).");
+            if (string.Equals(action, "CREATE", StringComparison.OrdinalIgnoreCase))
+            {
+                if (!string.Equals(operationType, "SPLIT", StringComparison.OrdinalIgnoreCase) &&
+                    !string.Equals(operationType, "MERGE", StringComparison.OrdinalIgnoreCase))
+                    throw new ArgumentException("Thiếu loại thao tác HU SPLIT/MERGE.", nameof(operationType));
+                function += "." + operationType.ToUpperInvariant();
+            }
             AuthorizationGuard.DemandActionAndScope(function, action, "SITE", site, site);
         }
         public static void DemandPrintPermission(long operationId)
