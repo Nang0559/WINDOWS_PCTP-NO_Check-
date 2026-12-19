@@ -31,14 +31,17 @@ Phạm vi gồm tem CARTON/BOX và PALLET/CASE, ORIGINAL/REPRINT, pack/unpack, s
 ### 2.1. Inventory và Handling Unit
 Nguồn sự thật tồn kho là inventory ledger/balance theo Site, Location, MaterialLotId/LOT, PartNo, Quantity, Uom và InventoryStatus. HU mô tả đơn vị bao gói, không phải kho hoặc LOT mới. LabelId, HandlingUnitId và LotNo là ba định danh khác nhau.
 
-### 2.2. Invariant một HU – một LOT
-- Một HU chỉ có một Site, một PartNo và một MaterialLotId.
-- Một pallet chỉ chứa carton cùng Site + PartNo + LOT.
-- Một chứng từ có thể xử lý nhiều LOT bằng nhiều HU riêng biệt; không gộp khác LOT vào một HU.
-- Multi-LOT HU/pallet không được hỗ trợ trong chuẩn này. Không bật bằng feature flag hoặc nới constraint.
+### 2.2. Invariant HU và nội dung nhiều LOT
+- Một HU có đúng một Site và một PartNo trong phạm vi contract hiện tại; HU có thể chứa **một hoặc nhiều LOT** của cùng PartNo.
+- Nội dung HU được biểu diễn bằng một hoặc nhiều dòng `HandlingUnitContent`; mỗi dòng xác định MaterialLotId/LOT, Quantity và Uom. Không lưu một LotNo duy nhất làm đại diện cho HU nhiều LOT.
+- CARTON có thể chứa nhiều LOT khi PackagingSpec/quy định đóng gói cho phép, bao gồm carton lẻ/gom LOT. Không tự động cấm trộn LOT.
+- PALLET có thể chứa các CARTON thuộc nhiều LOT; nội dung pallet là tổng hợp các dòng LOT từ carton con. Việc ghép carton vẫn phải tuân thủ Site, PartNo, Uom và quy định đóng gói/khách hàng.
+- Một HU không được trộn nhiều PartNo theo contract hiện tại. Nếu nghiệp vụ cần mixed-part HU, đó là quyết định mở rộng riêng, không được suy diễn từ hỗ trợ multi-LOT.
+- Một chứng từ có thể xử lý nhiều LOT trong cùng HU hoặc qua nhiều HU. Mọi số lượng phải được theo dõi riêng theo từng LOT.
+- Một LOT có thể xuất hiện ở nhiều HU; một HU có thể có nhiều dòng LOT. Quan hệ là 1-N giữa HU và HandlingUnitContent.
 
 ### 2.3. Quy cách đóng gói
-PackagingSpec là master có Code, Version, effective dates, Site/phạm vi áp dụng, PartNo, UnitsPerCarton, CartonsPerPallet, Uom và chính sách partial. Phải audit cấu hình hiện có (ví dụ MinCloseQty/MaxCloseQty) trước khi tạo master trùng. Khi tạo HU, lưu snapshot PackageSpecCode/Version và quantity thực tế; thay đổi master không hồi tố tem đã phát hành.
+PackagingSpec là master có Code, Version, effective dates, Site/phạm vi áp dụng, PartNo, UnitsPerCarton, CartonsPerPallet, Uom, chính sách partial và chính sách LOT mixing (cho phép/không cho phép, điều kiện ghép, giới hạn nếu có). Không áp đặt một chính sách LOT chung cho mọi PartNo/khách hàng. Phải audit cấu hình hiện có (ví dụ MinCloseQty/MaxCloseQty) trước khi tạo master trùng. Khi tạo HU, lưu snapshot PackageSpecCode/Version và quantity thực tế theo từng LOT; thay đổi master không hồi tố tem đã phát hành.
 
 ## 3. Universal Label Identity
 
@@ -62,7 +65,7 @@ LabelId là định danh toàn cục, bất biến của một lần phát hành
 QR dùng envelope **FVN|** + JSON UTF-8 Base64URL không padding. Payload khai báo `schema: "FVN"` và `version: 3`. Tiền tố xác định họ định dạng; schema/version bên trong xác định contract dữ liệu. Parser dùng chung chỉ chấp nhận đúng envelope/schema/version đã công bố; không fallback, không đoán grammar.
 
 ### 4.1. Snapshot bất biến trong QR
-Gồm schema, version, LabelId, LabelCategory (COMPONENT/WIP/FG), LabelType (CARTON/PALLET), PartNo, LotNo, Quantity, Uom và Site. IssuedAt và PackageSpec Code/Version có thể được bổ sung theo phiên bản contract khi được đặc tả.
+Gồm schema, version, LabelId, LabelCategory (COMPONENT/WIP/FG), LabelType (CARTON/PALLET), PartNo, Site và mảng `contents` gồm một hoặc nhiều dòng LOT/Quantity/Uom. Mỗi dòng nội dung đại diện cho một LOT; không dùng một trường `lotNo` đơn lẻ ở cấp HU. Với HU một LOT, mảng vẫn có đúng một phần tử. Với HU nhiều LOT, từng LOT và số lượng tương ứng phải được giữ riêng, không gộp mất truy xuất. IssuedAt và PackageSpec Code/Version có thể được bổ sung theo phiên bản contract khi được đặc tả.
 
 ### 4.2. Dữ liệu động từ API
 LifecycleState, CurrentLocation, ParentLabelId/ChildLabelIds, lịch sử operation, replacement lineage và thông tin tồn kho theo quyền. QR offline chỉ cung cấp snapshot; không thể tự cập nhật trạng thái.
@@ -85,10 +88,19 @@ JSON sau khi decode:
   "labelCategory": "COMPONENT",
   "labelType": "CARTON",
   "partNo": "ABC001",
-  "lotNo": "LOT20261219",
-  "quantity": 100,
-  "uom": "PCS",
-  "site": "FVN"
+  "site": "FVN",
+  "contents": [
+    {
+      "lotNo": "LOT20261219-A",
+      "quantity": 60,
+      "uom": "PCS"
+    },
+    {
+      "lotNo": "LOT20261219-B",
+      "quantity": 40,
+      "uom": "PCS"
+    }
+  ]
 }
 ```
 
@@ -96,7 +108,9 @@ Quy ước:
 - `schema` phải bằng `FVN`; `version` là số nguyên `3` trong contract này.
 - `labelCategory` nhận một trong các giá trị `COMPONENT`, `WIP`, `FG`.
 - `labelType` mô tả hình thức Handling Unit, ví dụ `CARTON` hoặc `PALLET`; không thay thế `labelCategory`.
-- `quantity` là JSON number theo quy tắc decimal của contract; `uom` là mã đơn vị chuẩn.
+- `contents` là mảng bắt buộc, không rỗng; mỗi phần tử có `lotNo`, `quantity` (JSON number) và `uom`. Một LOT không được xuất hiện lặp trong cùng HU; nếu có nhiều dòng nguồn cùng LOT thì phải cộng/chuẩn hóa thành một dòng theo Uom trước khi phát hành snapshot.
+- Tổng quantity HU được tính từ các dòng `contents` tương thích Uom; số lượng theo từng LOT luôn được giữ riêng. Với nhiều Uom không quy đổi được, không được cộng thành một tổng giả.
+- `partNo` là mã hàng chung của các dòng content trong HU; mỗi `lotNo` phải thuộc đúng PartNo/Site đó.
 - Tên field và casing là contract. Consumer không hỗ trợ schema/version phải từ chối, không parse gần đúng.
 - Không nhúng token, password, API key hoặc private key vào QR. Có thể bổ sung signature để phát hiện sửa payload; key chỉ ở server. Signature không chống photocopy, do đó API vẫn phải kiểm tra trạng thái và duplicate/replay.
 
@@ -104,14 +118,15 @@ Quy ước:
 ## 5. Nội dung tem in
 
 ### 5.1. CARTON
-Bắt buộc: tiêu đề CARTON/BOX, LabelId, PartNo, LOT, Quantity + Uom, Site và QR FVN.
+Bắt buộc: tiêu đề CARTON/BOX, LabelId, PartNo, danh sách LOT và Quantity + Uom tương ứng, Site và QR FVN. Nếu chỉ một LOT thì hiển thị một dòng; nếu nhiều LOT thì in từng dòng hoặc bảng LOT/Qty, không in một LOT đại diện gây hiểu nhầm.
 
 ```text
 ┌──────────────────────────────────────────────┐
 │                 FVN - CARTON                 │
 │ PartNo : ABC-001                             │
-│ LOT    : 26A12001                            │
-│ Qty    : 100 PCS                             │
+│ LOT    : 26A12001-A  60 PCS                  │
+│          26A12001-B  40 PCS                  │
+│ TOTAL  : 100 PCS                             │
 │ Site   : HN                                  │
 │ LabelId: 01JQ8X7K2M9ABCDEF012345678          │
 │                 [ QR FVN ]                  │
@@ -119,39 +134,39 @@ Bắt buộc: tiêu đề CARTON/BOX, LabelId, PartNo, LOT, Quantity + Uom, Site
 ```
 
 ### 5.2. PALLET
-Bắt buộc: tiêu đề PALLET/CASE, LabelId, PartNo, LOT, tổng Quantity + Uom, Site và QR FVN. Ví dụ 10 carton × 100 PCS cùng LOT A tạo pallet hiển thị 1,000 PCS; API trả 10 carton con. Không in LOT đại diện cho nhiều LOT vì multi-LOT không được phép.
+Bắt buộc: tiêu đề PALLET/CASE, LabelId, PartNo, danh sách LOT và quantity tổng hợp theo từng LOT, tổng Quantity + Uom khi cùng Uom, Site và QR FVN. Pallet có thể tổng hợp carton nhiều LOT; không in một LOT đại diện cho toàn pallet. API trả danh sách carton con và content theo từng LOT.
 
 ## 6. Quan hệ PALLET – CARTON
 
 ```text
 Site HN
 └── PALLET P-001 (LabelId: LP-001)
-    ├── CARTON C-001 (LabelId: LC-001, LOT A, 100 PCS)
-    ├── CARTON C-002 (LabelId: LC-002, LOT A, 100 PCS)
-    └── CARTON C-003 (LabelId: LC-003, LOT A, 100 PCS)
+    ├── CARTON C-001 (LabelId: LC-001, LOT A: 60 + LOT B: 40 PCS)
+    ├── CARTON C-002 (LabelId: LC-002, LOT B: 100 PCS)
+    └── CARTON C-003 (LabelId: LC-003, LOT C: 100 PCS)
 ```
 
-Một pallet chứa nhiều carton; một carton chỉ có một parent pallet hiện tại. Pack/unpack chỉ thay đổi quan hệ cha-con, không đổi LabelId carton. Lưu đầy đủ event/effective history. Tổng quantity pallet được tính từ carton con hợp lệ, không phải tồn độc lập.
+Một pallet chứa nhiều carton; carton có thể chứa một hoặc nhiều LOT. Một carton chỉ có một parent pallet hiện tại. Pack/unpack chỉ thay đổi quan hệ cha-con, không đổi LabelId carton. Lưu đầy đủ event/effective history. Nội dung pallet được tổng hợp theo từng LOT từ các carton con hợp lệ; không gộp số lượng giữa các LOT vào một dòng. Tổng quantity chỉ hiển thị khi các dòng cùng Uom hoặc có quy tắc quy đổi được xác định.
 
 ## 7. Split/Merge chuẩn
 
 Mọi module gọi chung HandlingUnitOperation/Lifecycle service. Không module nào tự viết SQL split/merge hoặc tự cấp LabelId.
 
 ### 7.1. Carton split
-C-001 có 100 PCS LOT A, split thành 60 và 40:
+C-001 có LOT A: 60 PCS và LOT B: 40 PCS. Split thành hai carton:
 - C-001 chuyển RETIRED.
-- C-NEW-1 và C-NEW-2 có HU/LabelId mới, lần lượt 60 và 40 PCS.
-- Cùng Site, PartNo, LOT, Uom; 60 + 40 = 100.
+- C-NEW-1 và C-NEW-2 có HU/LabelId mới; ví dụ C-NEW-1 nhận LOT A: 60 PCS, C-NEW-2 nhận LOT B: 40 PCS.
+- Có thể phân bổ từng LOT thành nhiều output; tổng quantity trước/sau phải bảo toàn riêng cho từng LOT, PartNo, Site và Uom.
 - Split thuần bao gói không thay đổi inventory. Nếu hàng thực sự đổi Location thì ghi inventory movement.
 
 ### 7.2. Carton merge
-C-101 có 40 PCS và C-102 có 60 PCS cùng LOT A. Hai nguồn RETIRED; C-103 mới nhận LabelId mới và 100 PCS. Từ chối khác Site, PartNo, LOT hoặc Uom.
+C-101 có LOT A: 40 PCS; C-102 có LOT B: 60 PCS. Nếu PackagingSpec cho phép trộn LOT, hai nguồn RETIRED và C-103 mới nhận LabelId mới với contents gồm LOT A: 40 PCS và LOT B: 60 PCS. Không bắt buộc các nguồn phải cùng LOT. Từ chối khác Site, PartNo hoặc Uom không tương thích; từ chối trộn LOT nếu PackagingSpec/khách hàng không cho phép.
 
 ### 7.3. Pallet split
 P-001 có 10 carton; split thành P-002 có 6 carton và P-003 có 4 carton. P-001 RETIRED; hai pallet mới nhận LabelId mới; carton giữ nguyên LabelId; chỉ quan hệ cha-con thay đổi.
 
 ### 7.4. Pallet merge
-P-010 có 4 carton, P-011 có 6 carton cùng Site/PartNo/LOT. P-010/P-011 RETIRED; P-012 nhận LabelId mới; carton giữ nguyên LabelId và lineage được lưu.
+P-010 và P-011 có thể chứa các carton với nhiều LOT. Nếu cùng Site/PartNo và thỏa quy cách pallet, P-010/P-011 RETIRED; P-012 nhận LabelId mới; carton giữ nguyên LabelId và lineage được lưu. Nội dung P-012 được tổng hợp theo từng LOT từ carton con.
 
 ### 7.5. Transaction và retry
 Operation theo DRAFT → validate → create outputs → print → POST. Cancel DRAFT không thay đổi nguồn. Retry cùng idempotency key tiếp tục đúng operation, không tạo output trùng. Dùng transaction/concurrency lock, kiểm tra lifecycle, quyền, reservation/hold và quantity. POST reversal phải là event/chứng từ reversal, không xóa lịch sử.
@@ -168,7 +183,7 @@ LOT A tại HN/WH01 có 1,000 PCS:
 | Merge 40 + 60 thành 100 | 10 carton hoạt động tương đương | 1,000 |
 | Chuyển 200 PCS WH01 → WH02 | Movement ledger | WH01 800; WH02 200 |
 
-Chỉ receipt, shipment, consumption, adjustment hoặc physical location move tạo inventory movement. Hàng chưa đóng gói được quản lý riêng, không tạo carton giả. Đối soát HU active theo LOT/Location với phần tồn được quản lý bằng HU.
+Chỉ receipt, shipment, consumption, adjustment hoặc physical location move tạo inventory movement. Hàng chưa đóng gói được quản lý riêng, không tạo carton giả. Đối soát HU active theo từng LOT/Location với phần tồn được quản lý bằng HU. Khi một HU chứa nhiều LOT, quantity của từng dòng content phải đối soát đúng với inventory balance của LOT tương ứng; không dùng tổng HU để đối soát thay cho chi tiết LOT.
 
 ## 9. Lifecycle và Print State
 
@@ -188,7 +203,7 @@ Service là nguồn xác thực tập trung cho trạng thái tem hiện tại, 
 
 ### 10.2. Hai cách sử dụng tem
 
-- **Đọc offline:** consumer giải mã FVN QR và sử dụng snapshot bất biến (LabelId, LabelType, PartNo, LotNo, Quantity, Uom, Site, IssuedAt, PackageSpec). Không cần kết nối PCTP hoặc Label Service để đọc các trường này.
+- **Đọc offline:** consumer giải mã FVN QR và sử dụng snapshot bất biến (LabelId, LabelCategory, LabelType, PartNo, contents theo từng LOT/Quantity/Uom, Site và PackageSpec nếu có). Không cần kết nối PCTP hoặc Label Service để đọc các trường này.
 - **Resolve online:** consumer gọi FVN Label Service để xác minh tem còn hiệu lực và lấy LifecycleState, CurrentLocation, Parent/Children, replacement lineage, history hoặc thông tin inventory được phép xem. Snapshot QR không thay thế xác minh online.
 
 Nếu service không khả dụng, consumer có thể hiển thị snapshot nhưng phải đánh dấu trạng thái là **chưa xác minh**. Không được suy luận tem vẫn active, vẫn ở vị trí cũ hoặc cho phép nghiệp vụ ghi tồn/chuyển kho chỉ dựa trên QR offline.
@@ -212,9 +227,10 @@ Response resolve minh họa:
   "labelId": "01JQ8X7K2M9ABCDEF012345678",
   "labelType": "CARTON",
   "partNo": "ABC-001",
-  "lotNo": "26A12001",
-  "quantity": "100",
-  "uom": "PCS",
+  "contents": [
+    { "lotNo": "26A12001-A", "quantity": 60, "uom": "PCS" },
+    { "lotNo": "26A12001-B", "quantity": 40, "uom": "PCS" }
+  ],
   "site": "HN",
   "lifecycleState": "IN_STOCK",
   "currentLocation": { "warehouse": "WH01", "location": "A-01-02" },
@@ -257,7 +273,7 @@ FVN Label Service là logical service độc lập. Ở giai đoạn đầu, ser
 - Không nhúng service URL, credential hoặc secret vào QR.
 - API hostname có thể thay đổi theo môi trường; contract và LabelId không thay đổi khi service được tách máy chủ.
 
-SQL bảo vệ uniqueness, one-LOT/HU, transaction, idempotency và lifecycle transitions. C# validation không thay thế SQL guard. Tất cả writer phải qua shared allocator.
+SQL bảo vệ uniqueness, một PartNo/Site trên mỗi HU, nội dung nhiều LOT, transaction, idempotency và lifecycle transitions. C# validation không thay thế SQL guard. Tất cả writer phải qua shared allocator. Mọi thao tác pack/split/merge phải bảo toàn content theo từng LOT và tuân thủ PackagingSpec.
 
 ## 12. Security và vận hành
 
@@ -265,7 +281,7 @@ Phân quyền cấp tem/split/merge/void/history; audit actor, client/workstatio
 
 ## 13. Acceptance tests bắt buộc
 
-1. Tạo CARTON, LabelId duy nhất, payload decode offline đúng PartNo/LOT/Qty/Uom/Site.
+1. Tạo CARTON một LOT và nhiều LOT; LabelId duy nhất, payload decode offline đúng từng dòng LOT/Qty/Uom/Site.
 2. Tạo PALLET và resolve đúng tổng quantity/carton con.
 3. Offline scan đọc đúng snapshot.
 4. Consumer độc lập giải mã snapshot FVN mà không kết nối PCTP; API FVN Label Service resolve trả lifecycle/current location theo quyền.
@@ -273,8 +289,8 @@ Phân quyền cấp tem/split/merge/void/history; audit actor, client/workstatio
 6. ORIGINAL retry cùng idempotency key không tạo tem/HU thứ hai.
 7. REPRINT giữ nguyên LabelId/payload và ghi print event.
 8. Carton split retire nguồn, cấp ID mới, bảo toàn Qty.
-9. Carton merge cùng LOT retire nguồn, cấp ID mới, bảo toàn Qty.
-10. Merge khác LOT bị từ chối.
+9. Carton merge nhiều LOT được chấp nhận khi PackagingSpec cho phép; retire nguồn, cấp ID mới, bảo toàn Qty riêng từng LOT.
+10. Trộn LOT bị từ chối khi PackagingSpec/khách hàng không cho phép.
 11. Pallet split cấp pallet ID mới, carton ID giữ nguyên.
 12. Pallet merge cấp pallet ID mới, carton ID giữ nguyên.
 13. Pack/unpack chỉ đổi parent-child.
@@ -312,14 +328,14 @@ Phân quyền cấp tem/split/merge/void/history; audit actor, client/workstatio
 |---|---|
 | QR | FVN QR Hybrid (`FVN|`, schema FVN, version 3) |
 | QR cũ | Không hỗ trợ, không fallback, không chuyển đổi |
-| Payload | Schema/version + LabelId + type + PartNo + LOT + Qty + Uom + Site + issued time |
+| Payload | Schema/version + LabelId + category/type + PartNo + Site + contents[] theo LOT/Qty/Uom |
 | LabelId | Toàn cục, bất biến, không tái sử dụng |
 | Reprint | Giữ nguyên LabelId/payload |
 | Carton split/merge | Source RETIRED; output LabelId mới |
 | Pallet split/merge | Pallet output ID mới; carton ID giữ nguyên |
 | Inventory | Site + Location + LOT; packaging không tự đổi tồn |
-| HU content | Một Site + PartNo + MaterialLotId |
-| Multi-LOT pallet | Không hỗ trợ |
+| HU content | Một Site + PartNo; một hoặc nhiều MaterialLotId qua các content line |
+| Multi-LOT carton/pallet | Cho phép theo PackagingSpec/khách hàng; theo dõi Qty riêng từng LOT |
 | Modules | Shared allocator/lifecycle/operation/print services |
 
 ## 16. Quy tắc tài liệu
