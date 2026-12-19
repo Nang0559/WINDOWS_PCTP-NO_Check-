@@ -161,11 +161,11 @@ namespace PCTP
             _menuXuLyLot = new AccordionControlElement(ElementStyle.Group)
             {
                 Name = "menuXuLyLot",
-                Text = "Tách / Ghép LOT",
+                Text = "Quản lý HU thành phẩm",
                 Expanded = true
             };
-            _menuXuLyLot.Elements.Add(CreateMenuItem("menuTachLot", "Tách LOT / In tem Ghép LOT", OpenTachLot));
-            _menuXuLyLot.Elements.Add(CreateMenuItem("menuGhepLotThuCong", "Ghép LOT thủ công", OpenGhepLotThuCong));
+            _menuXuLyLot.Elements.Add(CreateMenuItem("menuTachLot", "Tách HU / In tem mới", OpenTachLot));
+            _menuXuLyLot.Elements.Add(CreateMenuItem("menuGhepLotThuCong", "Ghép HU thủ công", OpenGhepLotThuCong));
 
             // 3e. Tra cứu & báo cáo thành phẩm. Designer còn mục cũ E_Tracuulotno / E_TKTK: xoá trước khi thêm màn hình
             // hiện hành, nếu không hai thế hệ menu cùng hiện và mở hai điểm vào báo cáo khác nhau.
@@ -1017,12 +1017,12 @@ namespace PCTP
 
         private void OpenTachLot(object sender, EventArgs e)
         {
-            OpenFromMenu(() => FormWindowManager.ShowSingle(this, () => new FormTachLotGiaoHang()), "Tách LOT / In tem Ghép LOT");
+            OpenFromMenu(() => FormWindowManager.ShowSingle(this, () => new FormTachLotGiaoHang(true)), "Tách HU / In tem mới");
         }
 
         private void OpenGhepLotThuCong(object sender, EventArgs e)
         {
-            OpenFromMenu(() => FormWindowManager.ShowSingle(this, () => new FormGhepLotThuCong()), "Ghép LOT thủ công");
+            OpenFromMenu(() => FormWindowManager.ShowSingle(this, () => new FormGhepLotThuCong()), "Ghép HU thủ công");
         }
 
         private void OpenTraCuuLot()
