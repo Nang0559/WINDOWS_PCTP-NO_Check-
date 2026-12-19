@@ -56,10 +56,15 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
         private readonly TextBox _q3 = QtyBox();
         private readonly Label _status = new Label { Dock = DockStyle.Bottom, Height = 28, Padding = new Padding(8, 6, 0, 0) };
         private bool _busy;
+        private readonly bool _handlingUnitOnly;
 
-        public FormTachLotGiaoHang()
+        public FormTachLotGiaoHang() : this(false) { }
+
+        /// <summary>Điểm vào kiến trúc HU: chỉ chấp nhận QR HU thành phẩm, không chạy staging tem LOT rời cũ.</summary>
+        public FormTachLotGiaoHang(bool handlingUnitOnly)
         {
-            Text = "Tách LOT / In tem Ghép LOT";
+            _handlingUnitOnly = handlingUnitOnly;
+            Text = handlingUnitOnly ? "Tách HU thành phẩm / In tem mới" : "Tách LOT / In tem Ghép LOT";
             StartPosition = FormStartPosition.CenterParent;
             Size = new Size(1200, 680);
             BuildUi();
@@ -154,6 +159,8 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
             try
             {
                 if (FgCartonService.IsCartonQr(raw)) { AddCartonSource(raw); return; }
+                if (_handlingUnitOnly)
+                    throw new FormatException("Chức năng này chỉ xử lý QR HU thành phẩm đã được tạo và quản lý trong MES. Không nhận QR LOT rời theo quy trình cũ.");
                 TachLotQrInfo info = QRCodeParser.ParseTachLotQr(raw);
                 int qty;
                 if (!int.TryParse(info.SlTemFccRaw, NumberStyles.None, CultureInfo.InvariantCulture, out qty) || qty < 1 || qty > TachLotRules.MaxQty)
