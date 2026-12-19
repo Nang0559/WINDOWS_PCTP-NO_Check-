@@ -10,6 +10,7 @@ using PCTP.Infrastructure.Security;
 using PCTP.Security;
 using PCTP.Shared.MesControls;
 using PCTP.Modules.KhoLinhKien;
+using PCTP.Shared.UiMd;
 
 namespace PCTP.Modules.KhoLinhKien.UI
 {
