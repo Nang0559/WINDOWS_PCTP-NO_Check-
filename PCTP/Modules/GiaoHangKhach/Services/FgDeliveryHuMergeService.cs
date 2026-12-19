@@ -40,7 +40,8 @@ namespace PCTP.Modules.GiaoHangKhach.Services
                 (qr, parts) =>
                 {
                     HandlingUnitOperationDraft split = HandlingUnitOperationService.DraftSplitByLot(site, qr, parts,
-                        "Giao hàng: tách thùng theo quy cách", Guid.NewGuid().ToString("N"), template, version);
+                        "Giao hàng: tách thùng theo quy cách",
+                        HandlingUnitOperationService.ResolveAttemptKey(site, FgDeliveryKeys.Split(deliverySessionId, plan.LineId, qr, parts)), template, version);
                     if (split.Outputs.Count != parts.Count)
                     {
                         try { HandlingUnitOperationService.Cancel(split.OperationId, "Chứng từ tách không đủ HU mới."); } catch { }
@@ -54,7 +55,8 @@ namespace PCTP.Modules.GiaoHangKhach.Services
                 (qrs, box, content) =>
                 {
                     HandlingUnitOperationDraft merge = HandlingUnitOperationService.DraftMerge(site, qrs,
-                        "Ghép thùng khi giao hàng", Guid.NewGuid().ToString("N"), template, version);
+                        "Ghép thùng khi giao hàng",
+                        HandlingUnitOperationService.ResolveAttemptKey(site, FgDeliveryKeys.Merge(deliverySessionId, plan.LineId, qrs)), template, version);
                     if (merge.Outputs.Count != 1)
                     {
                         try { HandlingUnitOperationService.Cancel(merge.OperationId, "Chứng từ ghép không có đúng 1 HU đầu ra."); } catch { }
@@ -79,6 +81,15 @@ namespace PCTP.Modules.GiaoHangKhach.Services
                     return merge.Outputs[0].QrPayload;
                 });
             return string.Join(", ", results);
+        }
+
+        /// <summary>
+        /// Sổ vòng đời HU thành phẩm theo Site: danh sách HU hiện tại, sự kiện append-only và cạnh nguồn -> đầu ra
+        /// của các chứng từ SPLIT/MERGE để màn hình truy vết được toàn bộ lineage.
+        /// </summary>
+        public static DataSet LoadLifecycle(string site)
+        {
+            return HuLifecycleService.Load(site, PCTP.Shared.HuDomain.FinishedGood);
         }
 
         /// <summary>Thùng rảnh do người vận hành quét để thay thùng đề xuất.</summary>

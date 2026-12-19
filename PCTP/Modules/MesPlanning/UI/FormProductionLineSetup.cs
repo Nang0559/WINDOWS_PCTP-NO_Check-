@@ -158,7 +158,7 @@ namespace PCTP.Modules.MesPlanning.UI
             if (col != null) col.Caption = caption;
         }
 
-        private DataRow Focused()
+        private new DataRow Focused()
         {
             var rv = _view.GetFocusedRow() as DataRowView;
             return rv == null ? null : rv.Row;
@@ -224,7 +224,7 @@ namespace PCTP.Modules.MesPlanning.UI
             public string LineCode { get; private set; }
             public string LotLineCode { get; private set; }
             public string DepartmentCode { get; private set; }
-            public bool IsActive { get; private set; }
+            public new bool IsActive { get; private set; }
 
             public EditDialog(string site, ProductionLineSetupService service, DataRow row)
             {

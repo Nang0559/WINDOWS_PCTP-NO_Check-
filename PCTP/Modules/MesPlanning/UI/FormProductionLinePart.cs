@@ -207,7 +207,7 @@ namespace PCTP.Modules.MesPlanning.UI
 
         private void Cap(string field, string caption) { var c = _view.Columns[field]; if (c != null) c.Caption = caption; }
 
-        private DataRow Focused() { var rv = _view.GetFocusedRow() as DataRowView; return rv == null ? null : rv.Row; }
+        private new DataRow Focused() { var rv = _view.GetFocusedRow() as DataRowView; return rv == null ? null : rv.Row; }
         private static string Str(DataRow r, string c) { return r.IsNull(c) ? string.Empty : Convert.ToString(r[c]).Trim(); }
 
         private void AddOverride()

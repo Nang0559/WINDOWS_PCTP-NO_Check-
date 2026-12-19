@@ -124,7 +124,7 @@ namespace PCTP.Modules.IfsSync
             view.RowFilter = _onlyAttention.Checked ? "IsMapped = true" : string.Empty;
         }
 
-        private DataRow Focused() { return _view.GetFocusedDataRow(); }
+        private new DataRow Focused() { return _view.GetFocusedDataRow(); }
 
         private void Declare()
         {
@@ -158,7 +158,7 @@ namespace PCTP.Modules.IfsSync
             }
         }
 
-        private void Deactivate()
+        private new void Deactivate()
         {
             DataRow row = Focused();
             if (row == null) { SetStatus("Chưa chọn khách hàng nào.", true); return; }

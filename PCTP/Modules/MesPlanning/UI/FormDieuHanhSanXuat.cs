@@ -1053,7 +1053,7 @@ namespace PCTP.Modules.MesPlanning.UI
             bar.Controls.Add(new Panel { Width = 1, Height = 28, BackColor = Color.Silver, Margin = new Padding(8, 3, 8, 3) });
         }
 
-        private static Image Icon(string name)
+        private static new Image Icon(string name)
         {
             try { return DevExpress.Images.ImageResourceCache.Default.GetImage(name); }
             catch { return null; }

@@ -19,7 +19,7 @@ namespace PCTP.AI
         private readonly Label _status = new Label { AutoSize = true, MaximumSize = new Size(520, 0) };
 
         /// <summary>Giá trị đã lưu; chưa lưu thì lấy biến môi trường.</summary>
-        public static void Load(out string connection, out string source)
+        public static new void Load(out string connection, out string source)
         {
             connection = Environment.GetEnvironmentVariable("PCTP_AI_SQL_CONNECTION");
             source = Environment.GetEnvironmentVariable("PCTP_AI_SOURCE_DIR");

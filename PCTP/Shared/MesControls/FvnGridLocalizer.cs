@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Text;
 using DevExpress.XtraGrid.Columns;
 using DevExpress.XtraGrid.Views.Grid;
+using System.Windows.Forms;
 
 namespace PCTP.Shared.MesControls
 {
@@ -43,7 +44,7 @@ namespace PCTP.Shared.MesControls
             { "SupplierCode", "Mã nhà cung cấp" }, { "SupplierName", "Nhà cung cấp" }, { "Description", "Mô tả" },
             { "UomCode", "ĐVT" }, { "ModelCode", "Mã model" }, { "FamilyCode", "Nhóm hàng" },
             // Số lượng
-            { "Quantity", "Số lượng" }, { "Qty", "SL" }, { "PlannedQty", "SL kế hoạch" }, { "RequestedQty", "SL yêu cầu" },
+            { "Quantity", "Số lượng" }, { "Qty", "SL hệ thống" }, { "PlannedQty", "SL kế hoạch" }, { "RequestedQty", "SL yêu cầu" },
             { "IssuedQty", "SL đã xuất" }, { "OpenQty", "SL còn lại" }, { "OutstandingQty", "SL còn phải cấp" },
             { "ReceivedQty", "SL đã nhận" }, { "PostedQty", "SL đã ghi nhận" }, { "RemainingQty", "SL còn thiếu" },
             { "PackedQty", "SL đóng gói" }, { "PendingQty", "SL chờ xử lý" }, { "OrderQty", "SL đặt hàng" },
@@ -108,6 +109,7 @@ namespace PCTP.Shared.MesControls
             { "LastReceiptSplitMode", "Kiểu nhận gần nhất" }, { "LastReceiptQty", "SL nhận gần nhất" },
             { "LastReceiptRemainingAfterQty", "SL còn lại HU nguồn" }, { "TargetSlotId", "Mã vị trí nhận" },
             { "LocationDisplay", "Vị trí kho" }, { "EventAtUtc", "Thời điểm sự kiện" },
+            { "LifecycleEventId", "Mã sự kiện vòng đời" }, { "OccurredAtUtc", "Thời điểm sự kiện (UTC)" },
             { "EventType", "Loại sự kiện" }, { "FromState", "Trạng thái trước" }, { "ToState", "Trạng thái sau" },
             { "QuantityBefore", "SL trước thao tác" }, { "QuantityAfter", "SL sau thao tác" },
             { "DocumentNo", "Số chứng từ" }, { "ActorCode", "Người thao tác" },
@@ -131,7 +133,14 @@ namespace PCTP.Shared.MesControls
             { "Capacity", "Sức chứa" }, { "ProgressPct", "Tiến độ (%)" }, { "PctReceived", "% đã nhận" }, { "ReceiverName", "Người nhận" },
             { "AttemptCount", "Số lần thử" }, { "AgeText", "Thời gian tồn tại" }, { "EntityName", "Đối tượng" }, { "EventKey", "Mã sự kiện" },
             { "AccessMode", "Quyền truy cập" }, { "OperationCount", "Số công đoạn" }, { "PrintCount", "Số lần in" },
-            { "PlanQty", "SL kế hoạch" }, { "PlanLineCount", "Số dòng kế hoạch" }, { "PlanDifferenceQty", "SL chênh lệch kế hoạch" }
+            { "PlanQty", "SL kế hoạch" }, { "PlanLineCount", "Số dòng kế hoạch" }, { "PlanDifferenceQty", "SL chênh lệch kế hoạch" },
+            // Ghép / tách thùng thành phẩm (DataGridView và DevExpress dùng chung từ điển)
+            { "Qr", "QR thùng" }, { "Part", "Mã hàng" }, { "Lot", "Số lot" },
+            { "Count", "SL thực đếm" }, { "Take", "SL lấy" },
+            { "ScannedQty", "SL đã quét" }, { "TargetQty", "SL ghép" }, { "PackQty", "Quy cách đóng gói" },
+            { "EffectiveQty", "SL hiệu lực" }, { "LotCount", "Số lot" }, { "OriginalQty", "SL tem gốc" },
+            { "Part1Qty", "SL tem 1" }, { "Part2Qty", "SL tem 2" }, { "Part3Qty", "SL tem 3" },
+            { "FgLotCombineId", "Mã ghép lot" }, { "CreatedAtVn", "Ngày lập" }, { "IssueWarning", "Cảnh báo FIFO" }
         };
 
         public static GridView Attach(GridView view)
@@ -146,6 +155,53 @@ namespace PCTP.Shared.MesControls
             }
             Apply(view);
             return view;
+        }
+
+        /// <summary>Gắn bộ Việt hóa tập trung cho ListView; cột dùng ColumnHeader.Name làm khóa từ điển.</summary>
+        public static ListView Attach(ListView list)
+        {
+            if (list == null) return null;
+            Apply(list);
+            return list;
+        }
+
+        /// <summary>Áp dụng caption tập trung cho các cột ListView còn mang tên field mặc định.</summary>
+        public static void Apply(ListView list)
+        {
+            if (list == null) return;
+            foreach (ColumnHeader column in list.Columns)
+            {
+                string field = string.IsNullOrWhiteSpace(column.Name) ? column.Text : column.Name;
+                string vi;
+                if (string.IsNullOrWhiteSpace(field) || !Captions.TryGetValue(field, out vi)) continue;
+                if (!string.IsNullOrWhiteSpace(column.Text) && Normalize(column.Text) != Normalize(field)) continue;
+                column.Text = vi;
+            }
+        }
+
+        /// <summary>Gắn bộ Việt hóa tập trung cho DataGridView; không ghi đè tiêu đề do nghiệp vụ chủ động đặt.</summary>
+        public static DataGridView Attach(DataGridView grid)
+        {
+            if (grid == null) return null;
+            grid.DataBindingComplete += (s, e) => Apply(grid);
+            grid.HandleCreated += (s, e) => Apply(grid);
+            Apply(grid);
+            return grid;
+        }
+
+        /// <summary>Áp dụng từ điển chung cho cột chưa có tiêu đề hoặc còn tiêu đề mặc định.</summary>
+        public static void Apply(DataGridView grid)
+        {
+            if (grid == null) return;
+            foreach (DataGridViewColumn column in grid.Columns)
+            {
+                string field = string.IsNullOrWhiteSpace(column.DataPropertyName) ? column.Name : column.DataPropertyName;
+                string vi;
+                if (string.IsNullOrWhiteSpace(field) || !Captions.TryGetValue(field, out vi)) continue;
+                string current = column.HeaderText ?? string.Empty;
+                if (current.Length > 0 && Normalize(current) != Normalize(field)) continue;
+                column.HeaderText = vi;
+            }
         }
 
         /// <summary>Đặt tiêu đề tiếng Việt cho các cột còn tiêu đề mặc định; an toàn khi gọi nhiều lần.</summary>

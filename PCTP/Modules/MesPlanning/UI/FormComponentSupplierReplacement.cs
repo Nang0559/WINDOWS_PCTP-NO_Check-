@@ -125,7 +125,7 @@ namespace PCTP.Modules.MesPlanning.UI
             return g;
         }
 
-        private string Site() { return (_site.Text ?? string.Empty).Trim(); }
+        private new string Site() { return (_site.Text ?? string.Empty).Trim(); }
         private string Supplier() { return (_supplier.Text ?? string.Empty).Trim(); }
         private string Note() { return (_deliveryNote.Text ?? string.Empty).Trim(); }
 
@@ -207,7 +207,7 @@ namespace PCTP.Modules.MesPlanning.UI
             Reload();
         }
 
-        private static DataRow Focused(GridView view, string message)
+        private static new DataRow Focused(GridView view, string message)
         {
             DataRow row = view.GetFocusedDataRow();
             if (row == null) throw new ArgumentException(message);

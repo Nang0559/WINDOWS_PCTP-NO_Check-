@@ -79,7 +79,7 @@ namespace PCTP.Modules.MesPlanning.UI
             catch (Exception ex) { XtraMessageBox.Show(this, ex.Message, Text, MessageBoxButtons.OK, MessageBoxIcon.Warning); }
         }
 
-        private string Site { get { return _site.Text.Trim().ToUpperInvariant(); } }
+        private new string Site { get { return _site.Text.Trim().ToUpperInvariant(); } }
 
         private void Reload()
         {

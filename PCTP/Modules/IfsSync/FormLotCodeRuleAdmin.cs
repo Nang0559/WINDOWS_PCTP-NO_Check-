@@ -430,7 +430,7 @@ namespace PCTP.Modules.IfsSync
                 + "   (trống = tất cả; rule cụ thể hơn được ưu tiên: Part > Bộ phận > Chuyền)";
         }
 
-        private void Validate()
+        private new void Validate()
         {
             if (!CanEdit || !_versionId.HasValue) { SetStatus("Lưu bản nháp trước khi kiểm tra.", true); return; }
             try

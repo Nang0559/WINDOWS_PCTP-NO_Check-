@@ -189,6 +189,23 @@ namespace PCTP.Modules.KhoLinhKien.UI
             var merge = new SimpleButton { Text="GHÉP CÁC HU ĐÃ CHỌN", Width=210, Height=34 };
             merge.Click += (s,e) => { try { MergeSelectedHu(_splitView); } catch(Exception ex) { XtraMessageBox.Show(this,ex.Message,"Ghép HU",MessageBoxButtons.OK,MessageBoxIcon.Warning); } };
             var lifecycle = new SimpleButton { Text="SỔ VÒNG ĐỜI / LINEAGE", Width=210, Height=34 };
+            var huSession = UserSession.Current;
+            bool canHuSplit = huSession != null
+                && huSession.HasPermission("HU.COMPONENT", "VIEW")
+                && huSession.HasPermission("HU.COMPONENT.SPLIT", "CREATE")
+                && huSession.HasPermission("HU.COMPONENT", "PRINT")
+                && huSession.HasDataScope("HU.COMPONENT", "SITE", _site, _site)
+                && huSession.HasDataScope("HU.COMPONENT.SPLIT", "SITE", _site, _site);
+            bool canHuMerge = huSession != null
+                && huSession.HasPermission("HU.COMPONENT", "VIEW")
+                && huSession.HasPermission("HU.COMPONENT.MERGE", "CREATE")
+                && huSession.HasPermission("HU.COMPONENT", "PRINT")
+                && huSession.HasDataScope("HU.COMPONENT", "SITE", _site, _site)
+                && huSession.HasDataScope("HU.COMPONENT.MERGE", "SITE", _site, _site);
+            split.Enabled = canHuSplit;
+            merge.Enabled = canHuMerge;
+            lifecycle.Enabled = huSession != null && huSession.HasPermission("HU.COMPONENT", "VIEW")
+                && huSession.HasDataScope("HU.COMPONENT", "SITE", _site, _site);
             lifecycle.Click += (s,e) => OpenHuLifecycle();
             var refresh = new SimpleButton { Text="TẢI LẠI", Width=105, Height=34 };
             refresh.Click += (s,e) => Reload();
@@ -261,7 +278,7 @@ namespace PCTP.Modules.KhoLinhKien.UI
         {
             try
             {
-                AuthorizationGuard.DemandScope(ComponentPoStatus.Function,"SITE",_site,_site);
+                AuthorizationGuard.DemandScope("HU.COMPONENT","SITE",_site,_site);
                 DataSet lifecycle = _po.ListHuLifecycle(_id);
                 if (lifecycle == null || lifecycle.Tables.Count != 3 || lifecycle.Tables[0].Rows.Count == 0)
                 {
@@ -757,7 +774,7 @@ namespace PCTP.Modules.KhoLinhKien.UI
             if (selected.Length < 2 || selected.Length > 20)
                 throw new InvalidOperationException("Chọn từ 2 đến 20 HU cần ghép.");
 
-            AuthorizationGuard.DemandActionAndScope("WAREHOUSE.COMPONENT_RECEIPT","CONFIRM","SITE",_site,_site);
+            AuthorizationGuard.DemandActionAndScope("HU.COMPONENT.MERGE","CREATE","SITE",_site,_site);
 
             var qrs = new List<string>();
             var held = new List<string>();

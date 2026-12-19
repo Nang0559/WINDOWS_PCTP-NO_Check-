@@ -38,12 +38,70 @@ public sealed class HandlingUnitMergeSourceLotGuardTests
     }
 
     [Fact]
-    public void ManualMergeScreenChecksOneSourceCartonPerLotAndWholeCartons()
+    public void ManualMergeScreenValidatesThePostSplitQuantityForRepeatedLots()
     {
         string form = Read("FormGhepLotThuCong.source.cs");
-        Assert.Contains("mỗi LOT chỉ có một thùng đem ghép", form, StringComparison.OrdinalIgnoreCase);
-        Assert.Contains("Ghép chỉ dùng NGUYÊN thùng", form, StringComparison.Ordinal);
-        Assert.Contains("DraftMerge", form, StringComparison.Ordinal);
+        Assert.Contains("Cùng LOT chỉ được ghép các HU lẻ sau tách", form, StringComparison.Ordinal);
+        Assert.Contains("decimal.TryParse(CellText(r, ColTake)", form, StringComparison.Ordinal);
+        Assert.Contains("take >= pack", form, StringComparison.Ordinal);
+        Assert.Contains("HandlingUnitOperationService.DraftMerge(", form, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void SharedMergeServiceChecksRepeatedLotsIndividuallyEvenInMultiLotOperations()
+    {
+        string service = Read("HandlingUnitOperationService.source.cs");
+        Assert.Contains("ValidateSourceLotMergeRules(sources)", service, StringComparison.Ordinal);
+        Assert.Contains("GroupBy(s => s.Lines[0].MaterialLotId).Where(g => g.Count() > 1)", service, StringComparison.Ordinal);
+        Assert.Contains("CartonMergeRules.CheckSameLot", service, StringComparison.Ordinal);
+        Assert.Contains("s.Lines.Count != 1", service, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Migration372AllowsRepeatedSameLotSourcesOnlyWhenEverySourceIsPartial()
+    {
+        string sql = Read("372_MES_HandlingUnitSameLotPartialMerge.sql");
+        string rollback = Read("372_ROLLBACK.sql");
+        Assert.DoesNotContain("CREATE OR ALTER", sql, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("MigrationVersion='371'", sql, StringComparison.Ordinal);
+        Assert.Contains("vFVN_PCTP_ItemCatalog", sql, StringComparison.Ordinal);
+        Assert.Contains("FVN_ComponentPackSpec", sql, StringComparison.Ordinal);
+        Assert.Contains("l.Quantity>=p.PackQty", sql, StringComparison.Ordinal);
+        Assert.Contains("THROW 63158", sql, StringComparison.Ordinal);
+        Assert.Contains("THROW 63164", sql, StringComparison.Ordinal);
+        Assert.Contains("THROW 63166", sql, StringComparison.Ordinal);
+        Assert.DoesNotContain("Mỗi LOT chỉ được có một thùng nguồn", sql, StringComparison.Ordinal);
+        Assert.Contains("HASHBYTES('SHA2_256'", rollback, StringComparison.Ordinal);
+        Assert.Contains("DROP TRIGGER MES.tr_FVN_HUOperation_MergeSourceGuard", rollback, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void FinishedGoodsSplitAndMergeGridsUseTheCentralCaptionRegistry()
+    {
+        string localizer = Read("FvnGridLocalizer.source.cs");
+        string merge = Read("FormGhepLotThuCong.source.cs");
+        string split = Read("FormTachLotGiaoHang.source.cs");
+        Assert.Contains("Attach(DataGridView grid)", localizer, StringComparison.Ordinal);
+        Assert.Contains("Attach(ListView list)", localizer, StringComparison.Ordinal);
+        Assert.Contains("FvnGridLocalizer.Attach(_grid)", merge, StringComparison.Ordinal);
+        Assert.Contains("FvnGridLocalizer.Attach(_list)", split, StringComparison.Ordinal);
+        Assert.Contains("{ \"OriginalQty\", \"SL tem gốc\" }", localizer, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void FinishedGoodsSplitAndMergeScreensExposeTheSharedHuLifecycleAndLineageHistory()
+    {
+        string service = Read("FgDeliveryHuMergeService.source.cs");
+        string forms = Read("FormTachLotGiaoHang.source.cs");
+        string merge = Read("FormGhepLotThuCong.source.cs");
+        Assert.Contains("LoadLifecycle(string site)", service, StringComparison.Ordinal);
+        Assert.Contains("FVN_HandlingUnitLifecycleEvent", service, StringComparison.Ordinal);
+        Assert.Contains("FVN_HandlingUnitOperationLine", service, StringComparison.Ordinal);
+        Assert.Contains("public sealed class FormFgHuLifecycle", forms, StringComparison.Ordinal);
+        Assert.Contains("FilterEventsForSelectedHu", forms, StringComparison.Ordinal);
+        Assert.Contains("OpenSelectedPrintHistory", forms, StringComparison.Ordinal);
+        Assert.Contains("SỔ VÒNG ĐỜI HU", forms, StringComparison.Ordinal);
+        Assert.Contains("SỔ VÒNG ĐỜI HU", merge, StringComparison.Ordinal);
     }
 
     [Fact]

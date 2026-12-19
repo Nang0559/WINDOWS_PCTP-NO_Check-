@@ -68,6 +68,10 @@
               "target": "Package",
               "version": "[25.2.4, )"
             },
+            "DevExpress.Win": {
+              "target": "Package",
+              "version": "[25.2.4, )"
+            },
             "DevExpress.Win.BonusSkins": {
               "target": "Package",
               "version": "[25.2.4, )"
@@ -135,6 +139,10 @@
             "System.Linq.Dynamic.Core": {
               "target": "Package",
               "version": "[1.7.4, )"
+            },
+            "UglyToad.PdfPig": {
+              "target": "Package",
+              "version": "[1.7.0-custom-5, )"
             }
           },
           "imports": [

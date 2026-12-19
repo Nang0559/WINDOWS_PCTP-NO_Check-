@@ -73,6 +73,9 @@ namespace PCTP
             // "Map Slot kho ↔ MES Location (IFS)" thuộc nhóm "Thiết lập master (IFS & Map)".
             _menuLinhKien.Elements.Add(CreateMenuItem("menuNhanLinhKien", "Kiểm kê hàng về (QR)", OpenNhanLinhKien));
             _menuLinhKien.Elements.Add(CreateMenuItem("menuKhoLinhKien", "Điều hành linh kiện MES (PO / Nhận hàng / Thùng / Tồn kho)", OpenKhoLinhKien));
+            // Vòng đời HU linh kiện dùng chung HandlingUnitOperationService; tách riêng điểm vào khỏi menu HU thành phẩm.
+            // Cùng một khuôn menu cho cả hai kho (Tách / Ghép / Vòng đời); khác nhau chỉ ở mã quyền HU.COMPONENT.* và QR FVN|.
+            _menuLinhKien.Elements.Add(CreateHuLifecycleGroup(PCTP.Shared.HuDomain.Component));
             _menuLinhKien.Elements.Add(CreateMenuItem("menuChungTuYeuCauLinhKien", "Chứng từ kho linh kiện (cấp NO_TRACK / bổ sung / trả thừa)", OpenChungTuYeuCauLinhKien));
             _menuLinhKien.Elements.Add(CreateMenuItem("menuYeuCauXuatLinhKien", "Yêu cầu / Xuất linh kiện PART → WIP", OpenYeuCauXuatLinhKien));
             _menuLinhKien.Elements.Add(CreateMenuItem("menuSoanTheoLot", "Soạn linh kiện theo LOT (FIFO)", OpenSoanTheoLot));
@@ -158,14 +161,7 @@ namespace PCTP
             _menuDieuChuyenNoiBo.Elements.Add(CreateMenuItem("menuThuHoiHangNoiBo", "Thu hồi hàng từ vị trí nội bộ về kho", OpenThuHoiHangNoiBo));
 
             // 3d. Tách / Ghép LOT: form tự chọn mẫu in Ghép LOT theo CustomerCode.
-            _menuXuLyLot = new AccordionControlElement(ElementStyle.Group)
-            {
-                Name = "menuXuLyLot",
-                Text = "Tách / Ghép LOT",
-                Expanded = true
-            };
-            _menuXuLyLot.Elements.Add(CreateMenuItem("menuTachLot", "Tách LOT / In tem Ghép LOT", OpenTachLot));
-            _menuXuLyLot.Elements.Add(CreateMenuItem("menuGhepLotThuCong", "Ghép LOT thủ công", OpenGhepLotThuCong));
+            _menuXuLyLot = CreateHuLifecycleGroup(PCTP.Shared.HuDomain.FinishedGood);
 
             // 3e. Tra cứu & báo cáo thành phẩm. Designer còn mục cũ E_Tracuulotno / E_TKTK: xoá trước khi thêm màn hình
             // hiện hành, nếu không hai thế hệ menu cùng hiện và mở hai điểm vào báo cáo khác nhau.
@@ -473,7 +469,7 @@ namespace PCTP
             new HashSet<string>(StringComparer.OrdinalIgnoreCase)
             {
                 "menuDonHangKhachHang", "menuLinhKien", "menuSanXuat", "menuThanhPham", "menuQuanTri", "menuIfsMap", "menuKiemKe", "menuNhapKhoQc",
-                "menuKho", "menuDieuChuyenNoiBo", "menuXuLyLot", "menuGiaoKhach", "menuGiaoCauHinh",
+                "menuKho", "menuDieuChuyenNoiBo", "menuXuLyLot", "menuXuLyHuLinhKien", "menuGiaoKhach", "menuGiaoCauHinh",
                 "NHAccordionControlElement", "E_Trahang", "accordionControlElement22", "accordionControlElement28"
             };
 
@@ -528,8 +524,12 @@ namespace PCTP
                 ["menuMaBoPhan4"] = "MES.SITE_DEPARTMENT_LINE",
                 ["menuMaChuyen5Va3"] = "MES.SITE_DEPARTMENT_LINE",
                 ["menuMaHangTheoChuyen"] = "MES.PRODUCTION_LINE_PART",
-                ["menuTachLot"] = "LOT.SPLIT",
-                ["menuGhepLotThuCong"] = "LOT.MERGE",
+                ["menuTachLot"] = "HU.FG.SPLIT",
+                ["menuGhepLotThuCong"] = "HU.FG.MERGE",
+                ["menuTachHuLinhKien"] = "HU.COMPONENT.SPLIT",
+                ["menuGhepHuLinhKien"] = "HU.COMPONENT.MERGE",
+                ["menuVongDoiHuFg"] = "HU.FG",
+                ["menuVongDoiHuLinhKien"] = "HU.COMPONENT",
                 ["menuHandlingUnitLabelHistoryComponent"] = "REPORT.TRACEABILITY",
                 ["menuBcTruyXuat"] = "REPORT.TRACEABILITY",
                 ["menuBcTruyXuatLinhKien"] = "REPORT.COMPONENT_TRACEABILITY",
@@ -568,7 +568,8 @@ namespace PCTP
                 "menuIfsMapCenter", "menuLotCodeRule", "menuLotNoLayout", "menuCustomerDeliveryProfiles",
                 "menuSalesPartInventoryVariant", "menuSalesPartManagement", "menuWarehouseIfsMap", "menuWarehouseAreaSetup",
                 "menuKhaiBaoChuyenSanXuat", "menuChinhSachTheoDoiBtp", "menuKhaiBaoCaSanXuat", "menuMaHangTheoChuyen",
-                "menuLienKetWorkCenter", "menuMaChuyen5Va3", "menuMaBoPhan4", "accordionControlElement38"
+                "menuLienKetWorkCenter", "menuMaChuyen5Va3", "menuMaBoPhan4", "menuTachLot", "menuGhepLotThuCong",
+                "menuTachHuLinhKien", "menuGhepHuLinhKien", "menuVongDoiHuFg", "menuVongDoiHuLinhKien", "accordionControlElement38"
             };
 
         /// <summary>Thao tác của chính tài khoản đang đăng nhập: luôn hiện, không tính là "việc nghiệp vụ" của nhóm.</summary>
@@ -1017,12 +1018,12 @@ namespace PCTP
 
         private void OpenTachLot(object sender, EventArgs e)
         {
-            OpenFromMenu(() => FormWindowManager.ShowSingle(this, () => new FormTachLotGiaoHang()), "Tách LOT / In tem Ghép LOT");
+            OpenFromMenu(() => FormWindowManager.ShowSingle(this, () => new FormTachLotGiaoHang(true)), "Tách HU / In tem mới");
         }
 
         private void OpenGhepLotThuCong(object sender, EventArgs e)
         {
-            OpenFromMenu(() => FormWindowManager.ShowSingle(this, () => new FormGhepLotThuCong()), "Ghép LOT thủ công");
+            OpenFromMenu(() => FormWindowManager.ShowSingle(this, () => new FormGhepLotThuCong()), "Ghép HU thủ công");
         }
 
         private void OpenTraCuuLot()
@@ -1079,6 +1080,84 @@ namespace PCTP
                 this,
                 () => new PCTP.Modules.KhoLinhKien.UI.FormKhoLinhKien()),
                 "Kho linh kiện PART");
+        }
+
+        /// <summary>
+        /// Khuôn menu DUY NHẤT cho vòng đời HU: Tách / Ghép / Vòng đời. Hiển thị theo quyền của từng miền (HU.FG* hoặc HU.COMPONENT*),
+        /// tên nhóm giữ nguyên (menuXuLyLot / menuXuLyHuLinhKien) để cơ chế tự ẩn nhóm rỗng vẫn chạy.
+        /// </summary>
+        private AccordionControlElement CreateHuLifecycleGroup(PCTP.Shared.HuDomain domain)
+        {
+            var p = PCTP.Shared.HuDomainProfile.For(domain);
+            bool fg = domain == PCTP.Shared.HuDomain.FinishedGood;
+            var group = new AccordionControlElement(ElementStyle.Group)
+            {
+                Name = fg ? "menuXuLyLot" : "menuXuLyHuLinhKien",
+                Text = p.GroupText,
+                Expanded = true
+            };
+            group.Elements.Add(CreateMenuItem(fg ? "menuTachLot" : "menuTachHuLinhKien", p.MenuText(PCTP.Shared.HuOperation.Split),
+                (s, e) => OpenHuOperation(domain, PCTP.Shared.HuOperation.Split)));
+            group.Elements.Add(CreateMenuItem(fg ? "menuGhepLotThuCong" : "menuGhepHuLinhKien", p.MenuText(PCTP.Shared.HuOperation.Merge),
+                (s, e) => OpenHuOperation(domain, PCTP.Shared.HuOperation.Merge)));
+            group.Elements.Add(CreateMenuItem(fg ? "menuVongDoiHuFg" : "menuVongDoiHuLinhKien", p.MenuText(PCTP.Shared.HuOperation.Lifecycle),
+                (s, e) => OpenHuOperation(domain, PCTP.Shared.HuOperation.Lifecycle)));
+            return group;
+        }
+
+        /// <summary>Một điểm vào cho mọi thao tác HU; kiểm quyền hành động (VIEW/CREATE) + phạm vi Site theo hồ sơ miền trước khi mở.</summary>
+        private void OpenHuOperation(PCTP.Shared.HuDomain domain, PCTP.Shared.HuOperation op)
+        {
+            var p = PCTP.Shared.HuDomainProfile.For(domain);
+            string title = p.MenuText(op);
+            OpenFromMenu(() =>
+            {
+                // Menu chỉ cần VIEW để hiện; thao tác Tách/Ghép cần thêm CREATE. Phạm vi Site do từng màn đích kiểm (cùng cách cũ).
+                var session = UserSession.Current ?? throw new UnauthorizedAccessException("Chưa đăng nhập.");
+                if (!session.HasPermission(p.FunctionFor(op), p.ActionFor(op)))
+                    throw new UnauthorizedAccessException("Bạn không có quyền " + p.ActionFor(op) + " cho chức năng \"" + title + "\".");
+                if (op == PCTP.Shared.HuOperation.Lifecycle)
+                {
+                    // Sổ vòng đời theo QR dùng CHUNG một form cho hai miền (lọc theo loại LOT); quyền VIEW + phạm vi Site theo hồ sơ miền.
+                    string site = AppSettingsSiteContext.Default.SiteCode;
+                    AuthorizationGuard.DemandActionAndScope(p.FunctionFor(op), "VIEW", "SITE", site, site);
+                    using (var form = new PCTP.Modules.GiaoHangKhach.SubForm.FormHuLifecycle(domain, site)) form.ShowDialog(this);
+                }
+                else if (domain == PCTP.Shared.HuDomain.FinishedGood)
+                {
+                    if (op == PCTP.Shared.HuOperation.Split) OpenTachLot(null, EventArgs.Empty);
+                    else OpenGhepLotThuCong(null, EventArgs.Empty);
+                }
+                else
+                {
+                    if (op == PCTP.Shared.HuOperation.Split) OpenTachHuLinhKien(null, EventArgs.Empty);
+                    else OpenGhepHuLinhKien(null, EventArgs.Empty);
+                }
+            }, title);
+        }
+
+        /// <summary>Mở màn tách tem linh kiện dùng chung HU service; Site lấy từ phạm vi HU.COMPONENT.</summary>
+        private void OpenTachHuLinhKien(object sender, EventArgs e)
+        {
+            OpenFromMenu(() =>
+            {
+                string site = ResolveDocumentSite("HU.COMPONENT.SPLIT");
+                if (site == null) return;
+                var service = new PCTP.Modules.MesPlanning.ComponentDemandService(
+                    new PCTP.Modules.MesPlanning.ComponentDemandRepository());
+                FormWindowManager.ShowSingle(this,
+                    () => new PCTP.Modules.MesPlanning.UI.FormTachTemLinhKien(service, site),
+                    "Tách HU linh kiện");
+            }, "Tách HU linh kiện");
+        }
+
+        /// <summary>Mở điểm vào chuyên dụng để chọn PO rồi thao tác ghép tại sổ Vòng đời HU; không mở console điều hành kho.</summary>
+        private void OpenGhepHuLinhKien(object sender, EventArgs e)
+        {
+            OpenFromMenu(() => FormWindowManager.ShowSingle(
+                this,
+                () => new PCTP.Modules.KhoLinhKien.UI.FormGhepHuLinhKien()),
+                "Ghép HU linh kiện");
         }
 
         /// <summary>Vùng PART / WIP / FG gán cho Kho, Rack / Slot kế thừa (màn từng Slot: nút "Chi tiết Slot…"; Location IFS do Kho quyết định). Quyền WAREHOUSE.SLOT_MES_LOCATION (VIEW/EDIT + SITE).</summary>

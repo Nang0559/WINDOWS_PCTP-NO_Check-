@@ -4,6 +4,7 @@ using DevExpress.XtraGrid;
 using DevExpress.XtraGrid.Columns;
 using DevExpress.XtraGrid.Views.Grid;
 using PCTP.Security;
+using PCTP.Infrastructure.Security;
 using System;
 using System.Collections.Generic;
 using System.Data;
@@ -192,7 +193,7 @@ namespace PCTP.Modules.MesPlanning.UI
             btnReprintNew.Click += (s, e) => ReprintSplit();
             btnReprint.Click += (s, e) => ReprintSource();
             btnRemove.Click += (s, e) => RemoveRow();
-            _btnSplit.Enabled = UserSession.Current != null && UserSession.Current.HasPermission("MES.COMPONENT_ISSUE", "CONFIRM");
+            _btnSplit.Enabled = UserSession.Current != null && UserSession.Current.HasPermission("HU.COMPONENT", "VIEW") && UserSession.Current.HasPermission("HU.COMPONENT.SPLIT", "CREATE") && UserSession.Current.HasPermission("HU.COMPONENT", "PRINT") && UserSession.Current.HasDataScope("HU.COMPONENT", "SITE", _site, _site) && UserSession.Current.HasDataScope("HU.COMPONENT.SPLIT", "SITE", _site, _site);
             actions.Controls.Add(btnClose);
             actions.Controls.Add(_btnSplit);
             actions.Controls.Add(btnReprintNew);
@@ -235,8 +236,10 @@ namespace PCTP.Modules.MesPlanning.UI
             try
             {
                 if (qr.Length == 0) return;
+                AuthorizationGuard.DemandScope("HU.COMPONENT", "SITE", _site, _site);
                 if (ComponentTemSplitCombineRules.IsCombineQr(qr))
                     throw new InvalidOperationException("Đây là tem ghép LOT (" + ComponentTemSplitCombineRules.CombineQrPrefix + "). Chỉ tách được tem thùng.");
+                PCTP.Shared.HuDomainProfile.For(PCTP.Shared.HuDomain.Component).RequireQr(qr);
                 if (!WarehouseVoucherRules.IsHandlingUnitQr(qr))
                     throw new InvalidOperationException("QR không hợp lệ. Quét QR thùng (" + WarehouseVoucherRules.QrFormatHint + ").");
                 if (_rows.Rows.Cast<DataRow>().Any(r => Txt(r, "State") != "DONE" &&
@@ -489,6 +492,7 @@ namespace PCTP.Modules.MesPlanning.UI
                         {
                             DataTable labels = ComponentTemLabelPrinter.CollapseToOneRowPerHu(
                                 _service.GetHandlingUnitLabels(_site, toPrint.Select(o => o.QrPayload).ToList()));
+                            AuthorizationGuard.DemandActionAndScope("HU.COMPONENT", "PRINT", "SITE", _site, _site);
                             printedOk = labels != null && labels.Rows.Count == toPrint.Count &&
                                 ComponentTemLabelPrinter.PrintPendingCartons(this, labels,
                                     toPrint.Select(o => o.PendingPrintId.Value).ToList(), "Tem tách linh kiện");
@@ -529,7 +533,7 @@ namespace PCTP.Modules.MesPlanning.UI
             finally
             {
                 UseWaitCursor = false;
-                _btnSplit.Enabled = UserSession.Current != null && UserSession.Current.HasPermission("MES.COMPONENT_ISSUE", "CONFIRM");
+                _btnSplit.Enabled = UserSession.Current != null && UserSession.Current.HasPermission("HU.COMPONENT", "VIEW") && UserSession.Current.HasPermission("HU.COMPONENT.SPLIT", "CREATE") && UserSession.Current.HasPermission("HU.COMPONENT", "PRINT") && UserSession.Current.HasDataScope("HU.COMPONENT", "SITE", _site, _site) && UserSession.Current.HasDataScope("HU.COMPONENT.SPLIT", "SITE", _site, _site);
             }
             _lblStatus.Text = "Đã tách " + ok + "/" + todo.Count + " thùng" + (failed > 0 ? "; " + failed + " thùng lỗi (xem cột Trạng thái)." : ".");
         }
@@ -552,7 +556,7 @@ namespace PCTP.Modules.MesPlanning.UI
 
         private void PrintSafe(IList<string> qrs, string title)
         {
-            try { ComponentTemLabelPrinter.PrintCartons(this, _service, _site, qrs, title); }
+            try { AuthorizationGuard.DemandActionAndScope("HU.COMPONENT","PRINT","SITE",_site,_site); ComponentTemLabelPrinter.PrintCartons(this, _service, _site, qrs, title); }
             catch (Exception ex)
             {
                 XtraMessageBox.Show(this, "Đã tách xong nhưng chưa in được tem: " + ex.Message + "\r\nDùng IN LẠI TEM ĐÃ TÁCH để in lại.",

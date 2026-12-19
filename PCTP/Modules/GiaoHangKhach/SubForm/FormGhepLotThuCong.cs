@@ -11,14 +11,16 @@ using DevExpress.XtraReports.UI;
 using PCTP.Modules.GiaoHangKhach.Services;
 using PCTP.Shared.Common;
 using PCTP.Shared.Labels;
+using PCTP.Shared.MesControls;
 using PCTP.Shared.Models;
 
 namespace PCTP.Modules.GiaoHangKhach.SubForm
 {
     /// <summary>
     /// Ghép LOT thủ công (WP4, chứng từ HU chung). Không cần đơn hàng: quét QR thùng FG từ tồn; FIFO chỉ cảnh báo.
-    /// Quy tắc nghiệp vụ: mỗi LOT chỉ có MỘT thùng đem ghép (không ghép các thùng cùng LOT); ghép NGUYÊN thùng, thùng cần lấy
-    /// một phần phải được TÁCH trước (màn Tách LOT, tem mới). Kết quả là MỘT thùng HU MỚI nhiều LOT (QR mới) qua chứng từ MERGE;
+    /// Quy tắc nghiệp vụ: mỗi HU nguồn chỉ chứa MỘT LOT; nếu một LOT có nhiều HU nguồn thì tất cả phải là thùng lẻ
+    /// sau khi tách. Thùng cần lấy một phần được TÁCH và in HU mới trước khi ghép. Kết quả là MỘT HU MỚI nhiều LOT (QR mới)
+    /// qua chứng từ MERGE;
     /// các tem thùng nguồn bị khóa (RETIRED) khi chứng từ được ghi sổ, và chỉ ghi sổ sau khi tem mới đã in xong.
     /// Cần MULTILOT_HU_MODE = ALLOW_FG (phạm vi thành phẩm, migration 313) hoặc ALLOW. Cả hai bị khóa tới khi Phase 1 ACTIVE và các reader trong phạm vi
     /// đã MULTILOT_READY / NOT_USED (ALLOW_FG chỉ xét reader ReaderScope='FG'; ALLOW xét toàn bộ). Chưa bật thì DraftMerge từ chối rõ ràng.
@@ -60,7 +62,7 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
         /// <summary>Giữ nguyên qua các lần thử lại của cùng một phiếu để không ghi trùng.</summary>
         private string _commitKey = Guid.NewGuid().ToString("N");
 
-        private static string Site { get { return AppSettingsSiteContext.Default.SiteCode; } }
+        private static new string Site { get { return AppSettingsSiteContext.Default.SiteCode; } }
 
         public FormGhepLotThuCong()
         {
@@ -69,13 +71,14 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
             Size = new Size(1100, 620);
             Font = new Font("Tahoma", 9F);
 
-            AddColumn(ColQr, "QR THÙNG", true, false);
-            AddColumn(ColPart, "MÃ HÀNG", true, true);
-            AddColumn(ColLot, "LOT NO", true, true);
-            AddColumn(ColQty, "SL HỆ THỐNG", true, true);
-            AddColumn(ColCount, "SL THỰC ĐẾM (nếu khác)", false, true);
-            AddColumn(ColTake, "SL LẤY", true, true);
-            AddColumn(ColNote, "GHI CHÚ", true, true);
+            AddColumn(ColQr, true, false);
+            AddColumn(ColPart, true, true);
+            AddColumn(ColLot, true, true);
+            AddColumn(ColQty, true, true);
+            AddColumn(ColCount, false, true);
+            AddColumn(ColTake, true, true);
+            AddColumn(ColNote, true, true);
+            FvnGridLocalizer.Attach(_grid);
             _grid.CellEndEdit += (s, e) => Decorate();
 
             var scanRow = new TableLayoutPanel { Dock = DockStyle.Top, Height = 44, ColumnCount = 2, Padding = new Padding(8, 6, 8, 0) };
@@ -97,6 +100,11 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
             var actions = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 50, FlowDirection = FlowDirection.RightToLeft, Padding = new Padding(8) };
             _commitButton = MakeButton("GHÉP & IN TEM", 170, (s, e) => Run(Commit));
             actions.Controls.Add(_commitButton);
+            actions.Controls.Add(MakeButton("SỔ VÒNG ĐỜI HU", 150, (s, e) => Run(() =>
+            {
+                using (var form = new FormFgHuLifecycle(Site))
+                    form.ShowDialog(this);
+            })));
             actions.Controls.Add(MakeButton("XÓA THÙNG", 120, (s, e) => Run(RemoveSelected)));
             actions.Controls.Add(MakeButton("LÀM MỚI", 100, (s, e) => Reset()));
             _openButton = MakeButton("PHIẾU KIỂU CŨ CÒN MỞ", 210, (s, e) => Run(ShowOpenDocuments));
@@ -131,24 +139,16 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
             catch { _openButton.Visible = false; }
         }
 
-        private static readonly string[][] OpenColumns =
-        {
-            new[] { "FgLotCombineId", "ID" }, new[] { "CombineNo", "Số phiếu" }, new[] { "PartNo", "Mã hàng" },
-            new[] { "TotalQty", "Tổng SL" }, new[] { "LotChain", "Chuỗi LOT" }, new[] { "CreatedBy", "Người lập" },
-            new[] { "CreatedAtVn", "Ngày lập" }, new[] { "PrintCount", "Số lần in" }, new[] { "IssueWarning", "Cảnh báo FIFO" }
-        };
-
         private static void LocalizeOpenGrid(DataGridView grid)
         {
-            foreach (string[] c in OpenColumns)
-                if (grid.Columns.Contains(c[0])) grid.Columns[c[0]].HeaderText = c[1];
+            FvnGridLocalizer.Apply(grid);
         }
 
-        private void AddColumn(string name, string header, bool readOnly, bool visible)
+        private void AddColumn(string name, bool readOnly, bool visible)
         {
             _grid.Columns.Add(new DataGridViewTextBoxColumn
             {
-                Name = name, HeaderText = header, ReadOnly = readOnly, Visible = visible, SortMode = DataGridViewColumnSortMode.NotSortable
+                Name = name, HeaderText = string.Empty, ReadOnly = readOnly, Visible = visible, SortMode = DataGridViewColumnSortMode.NotSortable
             });
         }
 
@@ -188,8 +188,8 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
 
         private void AddCarton(string qr)
         {
-            if (!FgCartonService.IsCartonQr(qr))
-                throw new InvalidOperationException("Hãy quét QR thùng (" + PCTP.Modules.MesPlanning.WarehouseVoucherRules.QrFormatHint + "). Hàng chưa có QR thùng thì kho cần tạo thùng HU trước.");
+            // Cổng QR chung theo miền: chỉ nhận QR HU thành phẩm (FVNFG|); QR linh kiện bị từ chối kèm chỉ dẫn đúng menu.
+            PCTP.Shared.HuDomainProfile.For(PCTP.Shared.HuDomain.FinishedGood).RequireQr(qr);
             if (Rows().Any(r => string.Equals(CellText(r, ColQr), qr, StringComparison.OrdinalIgnoreCase)))
                 throw new InvalidOperationException("Thùng này đã quét.");
             DataRow carton = FgCartonService.GetCarton(Site, qr);
@@ -330,8 +330,13 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
             decimal pack = _plan["PackQty"] == DBNull.Value ? 0M : Convert.ToDecimal(_plan["PackQty"], CultureInfo.InvariantCulture);
             var duplicateLots = picked.GroupBy(r => CellText(r, ColLot), StringComparer.OrdinalIgnoreCase).Where(g => g.Count() > 1).ToList();
             foreach (var group in duplicateLots)
-                if (pack <= 0M || group.Any(r => decimal.Parse(CellText(r, ColQty), CultureInfo.InvariantCulture) >= pack))
-                    throw new InvalidOperationException("Cùng LOT chỉ được ghép các thùng lẻ; mỗi phần thùng sau tách phải nhỏ hơn quy cách.");
+                if (pack <= 0M || group.Any(r =>
+                {
+                    decimal take;
+                    return !decimal.TryParse(CellText(r, ColTake), NumberStyles.Number, CultureInfo.InvariantCulture, out take)
+                        || take <= 0M || take >= pack;
+                }))
+                    throw new InvalidOperationException("Cùng LOT chỉ được ghép các HU lẻ sau tách (SL đưa vào ghép phải nhỏ hơn quy cách). Nếu đang có thùng nguyên, hãy chọn SL lấy nhỏ hơn quy cách để hệ thống tách và in HU mới trước khi ghép.");
 
             foreach (DataGridViewRow r in picked)
             {

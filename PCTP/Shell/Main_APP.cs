@@ -22,6 +22,7 @@ using PCTP.Shell.Widgets;
 using PCTP.Security;
 using PCTP.VIEWSTOCK;
 using System;
+using System.Runtime.Versioning;
 using System.Drawing.Design;
 using System.IO;
 using System.Linq;
@@ -30,6 +31,7 @@ using System.Windows.Forms;
 
 namespace PCTP
 {
+    [SupportedOSPlatform("windows")]
     public partial class Main_APP : DevExpress.XtraBars.Ribbon.RibbonForm
     {
         public static string hostname = string.Empty;

@@ -74,7 +74,7 @@ namespace PCTP.Modules.MesPlanning.UI
             };
         }
 
-        private string Site() { return (_site.Text ?? string.Empty).Trim().ToUpperInvariant(); }
+        private new string Site() { return (_site.Text ?? string.Empty).Trim().ToUpperInvariant(); }
 
         private void CreatePlan()
         {

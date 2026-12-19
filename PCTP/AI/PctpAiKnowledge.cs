@@ -4,7 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using System.Text.RegularExpressions;
-using DevExpress.Pdf;
+using PigPdf = UglyToad.PdfPig.PdfDocument;
 using DevExpress.XtraRichEdit;
 
 namespace PCTP.AI
@@ -175,11 +175,13 @@ namespace PCTP.AI
             string extracted;
             if (extension.Equals(".pdf", StringComparison.OrdinalIgnoreCase))
             {
-                using (var processor = new PdfDocumentProcessor())
+                var pdfText = new StringBuilder();
+                using (PigPdf pdf = PigPdf.Open(sourcePath))
                 {
-                    processor.LoadDocument(sourcePath);
-                    extracted = processor.GetText();
+                    foreach (var page in pdf.GetPages())
+                        pdfText.AppendLine(page.Text);
                 }
+                extracted = pdfText.ToString();
             }
             else if (extension.Equals(".doc", StringComparison.OrdinalIgnoreCase) ||
                      extension.Equals(".docx", StringComparison.OrdinalIgnoreCase))

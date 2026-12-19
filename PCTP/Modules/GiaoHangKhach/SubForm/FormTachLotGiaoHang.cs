@@ -4,14 +4,18 @@ using System.Data;
 using System.Drawing;
 using System.Globalization;
 using System.Linq;
+using System.Runtime.Versioning;
 using System.Windows.Forms;
 using DevExpress.XtraEditors;
+using DevExpress.XtraGrid;
+using DevExpress.XtraGrid.Views.Grid;
 using DevExpress.XtraReports.UI;
 using PCTP.Modules.GiaoHangKhach.Services;
 using PCTP.Modules.MesPlanning;
 using PCTP.Shared.Common;
 using PCTP.Shared.Helpers;
 using PCTP.Shared.Labels;
+using PCTP.Shared.MesControls;
 using PCTP.Shared.Models;
 
 namespace PCTP.Modules.GiaoHangKhach.SubForm
@@ -23,6 +27,7 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
     /// Form KHÔNG đổi tồn kho: tem con có cùng LOT gốc (khóa tồn không đổi), chỉ khác hậu tố SL.
     /// Cần thiết khi tự ghép LOT theo FIFO ném 61700 (tem cũ nhất không vừa SL cần lấy → phải tách tem rồi quét lại).
     /// </summary>
+    [SupportedOSPlatform("windows")]
     public sealed class FormTachLotGiaoHang : XtraForm
     {
         private sealed class SourceRow
@@ -54,13 +59,17 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
         private readonly Label _status = new Label { Dock = DockStyle.Bottom, Height = 28, Padding = new Padding(8, 6, 0, 0) };
         private bool _busy;
 
-        public FormTachLotGiaoHang()
+        /// <summary>Mọi điểm vào đều đi luồng HU: đường tách/in tem LOT rời cũ (QR 4 phần, staging UF_TACHLOT) đã ngừng.</summary>
+        public FormTachLotGiaoHang() : this(true) { }
+
+        /// <summary>Giữ chữ ký cũ cho nơi gọi; tham số bị bỏ qua vì chỉ còn luồng HU. Chỉ chấp nhận QR HU thành phẩm.</summary>
+        public FormTachLotGiaoHang(bool handlingUnitOnly)
         {
-            Text = "Tách LOT / In tem Ghép LOT";
+            Text = "Tách HU thành phẩm / In tem mới";
             StartPosition = FormStartPosition.CenterParent;
             Size = new Size(1200, 680);
             BuildUi();
-            SetStatus("Quét QR tem gốc (4 phần: LOT+SL:MÃ HÀNG:NGÀY SX:SL).", false);
+            SetStatus("Quét QR HU thành phẩm đang ở trạng thái được phép tách. Hệ thống tạo tem HU mới và ghi nhận vòng đời.", false);
         }
 
         private static TextBox QtyBox()
@@ -70,14 +79,15 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
 
         private void BuildUi()
         {
-            _list.Columns.Add("STT", 50);
-            _list.Columns.Add("LOT NO", 230);
-            _list.Columns.Add("MÃ SP", 190);
-            _list.Columns.Add("NGÀY SX", 110);
-            _list.Columns.Add("SL TEM GỐC", 100);
-            _list.Columns.Add("SL TEM 1", 90);
-            _list.Columns.Add("SL TEM 2", 90);
-            _list.Columns.Add("SL TEM 3", 90);
+            _list.Columns.Add(new ColumnHeader { Name = "Seq", Text = "Seq", Width = 50 });
+            _list.Columns.Add(new ColumnHeader { Name = "LotNo", Text = "LotNo", Width = 230 });
+            _list.Columns.Add(new ColumnHeader { Name = "ItemCode", Text = "ItemCode", Width = 190 });
+            _list.Columns.Add(new ColumnHeader { Name = "ProductionDate", Text = "ProductionDate", Width = 110 });
+            _list.Columns.Add(new ColumnHeader { Name = "OriginalQty", Text = "OriginalQty", Width = 100 });
+            _list.Columns.Add(new ColumnHeader { Name = "Part1Qty", Text = "Part1Qty", Width = 90 });
+            _list.Columns.Add(new ColumnHeader { Name = "Part2Qty", Text = "Part2Qty", Width = 90 });
+            _list.Columns.Add(new ColumnHeader { Name = "Part3Qty", Text = "Part3Qty", Width = 90 });
+            FvnGridLocalizer.Attach(_list);
             _list.SelectedIndexChanged += (s, e) => LoadSelected();
 
             var scanRow = new TableLayoutPanel { Dock = DockStyle.Top, Height = 44, ColumnCount = 2, Padding = new Padding(8, 6, 8, 0) };
@@ -110,16 +120,17 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
             actions.Controls.Add(MakeButton("IN TEM", 140, (s, e) => Run(PrintSplit)));
             actions.Controls.Add(MakeButton("XÓA DÒNG", 110, (s, e) => DeleteSelected()));
             actions.Controls.Add(MakeButton("CẬP NHẬT SỐ LƯỢNG", 180, (s, e) => ApplyQuantities(true)));
-            actions.Controls.Add(MakeButton("IN LẠI TEM GỐC", 160, (s, e) => Run(PrintReprint)));
+            actions.Controls.Add(MakeButton("IN LẠI TEM HU", 160, (s, e) => Run(PrintReprint)));
+            actions.Controls.Add(MakeButton("SỔ VÒNG ĐỜI HU", 150, (s, e) => Run(OpenLifecycle)));
 
             var bottom = new Panel { Dock = DockStyle.Bottom, Height = 170 };
             bottom.Controls.Add(editor);
             bottom.Controls.Add(actions);
 
-            Controls.Add(_list);
-            Controls.Add(bottom);
-            Controls.Add(scanRow);
-            Controls.Add(_status);
+            this.Controls.Add(_list);
+            this.Controls.Add(bottom);
+            this.Controls.Add(scanRow);
+            this.Controls.Add(_status);
             Shown += (s, e) => _scan.Focus();
         }
 
@@ -148,31 +159,16 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
             if (raw.Length == 0) return;
             try
             {
+                string qrGateError;
+                if (!PCTP.Shared.HuDomainProfile.For(PCTP.Shared.HuDomain.FinishedGood).AcceptsQr(raw, out qrGateError))
+                    throw new FormatException(qrGateError);
                 if (FgCartonService.IsCartonQr(raw)) { AddCartonSource(raw); return; }
-                TachLotQrInfo info = QRCodeParser.ParseTachLotQr(raw);
-                int qty;
-                if (!int.TryParse(info.SlTemFccRaw, NumberStyles.None, CultureInfo.InvariantCulture, out qty) || qty < 1 || qty > TachLotRules.MaxQty)
-                    throw new FormatException("Số lượng tem gốc phải từ 1 đến " + TachLotRules.MaxQty + ".");
-                foreach (ListViewItem existing in _list.Items)
-                {
-                    TachLotSource s = ((SourceRow)existing.Tag).Source;
-                    if (string.Equals(s.LotBase, info.LotNo, StringComparison.OrdinalIgnoreCase)
-                        && string.Equals(s.ItemCode, info.ItemCode, StringComparison.OrdinalIgnoreCase) && s.Qty == qty)
-                        throw new FormatException("Tem gốc này đã có trong danh sách (cùng LOT, mã hàng và số lượng).");
-                }
-                var row = new SourceRow { Source = new TachLotSource { LotBase = info.LotNo, ItemCode = info.ItemCode, NgaySx = info.NgaySX, Qty = qty } };
-                var item = new ListViewItem((_list.Items.Count + 1).ToString(CultureInfo.InvariantCulture)) { Tag = row };
-                for (int i = 0; i < 7; i++) item.SubItems.Add(string.Empty);
-                _list.Items.Add(item);
-                RefreshRow(item);
-                item.Selected = true;
-                _scan.Clear();
-                SetStatus("Đã thêm tem gốc " + info.LotNo + " — SL " + qty + ". Nhập SL tem con 1 rồi bấm CẬP NHẬT SỐ LƯỢNG.", false);
+                throw new FormatException("Chức năng này chỉ xử lý QR HU thành phẩm đã được tạo và quản lý trong MES. Không nhận QR LOT rời theo quy trình cũ.");
             }
             catch (FormatException ex)
             {
                 SetStatus(ex.Message, true);
-                MessageBox.Show(ex.Message, "QR tách LOT không hợp lệ", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                MessageBox.Show(ex.Message, "QR HU không hợp lệ", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 _scan.SelectAll();
             }
             _scan.Focus();
@@ -320,29 +316,15 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
             catch (Exception ex)
             {
                 SetStatus(ex.GetBaseException().Message, true);
-                MessageBox.Show(ex.GetBaseException().Message, "Không thể in tem", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                MessageBox.Show(ex.GetBaseException().Message, "Thao tác không thành công", MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
         }
 
         private void PrintSplit()
         {
-            if (_list.Items.Count == 0) throw new InvalidOperationException("Chưa có tem gốc nào. Quét QR tem gốc trước.");
+            if (_list.Items.Count == 0) throw new InvalidOperationException("Chưa có HU nào. Quét QR HU thành phẩm trước.");
             ApplyQuantities(false);   // lấy số đang nhập cho dòng đang chọn (nếu hợp lệ)
-            var lines = new List<TachLotLine>();
-            foreach (ListViewItem item in _list.Items)
-            {
-                SourceRow row = (SourceRow)item.Tag;
-                if (row.HuQr != null) continue;   // thùng thật xử lý ở PrintCartons
-                var parts = new List<int> { row.Part1, row.Part2 };
-                if (_three.Checked) parts.Add(row.Part3);
-                string error = TachLotRules.ValidateSplit(row.Source.Qty, parts);
-                if (error != null)
-                    throw new InvalidOperationException("Tem gốc dòng " + item.SubItems[0].Text + " (" + row.Source.LotBase + "): " + error
-                        + " Nhập SL tem con và bấm CẬP NHẬT SỐ LƯỢNG.");
-                foreach (TachLotLine l in TachLotRules.BuildSplit(lines.Count + 1, row.Source, parts)) lines.Add(l);
-            }
             PrintCartons();
-            if (lines.Count > 0) Print(lines, "tách LOT");
         }
 
         /// <summary>
@@ -631,23 +613,11 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
         private void PrintReprint()
         {
             ListViewItem item = _list.SelectedItems.Count > 0 ? _list.SelectedItems[0] : (_list.Items.Count == 1 ? _list.Items[0] : null);
-            if (item == null) throw new InvalidOperationException("Vui lòng quét và chọn một tem gốc trong danh sách để in lại.");
+            if (item == null) throw new InvalidOperationException("Vui lòng quét và chọn một HU trong danh sách để in lại.");
             SourceRow picked = (SourceRow)item.Tag;
-            if (picked.HuQr != null)   // thùng thật: in lại tem với SL hiệu lực hiện tại, không đổi dữ liệu
-            {
-                PrintCartonLabels(AppSettingsSiteContext.Default.SiteCode, new List<string> { picked.HuQr }, "in lại tem thùng");
-                return;
-            }
-            Print(TachLotRules.BuildReprint(1, ((SourceRow)item.Tag).Source), "in lại tem gốc");
-        }
-
-        private void Print(IList<TachLotLine> lines, string what)
-        {
-            string site = AppSettingsSiteContext.Default.SiteCode;
-            DataTable data = TachLotPrintService.StageAndLoad(site, Environment.MachineName, lines);
-            XtraReport report = BuildReport(site, lines, data);
-            new ReportPrintTool(report).ShowPreviewDialog();
-            SetStatus("Đã dựng " + lines.Count + " tem (" + what + ").", false);
+            if (picked.HuQr == null) throw new InvalidOperationException("Dòng này không phải HU; chỉ in lại tem HU.");
+            // In lại tem HU với SL hiệu lực hiện tại, có mã lý do và cách xử lý tem cũ; không đổi dữ liệu.
+            PrintCartonLabels(AppSettingsSiteContext.Default.SiteCode, new List<string> { picked.HuQr }, "in lại tem thùng");
         }
 
         private static void PrintHandlingUnitLabels(string site, IList<string> qrs, DataTable data, string purposeText)
@@ -797,10 +767,24 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
             return LabelReportService.CreateReport("GHEPLOT_YMVN", data);
         }
 
+        private void OpenLifecycle()
+        {
+            string site = AppSettingsSiteContext.Default.SiteCode;
+            using (var form = new FormFgHuLifecycle(site))
+                form.ShowDialog(this);
+        }
+
         private void SetStatus(string text, bool error)
         {
             _status.Text = text;
             _status.ForeColor = error ? Color.Firebrick : SystemColors.ControlText;
         }
+    }
+
+    /// <summary>Giữ tên cũ cho các luồng nhúng (PhieuPresenter); toàn bộ giao diện nằm ở FormHuLifecycle.</summary>
+    [SupportedOSPlatform("windows")]
+    public sealed class FormFgHuLifecycle : FormHuLifecycle
+    {
+        public FormFgHuLifecycle(string site) : base(PCTP.Shared.HuDomain.FinishedGood, site) { }
     }
 }

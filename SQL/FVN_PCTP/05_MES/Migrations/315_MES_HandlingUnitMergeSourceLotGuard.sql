@@ -95,7 +95,7 @@ BEGIN TRY
                 WHERE OperationId=@OperationId AND LineRole=''SOURCE''
                   AND MaterialLotId=@MaterialLotId AND HandlingUnitId<>@HandlingUnitId
             )
-                THROW 63158,N'Mỗi LOT chỉ được có một thùng nguồn trong cùng chứng từ MERGE.'',1;
+                THROW 63158,N''Mỗi LOT chỉ được có một thùng nguồn trong cùng chứng từ MERGE.'',1;
         END;
         ';
 
@@ -219,7 +219,7 @@ BEGIN
               )
           )
     )
-        THROW 63165,N'Không thể POST MERGE: thùng nguồn không phải một LOT hoặc dòng chứng từ không khớp nội dung HU.',1;
+        THROW 63165,N''Không thể POST MERGE: thùng nguồn không phải một LOT hoặc dòng chứng từ không khớp nội dung HU.'',1;
 
     IF EXISTS
     (
@@ -232,7 +232,7 @@ BEGIN
         GROUP BY l.OperationId,l.MaterialLotId
         HAVING COUNT(DISTINCT l.HandlingUnitId)>1
     )
-        THROW 63166,N'Không thể POST MERGE: một LOT đang có nhiều thùng nguồn.',1;
+        THROW 63166,N''Không thể POST MERGE: một LOT đang có nhiều thùng nguồn.'',1;
 END;');
 
  UPDATE MES.FVN_HandlingUnitMergeSourceGuardBackup

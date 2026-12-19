@@ -429,7 +429,6 @@ namespace PCTP.Modules.MesPlanning.UI
 
             bool queue = stage == "QUEUE";
             // Node có màn đích thì bấm được; node chỉ mô tả bước (chưa có màn đích) enabled=false để không "bấm không phản hồi".
-            const string info = " (chỉ mô tả bước, chưa có màn thao tác riêng)";
             bool canDispatch = UserSession.Current.HasPermission("SHIPPING.DISPATCH", "CONFIRM");
             _flowMap.SetNode("order", canDispatch ? FlowNodeVisual.Ready : FlowNodeVisual.Disabled, canDispatch,
                 Tip("order", "Đơn giao IFS trong ngày: mở màn Phiếu giao hàng của khách đang chọn."));

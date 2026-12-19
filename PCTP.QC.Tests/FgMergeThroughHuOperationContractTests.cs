@@ -20,13 +20,14 @@ public sealed class FgMergeThroughHuOperationContractTests
     }
 
     [Fact]
-    public void Business_rule_one_carton_per_lot_and_whole_cartons_only_is_enforced_before_drafting()
+    public void SameLotMergeChecksThePostSplitPartialQuantityBeforeDrafting()
     {
         string f = Form;
-        int rule = f.IndexOf("Mỗi LOT chỉ có một thùng đem ghép", StringComparison.Ordinal);
-        int whole = f.IndexOf("Ghép chỉ dùng NGUYÊN thùng", StringComparison.Ordinal);
+        int rule = f.IndexOf("Cùng LOT chỉ được ghép các HU lẻ sau tách", StringComparison.Ordinal);
+        int take = f.IndexOf("take >= pack", StringComparison.Ordinal);
         int draft = f.IndexOf("HandlingUnitOperationService.DraftMerge(", StringComparison.Ordinal);
-        Assert.True(rule > 0 && whole > 0 && draft > rule && draft > whole);
+        Assert.True(take > 0 && rule > take && draft > rule);
+        Assert.Contains("HandlingUnitOperationService.DraftSplit(", f);
     }
 
     [Fact]

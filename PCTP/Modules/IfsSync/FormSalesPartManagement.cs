@@ -278,7 +278,7 @@ namespace PCTP.Modules.IfsSync
 
         private static void Cap(Page page, string field, string caption) { var c = page.View.Columns[field]; if (c != null) c.Caption = caption; }
 
-        private DataRow Focused() { var rv = Current.View.GetFocusedRow() as DataRowView; return rv == null ? null : rv.Row; }
+        private new DataRow Focused() { var rv = Current.View.GetFocusedRow() as DataRowView; return rv == null ? null : rv.Row; }
         private static string Str(DataRow r, string c) { return r.IsNull(c) ? string.Empty : Convert.ToString(r[c]).Trim(); }
 
         private void AddOverride()
