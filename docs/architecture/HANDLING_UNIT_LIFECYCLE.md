@@ -6,10 +6,10 @@
 
 FVN Label Service quản lý một mô hình Handling Unit thống nhất cho linh kiện, WIP và FG; PCTP và các consumer khác sử dụng qua API, không truy cập database trực tiếp.
 
-- Một HU có đúng một Site, một PartNo và một MaterialLotId.
-- Một LOT có thể được chia thành nhiều HU; mỗi HU có quantity và LabelId riêng.
-- Không trộn nhiều LOT trong cùng HU hoặc pallet.
-- Một chứng từ có thể xử lý nhiều LOT bằng nhiều HU độc lập.
+- Một HU có đúng một Site và một PartNo; HU có thể chứa một hoặc nhiều MaterialLotId thông qua các dòng FVN_HandlingUnitContent.
+- Một LOT có thể được chia thành nhiều HU; một HU cũng có thể chứa nhiều LOT nếu PackagingSpec/khách hàng cho phép.
+- Carton nhiều LOT và pallet tổng hợp nhiều LOT được hỗ trợ; mỗi LOT giữ quantity riêng, không gộp mất truy xuất.
+- Một chứng từ có thể xử lý nhiều LOT trong cùng HU hoặc qua nhiều HU.
 - InventoryBalance/ledger là nguồn số lượng tồn; HU là đối tượng đóng gói/truy xuất.
 - Tách một HU phải tạo HU đầu ra mới; không sửa giảm quantity trực tiếp trên HU nguồn.
 - REPRINT giữ nguyên LabelId và payload; chỉ tạo print event mới.
@@ -21,8 +21,9 @@ FVN Label Service quản lý một mô hình Handling Unit thống nhất cho li
 - InventoryBalance là nguồn số lượng tồn chuẩn.
 - FVN_HandlingUnit là HU; FVN_HandlingUnitContent mô tả PartNo/LOT/quantity.
 - LabelId là định danh tem toàn cục, bất biến; HandlingUnitId là khóa HU nội bộ.
-- Mỗi HU có đúng một dòng content hợp lệ trong mô hình một LOT/HU.
-- Database phải bảo vệ uniqueness, one-LOT/HU, quantity và lifecycle transition. C# validation không thay thế SQL guard.
+- Mỗi HU có một hoặc nhiều dòng content; mỗi dòng xác định một LOT duy nhất và quantity/Uom tương ứng. Unique key phù hợp là (HandlingUnitId, MaterialLotId, Uom) hoặc constraint tương đương theo mô hình dữ liệu.
+- Không lặp cùng LOT thành nhiều dòng không cần thiết trong cùng HU; chuẩn hóa/cộng quantity theo LOT và Uom.
+- Database phải bảo vệ uniqueness, một Site/PartNo trên HU, content nhiều LOT, quantity và lifecycle transition. C# validation không thay thế SQL guard.
 
 ## 3. Vòng đời
 
@@ -40,13 +41,13 @@ Các business state được phép gồm DRAFT, AWAITING_RECEIPT, IN_STOCK, RESE
 
 Chứng từ chuẩn: FVN_HandlingUnitOperation và FVN_HandlingUnitOperationLine; ghi sổ qua operation service/procedure chuẩn.
 
-Các thao tác Create/AddLine/Cancel/Post phải kiểm tra lifecycle, Site, PartNo, MaterialLotId, Uom, quantity, quyền, reservation/hold, trạng thái giao hàng, idempotency key và concurrency/version. Đồng thời phải kiểm tra quy tắc cùng LOT cho split/merge và tổng quantity trước/sau theo từng LOT.
+Các thao tác Create/AddLine/Cancel/Post phải kiểm tra lifecycle, Site, PartNo, danh sách MaterialLotId, Uom, quantity, quyền, reservation/hold, trạng thái giao hàng, idempotency key và concurrency/version. Đồng thời phải kiểm tra chính sách LOT mixing trong PackagingSpec/khách hàng và tổng quantity trước/sau riêng theo từng LOT.
 
-Một MERGE chỉ nhận HU cùng Site, PartNo, MaterialLotId và Uom. SPLIT chỉ tạo HU đầu ra cùng Site, PartNo, MaterialLotId và Uom với nguồn. Operation phải có DRAFT → validate → create output → print → POST; retry không được tạo output hoặc ledger duplicate.
+Một MERGE nhận HU cùng Site/PartNo và Uom tương thích; các nguồn có thể khác LOT nếu PackagingSpec cho phép. SPLIT có thể phân bổ nhiều dòng LOT của HU nguồn sang một hoặc nhiều HU đầu ra; phải bảo toàn quantity riêng theo từng LOT, Site, PartNo và Uom. Operation phải có DRAFT → validate → create output → print → POST; retry không được tạo output hoặc ledger duplicate.
 
 ## 5. Tồn kho
 
-Split/merge thuần bao gói, pack/unpack và reprint không làm thay đổi InventoryBalance. Chỉ receipt, shipment, consumption, adjustment hoặc physical location move mới ghi inventory movement. Tổng quantity HU active theo LOT/Location phải đối soát được với phần tồn được quản lý bằng HU; hàng chưa đóng gói được biểu diễn riêng.
+Split/merge thuần bao gói, pack/unpack và reprint không làm thay đổi InventoryBalance. Chỉ receipt, shipment, consumption, adjustment hoặc physical location move mới ghi inventory movement. Quantity của từng dòng HU content active theo LOT/Location phải đối soát được với phần tồn được quản lý bằng HU; hàng chưa đóng gói được biểu diễn riêng.
 
 ## 6. Dịch vụ dùng chung
 
@@ -58,11 +59,11 @@ Không module nào tự cấp LabelId, tự tạo QR, tự viết split/merge ho
 
 ## 7. Điều kiện nghiệm thu
 
-1. Mỗi HU chỉ có một Site/PartNo/MaterialLotId.
+1. Mỗi HU chỉ có một Site/PartNo nhưng hỗ trợ một hoặc nhiều LOT qua các dòng content.
 2. Mỗi HU có LabelId duy nhất và payload FVN hợp lệ (`schema: "FVN"`, `version: 3`); payload phân biệt COMPONENT/WIP/FG bằng `labelCategory`.
 3. ORIGINAL tạo identity mới; REPRINT giữ LabelId/payload.
-4. Split/Merge tạo output identity mới, retire nguồn và bảo toàn quantity theo LOT.
-5. Merge khác LOT bị từ chối.
+4. Split/Merge tạo output identity mới, retire nguồn và bảo toàn quantity riêng theo từng LOT.
+5. Merge nhiều LOT được chấp nhận khi PackagingSpec cho phép và bị từ chối khi chính sách không cho phép.
 6. Cancel DRAFT không thay đổi nguồn/tồn.
 7. Retry cùng idempotency key không tạo duplicate.
 8. Concurrent operations không thể POST đồng thời trên cùng HU.
