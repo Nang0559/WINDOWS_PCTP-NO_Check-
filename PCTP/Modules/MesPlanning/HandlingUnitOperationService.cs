@@ -470,7 +470,7 @@ ORDER BY MES.ufn_FVN_FgLotFifoKey(ml.LotNo),ml.LotNo,c.MaterialLotId;",
         private static void DemandHuPermission(string site, string lotType, string action)
         {
             string function = string.Equals(lotType, "FG", StringComparison.OrdinalIgnoreCase) ? "HU.FG" : "HU.COMPONENT";
-            if (!string.Equals(lotType, "FG", StringComparison.OrdinalIgnoreCase) && !string.Equals(lotType, "COMPONENT", StringComparison.OrdinalIgnoreCase)) throw new UnauthorizedAccessException("Loại LOT " + lotType + " không thuộc phạm vi HU FG hoặc linh kiện.");
+            if (!string.Equals(lotType, "FG", StringComparison.OrdinalIgnoreCase) && !string.Equals(lotType, "RAW", StringComparison.OrdinalIgnoreCase)) throw new UnauthorizedAccessException("Loại LOT " + lotType + " không thuộc phạm vi HU FG hoặc linh kiện (RAW).");
             AuthorizationGuard.DemandActionAndScope(function, action, "SITE", site, site);
         }
         private static void DemandOperationPermission(long operationId, string action)
