@@ -1,4 +1,6 @@
-# Thống nhất tách / ghép tem: thành phẩm và linh kiện dùng chung một chứng từ HU
+# Lịch sử kế hoạch tách / ghép HU (SUPERSEDED)
+
+> **Tài liệu lịch sử, không còn là chuẩn kiến trúc hiện hành.** Các đề xuất cũ về HU nhiều LOT/ghép khác LOT trong tài liệu này đã bị thay thế. Quyết định hiện tại là một HU = một Site + PartNo + MaterialLotId; QR Hybrid và quy tắc split/merge có thẩm quyền nằm tại `docs/architecture/UNIFIED_LABEL_STANDARD.md`. Giữ file này để truy vết quyết định và migration lịch sử; không dùng làm hướng dẫn triển khai mới.
 
 ## Quyết định đã chốt
 1. **Ghép khác LOT**: dùng **HU nhiều LOT** (một HU có nhiều dòng nội dung, mỗi dòng một LOT).
