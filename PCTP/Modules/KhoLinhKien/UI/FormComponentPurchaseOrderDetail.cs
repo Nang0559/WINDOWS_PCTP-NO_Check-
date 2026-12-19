@@ -194,12 +194,14 @@ namespace PCTP.Modules.KhoLinhKien.UI
                 && huSession.HasPermission("HU.COMPONENT", "VIEW")
                 && huSession.HasPermission("HU.COMPONENT.SPLIT", "CREATE")
                 && huSession.HasPermission("HU.COMPONENT", "PRINT")
-                && huSession.HasDataScope("HU.COMPONENT", "SITE", _site, _site);
+                && huSession.HasDataScope("HU.COMPONENT", "SITE", _site, _site)
+                && huSession.HasDataScope("HU.COMPONENT.SPLIT", "SITE", _site, _site);
             bool canHuMerge = huSession != null
                 && huSession.HasPermission("HU.COMPONENT", "VIEW")
                 && huSession.HasPermission("HU.COMPONENT.MERGE", "CREATE")
                 && huSession.HasPermission("HU.COMPONENT", "PRINT")
-                && huSession.HasDataScope("HU.COMPONENT", "SITE", _site, _site);
+                && huSession.HasDataScope("HU.COMPONENT", "SITE", _site, _site)
+                && huSession.HasDataScope("HU.COMPONENT.MERGE", "SITE", _site, _site);
             split.Enabled = canHuSplit;
             merge.Enabled = canHuMerge;
             lifecycle.Enabled = huSession != null && huSession.HasPermission("HU.COMPONENT", "VIEW")
