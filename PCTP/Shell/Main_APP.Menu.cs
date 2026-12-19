@@ -73,6 +73,18 @@ namespace PCTP
             // "Map Slot kho ↔ MES Location (IFS)" thuộc nhóm "Thiết lập master (IFS & Map)".
             _menuLinhKien.Elements.Add(CreateMenuItem("menuNhanLinhKien", "Kiểm kê hàng về (QR)", OpenNhanLinhKien));
             _menuLinhKien.Elements.Add(CreateMenuItem("menuKhoLinhKien", "Điều hành linh kiện MES (PO / Nhận hàng / Thùng / Tồn kho)", OpenKhoLinhKien));
+            // Vòng đời HU linh kiện dùng chung HandlingUnitOperationService; tách riêng điểm vào khỏi menu HU thành phẩm.
+            var menuXuLyHuLinhKien = new AccordionControlElement(ElementStyle.Group)
+            {
+                Name = "menuXuLyHuLinhKien",
+                Text = "Quản lý HU linh kiện",
+                Expanded = true
+            };
+            menuXuLyHuLinhKien.Elements.Add(CreateMenuItem(
+                "menuQuanLyHuLinhKien",
+                "Vòng đời HU linh kiện (Tách / Ghép / Tra cứu)",
+                OpenQuanLyHuLinhKien));
+            _menuLinhKien.Elements.Add(menuXuLyHuLinhKien);
             _menuLinhKien.Elements.Add(CreateMenuItem("menuChungTuYeuCauLinhKien", "Chứng từ kho linh kiện (cấp NO_TRACK / bổ sung / trả thừa)", OpenChungTuYeuCauLinhKien));
             _menuLinhKien.Elements.Add(CreateMenuItem("menuYeuCauXuatLinhKien", "Yêu cầu / Xuất linh kiện PART → WIP", OpenYeuCauXuatLinhKien));
             _menuLinhKien.Elements.Add(CreateMenuItem("menuSoanTheoLot", "Soạn linh kiện theo LOT (FIFO)", OpenSoanTheoLot));
@@ -530,6 +542,7 @@ namespace PCTP
                 ["menuMaHangTheoChuyen"] = "MES.PRODUCTION_LINE_PART",
                 ["menuTachLot"] = "HU.FG.SPLIT",
                 ["menuGhepLotThuCong"] = "HU.FG.MERGE",
+                ["menuQuanLyHuLinhKien"] = "HU.COMPONENT",
                 ["menuHandlingUnitLabelHistoryComponent"] = "REPORT.TRACEABILITY",
                 ["menuBcTruyXuat"] = "REPORT.TRACEABILITY",
                 ["menuBcTruyXuatLinhKien"] = "REPORT.COMPONENT_TRACEABILITY",
@@ -568,7 +581,8 @@ namespace PCTP
                 "menuIfsMapCenter", "menuLotCodeRule", "menuLotNoLayout", "menuCustomerDeliveryProfiles",
                 "menuSalesPartInventoryVariant", "menuSalesPartManagement", "menuWarehouseIfsMap", "menuWarehouseAreaSetup",
                 "menuKhaiBaoChuyenSanXuat", "menuChinhSachTheoDoiBtp", "menuKhaiBaoCaSanXuat", "menuMaHangTheoChuyen",
-                "menuLienKetWorkCenter", "menuMaChuyen5Va3", "menuMaBoPhan4", "menuTachLot", "menuGhepLotThuCong", "accordionControlElement38"
+                "menuLienKetWorkCenter", "menuMaChuyen5Va3", "menuMaBoPhan4", "menuTachLot", "menuGhepLotThuCong",
+                "menuQuanLyHuLinhKien", "accordionControlElement38"
             };
 
         /// <summary>Thao tác của chính tài khoản đang đăng nhập: luôn hiện, không tính là "việc nghiệp vụ" của nhóm.</summary>
@@ -1079,6 +1093,15 @@ namespace PCTP
                 this,
                 () => new PCTP.Modules.KhoLinhKien.UI.FormKhoLinhKien()),
                 "Kho linh kiện PART");
+        }
+
+        /// <summary>Điểm vào HU linh kiện; màn kho linh kiện mở sổ PO/HU và các thao tác vòng đời dùng chung.</summary>
+        private void OpenQuanLyHuLinhKien(object sender, EventArgs e)
+        {
+            OpenFromMenu(() => FormWindowManager.ShowSingle(
+                this,
+                () => new PCTP.Modules.KhoLinhKien.UI.FormKhoLinhKien()),
+                "Quản lý HU linh kiện");
         }
 
         /// <summary>Vùng PART / WIP / FG gán cho Kho, Rack / Slot kế thừa (màn từng Slot: nút "Chi tiết Slot…"; Location IFS do Kho quyết định). Quyền WAREHOUSE.SLOT_MES_LOCATION (VIEW/EDIT + SITE).</summary>
