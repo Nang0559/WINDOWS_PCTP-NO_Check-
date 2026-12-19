@@ -1,20 +1,20 @@
-# Chuẩn tem FVN3 — trang điều hướng chính thức
+# Chuẩn tem FVN — trang điều hướng chính thức
 
-> **Chỉ có một chuẩn tem dùng chung:** [FVN Universal Label Standard — FVN3 QR Hybrid](architecture/UNIFIED_LABEL_STANDARD.md). FVN3 độc lập với PCTP; PCTP, MES, WMS, ERP và consumer được cấp quyền đều có thể sử dụng.
+> **Chỉ có một chuẩn tem dùng chung:** [FVN Universal Label Standard — QR Hybrid](architecture/UNIFIED_LABEL_STANDARD.md). FVN độc lập với PCTP; PCTP, MES, WMS, ERP và consumer được cấp quyền đều có thể sử dụng.
 
 ## Phân biệt chuẩn tem và dịch vụ phân giải
 
-- **FVN3** là contract QR/LabelId dùng chung, không phải format riêng của PCTP.
+- **FVN** là contract QR/LabelId dùng chung, không phải format riêng của PCTP.
 - **FVN Label Service** là dịch vụ API dùng chung, chịu trách nhiệm cấp phát/định danh và xác thực trạng thái tem hiện tại.
-- **PCTP** là một ứng dụng consumer và có thể là nơi host service ở giai đoạn đầu; điều đó không biến FVN3 thành chuẩn phụ thuộc PCTP.
+- **PCTP** là một ứng dụng consumer và có thể là nơi host service ở giai đoạn đầu; điều đó không biến FVN thành chuẩn phụ thuộc PCTP.
 - Consumer có thể tự giải mã snapshot QR offline. Khi cần trạng thái hiện tại, lịch sử, vị trí hoặc command nghiệp vụ, consumer gọi FVN Label Service API.
 - Consumer không truy cập trực tiếp database PCTP/service và không tự cấp LabelId hoặc tự thay đổi lifecycle.
 
 ## Quy định bắt buộc
 
-- Chỉ phát hành và chấp nhận QR theo envelope `FVN3|` và schema/version được định nghĩa trong tài liệu chuẩn.
+- Chỉ phát hành và chấp nhận QR theo dạng `FVN|<Base64URL(JSON)>`, với `schema: "FVN"` và `version: 3` như tài liệu chuẩn.
 - Không duy trì tương thích tem/QR PCTP cũ; không fallback parser, không phát hành grammar cũ, không chuyển đổi/mapping QR cũ.
-- CARTON và PALLET dùng chung contract, phân biệt bằng LabelType.
+- CARTON và PALLET dùng chung contract, phân biệt bằng LabelType. Linh kiện/WIP/FG được phân biệt bằng LabelCategory (`COMPONENT`/`WIP`/`FG`).
 - LabelId toàn cục, bất biến, không tái sử dụng. ORIGINAL cấp ID mới; REPRINT giữ nguyên LabelId và payload.
 - Một HU chỉ chứa một Site + PartNo + MaterialLotId. Không multi-LOT HU/pallet.
 - Pallet chứa carton; pack/unpack chỉ đổi quan hệ cha-con. Split/merge tuân theo lifecycle và lineage trong chuẩn.
