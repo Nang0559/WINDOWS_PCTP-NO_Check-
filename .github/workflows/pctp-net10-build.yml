@@ -7,6 +7,7 @@ on:
       - feature/unified-carton-lifecycle
     paths:
       - 'PCTP/**'
+      - 'WINDOWS_PCTP(NO_Check).sln'
       - 'PCTP.QC.SqlIntegration/**'
       - 'PCTP.QC.TestRunner/**'
       - 'PCTP.QC.Tests/**'
@@ -38,11 +39,11 @@ jobs:
       - name: Show SDK
         run: dotnet --info
 
-      - name: Restore complete .NET 10 solution
-        run: dotnet restore PCTP/PCTP.Net10.sln --verbosity minimal
+      - name: Restore solution
+        run: dotnet restore "WINDOWS_PCTP(NO_Check).sln" --verbosity minimal
 
-      - name: Build complete .NET 10 solution
-        run: dotnet build PCTP/PCTP.Net10.sln --configuration Release --no-restore --verbosity minimal
+      - name: Build solution
+        run: dotnet build "WINDOWS_PCTP(NO_Check).sln" --configuration Release --no-restore --verbosity minimal
 
       - name: Run QC unit tests
         run: dotnet test PCTP.QC.Tests/PCTP.QC.Tests.csproj --configuration Release --no-build --verbosity minimal

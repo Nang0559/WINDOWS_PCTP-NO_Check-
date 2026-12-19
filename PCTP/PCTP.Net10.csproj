@@ -1556,7 +1556,6 @@
     <EmbeddedResource Include="Shell\Main_APP.resx">
       <DependentUpon>Main_APP.cs</DependentUpon>
     </EmbeddedResource>
-    <!-- The legacy .licx file is empty. Exclude it from the .NET 10 build to avoid the unsupported MSBuild LC task. -->
     <EmbeddedResource Include="Properties\Resources.resx">
       <Generator>ResXFileCodeGenerator</Generator>
       <LastGenOutput>Resources.Designer.cs</LastGenOutput>
@@ -1675,7 +1674,6 @@
     <PackageReference Include="DevExpress.Spreadsheet.Core" Version="25.2.4" />
     <PackageReference Include="DevExpress.Win.SchedulerExtensions" Version="25.2.4" />
     <PackageReference Include="DevExpress.Win.Charts" Version="25.2.4" />
-    <PackageReference Include="DevExpress.Win.Map" Version="25.2.4" />
     <PackageReference Include="DevExpress.Win.Diagram" Version="25.2.4" />
   </ItemGroup>
 
@@ -1687,7 +1685,6 @@
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4255-prerelease" />
     <PackageReference Include="Oracle.ManagedDataAccess.Core" Version="23.26.301" />
     <PackageReference Include="Newtonsoft.Json" Version="13.0.4" />
-    <PackageReference Include="QRCoder" Version="1.8.0" />
     <!-- ConfigurationManager is supplied by the .NET 10 Windows desktop framework reference. -->
     <PackageReference Include="System.Data.SqlClient" Version="4.9.1" />
     <PackageReference Include="System.Linq.Dynamic.Core" Version="1.7.4" />
