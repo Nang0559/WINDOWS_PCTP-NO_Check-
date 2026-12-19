@@ -1116,21 +1116,22 @@ namespace PCTP
                 var session = UserSession.Current ?? throw new UnauthorizedAccessException("Chưa đăng nhập.");
                 if (!session.HasPermission(p.FunctionFor(op), p.ActionFor(op)))
                     throw new UnauthorizedAccessException("Bạn không có quyền " + p.ActionFor(op) + " cho chức năng \"" + title + "\".");
-                if (domain == PCTP.Shared.HuDomain.FinishedGood)
+                if (op == PCTP.Shared.HuOperation.Lifecycle)
+                {
+                    // Sổ vòng đời theo QR dùng CHUNG một form cho hai miền (lọc theo loại LOT); quyền VIEW + phạm vi Site theo hồ sơ miền.
+                    string site = AppSettingsSiteContext.Default.SiteCode;
+                    AuthorizationGuard.DemandActionAndScope(p.FunctionFor(op), "VIEW", "SITE", site, site);
+                    using (var form = new PCTP.Modules.GiaoHangKhach.SubForm.FormHuLifecycle(domain, site)) form.ShowDialog(this);
+                }
+                else if (domain == PCTP.Shared.HuDomain.FinishedGood)
                 {
                     if (op == PCTP.Shared.HuOperation.Split) OpenTachLot(null, EventArgs.Empty);
-                    else if (op == PCTP.Shared.HuOperation.Merge) OpenGhepLotThuCong(null, EventArgs.Empty);
-                    else
-                    {
-                        string site = AppSettingsSiteContext.Default.SiteCode;
-                        AuthorizationGuard.DemandActionAndScope(p.FunctionFor(op), "VIEW", "SITE", site, site);
-                        using (var form = new FormFgHuLifecycle(site)) form.ShowDialog(this);
-                    }
+                    else OpenGhepLotThuCong(null, EventArgs.Empty);
                 }
                 else
                 {
                     if (op == PCTP.Shared.HuOperation.Split) OpenTachHuLinhKien(null, EventArgs.Empty);
-                    else OpenGhepHuLinhKien(null, EventArgs.Empty); // sổ vòng đời linh kiện hiện nằm ở hồ sơ PO (chọn PO → tab Vòng đời HU)
+                    else OpenGhepHuLinhKien(null, EventArgs.Empty);
                 }
             }, title);
         }

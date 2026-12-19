@@ -23,6 +23,8 @@ namespace PCTP.Shared
         public string CanonicalPrefix { get; private set; }
         public string LegacyPrefixHint { get; private set; }
         public string MenuSuffix { get; private set; }
+        /// <summary>Loại LOT trong MES.FVN_MaterialLot của miền này (FG / RAW): dùng để lọc sổ vòng đời và đối chiếu QR.</summary>
+        public string LotType { get; private set; }
 
         private HuDomainProfile() { }
 
@@ -37,13 +39,13 @@ namespace PCTP.Shared
         {
             Domain = HuDomain.FinishedGood, Title = "thành phẩm", MenuSuffix = "thành phẩm",
             RootFunction = "HU.FG", SplitFunction = "HU.FG.SPLIT", MergeFunction = "HU.FG.MERGE",
-            AcceptedKind = QrKind.FinishedGood, CanonicalPrefix = "FVNFG|", LegacyPrefixHint = "FVN-HU:"
+            LotType = "FG", AcceptedKind = QrKind.FinishedGood, CanonicalPrefix = "FVNFG|", LegacyPrefixHint = "FVN-HU:"
         };
         private static readonly HuDomainProfile Comp = new HuDomainProfile
         {
             Domain = HuDomain.Component, Title = "linh kiện", MenuSuffix = "linh kiện",
             RootFunction = "HU.COMPONENT", SplitFunction = "HU.COMPONENT.SPLIT", MergeFunction = "HU.COMPONENT.MERGE",
-            AcceptedKind = QrKind.Component, CanonicalPrefix = "FVN|", LegacyPrefixHint = "FVN1|"
+            LotType = "RAW", AcceptedKind = QrKind.Component, CanonicalPrefix = "FVN|", LegacyPrefixHint = "FVN1|"
         };
 
         public static HuDomainProfile For(HuDomain domain)

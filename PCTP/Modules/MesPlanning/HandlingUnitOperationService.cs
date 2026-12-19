@@ -399,6 +399,36 @@ ORDER BY MES.ufn_FVN_FgLotFifoKey(ml.LotNo),ml.LotNo,c.MaterialLotId;",
         }
 
         /// <summary>Hủy chứng từ còn DRAFT (HU đầu ra thành VOID, QR không bao giờ dùng lại).</summary>
+        /// <summary>
+        /// Cấp khóa idempotency cho một lần thao tác từ khóa gốc tất định (xem FgDeliveryKeys): chứng từ cùng khóa gốc đã GHI SỔ thì
+        /// từ chối (bấm lặp / thử lại cùng nội dung sẽ nhân đôi); bản nháp dở thì hủy để nhả khóa thùng rồi cấp hậu tố lần thử mới.
+        /// </summary>
+        public static string ResolveAttemptKey(string site, string baseKey)
+        {
+            if (string.IsNullOrWhiteSpace(site)) throw new ArgumentException("Thiếu Site.", nameof(site));
+            if (string.IsNullOrWhiteSpace(baseKey)) throw new ArgumentException("Thiếu khóa gốc.", nameof(baseKey));
+            DataTable t = QueryText(@"
+SELECT OperationId,OperationStatus,IdempotencyKey
+FROM MES.FVN_HandlingUnitOperation
+WHERE SiteCode=@Site AND (IdempotencyKey=@Key OR IdempotencyKey LIKE @Key+N'-R%')
+ORDER BY OperationId;",
+                cmd =>
+                {
+                    cmd.Parameters.Add("@Site", SqlDbType.NVarChar, 30).Value = site.Trim();
+                    cmd.Parameters.Add("@Key", SqlDbType.NVarChar, 150).Value = baseKey.Trim();
+                });
+            foreach (DataRow r in t.Rows)
+            {
+                string status = Convert.ToString(r["OperationStatus"], CultureInfo.InvariantCulture).Trim().ToUpperInvariant();
+                long id = Convert.ToInt64(r["OperationId"], CultureInfo.InvariantCulture);
+                if (status == "DRAFT") Cancel(id, "Thử lại: hủy bản nháp dở của cùng thao tác.");
+                else if (status != "CANCELLED")
+                    throw new InvalidOperationException("Thao tác giống hệt (cùng thùng nguồn, cùng phần) đã có chứng từ " + id.ToString(CultureInfo.InvariantCulture)
+                        + " ở trạng thái " + status + ". Làm mới kế hoạch trước khi thử lại, không làm lần hai.");
+            }
+            return PCTP.Modules.GiaoHangKhach.Services.FgDeliveryKeys.WithAttempt(baseKey.Trim(), t.Rows.Count);
+        }
+
         public static void Cancel(long operationId, string reason)
         {
             if (operationId <= 0) throw new ArgumentOutOfRangeException("operationId");

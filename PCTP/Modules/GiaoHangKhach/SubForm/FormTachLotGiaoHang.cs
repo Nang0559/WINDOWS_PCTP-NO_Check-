@@ -58,19 +58,18 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
         private readonly TextBox _q3 = QtyBox();
         private readonly Label _status = new Label { Dock = DockStyle.Bottom, Height = 28, Padding = new Padding(8, 6, 0, 0) };
         private bool _busy;
-        private readonly bool _handlingUnitOnly;
 
-        public FormTachLotGiaoHang() : this(false) { }
+        /// <summary>Mọi điểm vào đều đi luồng HU: đường tách/in tem LOT rời cũ (QR 4 phần, staging UF_TACHLOT) đã ngừng.</summary>
+        public FormTachLotGiaoHang() : this(true) { }
 
-        /// <summary>Điểm vào kiến trúc HU: chỉ chấp nhận QR HU thành phẩm, không chạy staging tem LOT rời cũ.</summary>
+        /// <summary>Giữ chữ ký cũ cho nơi gọi; tham số bị bỏ qua vì chỉ còn luồng HU. Chỉ chấp nhận QR HU thành phẩm.</summary>
         public FormTachLotGiaoHang(bool handlingUnitOnly)
         {
-            _handlingUnitOnly = handlingUnitOnly;
-            Text = handlingUnitOnly ? "Tách HU thành phẩm / In tem mới" : "Tách LOT / In tem Ghép LOT";
+            Text = "Tách HU thành phẩm / In tem mới";
             StartPosition = FormStartPosition.CenterParent;
             Size = new Size(1200, 680);
             BuildUi();
-            SetStatus(handlingUnitOnly ? "Quét QR HU thành phẩm đang ở trạng thái được phép tách. Hệ thống tạo tem HU mới và ghi nhận vòng đời." : "Quét QR tem gốc (4 phần: LOT+SL:MÃ HÀNG:NGÀY SX:SL).", false);
+            SetStatus("Quét QR HU thành phẩm đang ở trạng thái được phép tách. Hệ thống tạo tem HU mới và ghi nhận vòng đời.", false);
         }
 
         private static TextBox QtyBox()
@@ -121,7 +120,7 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
             actions.Controls.Add(MakeButton("IN TEM", 140, (s, e) => Run(PrintSplit)));
             actions.Controls.Add(MakeButton("XÓA DÒNG", 110, (s, e) => DeleteSelected()));
             actions.Controls.Add(MakeButton("CẬP NHẬT SỐ LƯỢNG", 180, (s, e) => ApplyQuantities(true)));
-            actions.Controls.Add(MakeButton("IN LẠI TEM GỐC", 160, (s, e) => Run(PrintReprint)));
+            actions.Controls.Add(MakeButton("IN LẠI TEM HU", 160, (s, e) => Run(PrintReprint)));
             actions.Controls.Add(MakeButton("SỔ VÒNG ĐỜI HU", 150, (s, e) => Run(OpenLifecycle)));
 
             var bottom = new Panel { Dock = DockStyle.Bottom, Height = 170 };
@@ -160,39 +159,16 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
             if (raw.Length == 0) return;
             try
             {
-                if (_handlingUnitOnly)
-                {
-                    string qrGateError;
-                    if (!PCTP.Shared.HuDomainProfile.For(PCTP.Shared.HuDomain.FinishedGood).AcceptsQr(raw, out qrGateError))
-                        throw new FormatException(qrGateError);
-                }
+                string qrGateError;
+                if (!PCTP.Shared.HuDomainProfile.For(PCTP.Shared.HuDomain.FinishedGood).AcceptsQr(raw, out qrGateError))
+                    throw new FormatException(qrGateError);
                 if (FgCartonService.IsCartonQr(raw)) { AddCartonSource(raw); return; }
-                if (_handlingUnitOnly)
-                    throw new FormatException("Chức năng này chỉ xử lý QR HU thành phẩm đã được tạo và quản lý trong MES. Không nhận QR LOT rời theo quy trình cũ.");
-                TachLotQrInfo info = QRCodeParser.ParseTachLotQr(raw);
-                int qty;
-                if (!int.TryParse(info.SlTemFccRaw, NumberStyles.None, CultureInfo.InvariantCulture, out qty) || qty < 1 || qty > TachLotRules.MaxQty)
-                    throw new FormatException("Số lượng tem gốc phải từ 1 đến " + TachLotRules.MaxQty + ".");
-                foreach (ListViewItem existing in _list.Items)
-                {
-                    TachLotSource s = ((SourceRow)existing.Tag).Source;
-                    if (string.Equals(s.LotBase, info.LotNo, StringComparison.OrdinalIgnoreCase)
-                        && string.Equals(s.ItemCode, info.ItemCode, StringComparison.OrdinalIgnoreCase) && s.Qty == qty)
-                        throw new FormatException("Tem gốc này đã có trong danh sách (cùng LOT, mã hàng và số lượng).");
-                }
-                var row = new SourceRow { Source = new TachLotSource { LotBase = info.LotNo, ItemCode = info.ItemCode, NgaySx = info.NgaySX, Qty = qty } };
-                var item = new ListViewItem((_list.Items.Count + 1).ToString(CultureInfo.InvariantCulture)) { Tag = row };
-                for (int i = 0; i < 7; i++) item.SubItems.Add(string.Empty);
-                _list.Items.Add(item);
-                RefreshRow(item);
-                item.Selected = true;
-                _scan.Clear();
-                SetStatus("Đã thêm tem gốc " + info.LotNo + " — SL " + qty + ". Nhập SL tem con 1 rồi bấm CẬP NHẬT SỐ LƯỢNG.", false);
+                throw new FormatException("Chức năng này chỉ xử lý QR HU thành phẩm đã được tạo và quản lý trong MES. Không nhận QR LOT rời theo quy trình cũ.");
             }
             catch (FormatException ex)
             {
                 SetStatus(ex.Message, true);
-                MessageBox.Show(ex.Message, "QR tách LOT không hợp lệ", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                MessageBox.Show(ex.Message, "QR HU không hợp lệ", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 _scan.SelectAll();
             }
             _scan.Focus();
@@ -346,23 +322,9 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
 
         private void PrintSplit()
         {
-            if (_list.Items.Count == 0) throw new InvalidOperationException("Chưa có tem gốc nào. Quét QR tem gốc trước.");
+            if (_list.Items.Count == 0) throw new InvalidOperationException("Chưa có HU nào. Quét QR HU thành phẩm trước.");
             ApplyQuantities(false);   // lấy số đang nhập cho dòng đang chọn (nếu hợp lệ)
-            var lines = new List<TachLotLine>();
-            foreach (ListViewItem item in _list.Items)
-            {
-                SourceRow row = (SourceRow)item.Tag;
-                if (row.HuQr != null) continue;   // thùng thật xử lý ở PrintCartons
-                var parts = new List<int> { row.Part1, row.Part2 };
-                if (_three.Checked) parts.Add(row.Part3);
-                string error = TachLotRules.ValidateSplit(row.Source.Qty, parts);
-                if (error != null)
-                    throw new InvalidOperationException("Tem gốc dòng " + item.SubItems[0].Text + " (" + row.Source.LotBase + "): " + error
-                        + " Nhập SL tem con và bấm CẬP NHẬT SỐ LƯỢNG.");
-                foreach (TachLotLine l in TachLotRules.BuildSplit(lines.Count + 1, row.Source, parts)) lines.Add(l);
-            }
             PrintCartons();
-            if (lines.Count > 0) Print(lines, "tách LOT");
         }
 
         /// <summary>
@@ -651,23 +613,11 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
         private void PrintReprint()
         {
             ListViewItem item = _list.SelectedItems.Count > 0 ? _list.SelectedItems[0] : (_list.Items.Count == 1 ? _list.Items[0] : null);
-            if (item == null) throw new InvalidOperationException("Vui lòng quét và chọn một tem gốc trong danh sách để in lại.");
+            if (item == null) throw new InvalidOperationException("Vui lòng quét và chọn một HU trong danh sách để in lại.");
             SourceRow picked = (SourceRow)item.Tag;
-            if (picked.HuQr != null)   // thùng thật: in lại tem với SL hiệu lực hiện tại, không đổi dữ liệu
-            {
-                PrintCartonLabels(AppSettingsSiteContext.Default.SiteCode, new List<string> { picked.HuQr }, "in lại tem thùng");
-                return;
-            }
-            Print(TachLotRules.BuildReprint(1, ((SourceRow)item.Tag).Source), "in lại tem gốc");
-        }
-
-        private void Print(IList<TachLotLine> lines, string what)
-        {
-            string site = AppSettingsSiteContext.Default.SiteCode;
-            DataTable data = TachLotPrintService.StageAndLoad(site, Environment.MachineName, lines);
-            XtraReport report = BuildReport(site, lines, data);
-            new ReportPrintTool(report).ShowPreviewDialog();
-            SetStatus("Đã dựng " + lines.Count + " tem (" + what + ").", false);
+            if (picked.HuQr == null) throw new InvalidOperationException("Dòng này không phải HU; chỉ in lại tem HU.");
+            // In lại tem HU với SL hiệu lực hiện tại, có mã lý do và cách xử lý tem cũ; không đổi dữ liệu.
+            PrintCartonLabels(AppSettingsSiteContext.Default.SiteCode, new List<string> { picked.HuQr }, "in lại tem thùng");
         }
 
         private static void PrintHandlingUnitLabels(string site, IList<string> qrs, DataTable data, string purposeText)
@@ -831,195 +781,10 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
         }
     }
 
-    /// <summary>Sổ vòng đời HU thành phẩm theo Site, gồm trạng thái hiện tại, sự kiện và lineage SPLIT/MERGE.</summary>
+    /// <summary>Giữ tên cũ cho các luồng nhúng (PhieuPresenter); toàn bộ giao diện nằm ở FormHuLifecycle.</summary>
     [SupportedOSPlatform("windows")]
-    public sealed class FormFgHuLifecycle : XtraForm
+    public sealed class FormFgHuLifecycle : FormHuLifecycle
     {
-        private readonly string _site;
-        private readonly GridControl _huGrid = new GridControl();
-        private readonly GridControl _eventGrid = new GridControl();
-        private readonly GridView _huView;
-        private readonly GridView _eventView;
-        private readonly LabelControl _summary = new LabelControl();
-        private DataTable _huRows;
-        private DataTable _events;
-        private DataTable _lineage;
-
-        public FormFgHuLifecycle(string site)
-        {
-            if (string.IsNullOrWhiteSpace(site)) throw new ArgumentException("Thiếu Site.", nameof(site));
-            _site = site.Trim();
-            _huView = FvnGridLocalizer.Attach(new GridView(_huGrid));
-            _eventView = FvnGridLocalizer.Attach(new GridView(_eventGrid));
-
-            Text = "VÒNG ĐỜI THÙNG THÀNH PHẨM — " + _site;
-            StartPosition = FormStartPosition.CenterParent;
-            WindowState = FormWindowState.Maximized;
-            MinimumSize = new Size(1050, 650);
-
-            Configure(_huGrid, _huView);
-            Configure(_eventGrid, _eventView);
-
-            var bar = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 42, Padding = new Padding(4) };
-            var refresh = new SimpleButton { Text = "LÀM MỚI", Width = 110, Height = 30 };
-            refresh.Click += (s, e) => Reload();
-            var history = new SimpleButton { Text = "LỊCH SỬ IN TEM HU ĐANG CHỌN", Width = 240, Height = 30 };
-            history.Click += (s, e) => OpenSelectedPrintHistory();
-            var allEvents = new SimpleButton { Text = "HIỆN TẤT CẢ SỰ KIỆN", Width = 175, Height = 30 };
-            allEvents.Click += (s, e) =>
-            {
-                if (_events != null) _events.DefaultView.RowFilter = string.Empty;
-                _summary.Text = "Đang xem toàn bộ sự kiện vòng đời HU thành phẩm tại Site " + _site + ".";
-            };
-            var close = new SimpleButton { Text = "ĐÓNG", Width = 100, Height = 30 };
-            close.Click += (s, e) => Close();
-            bar.Controls.Add(refresh);
-            bar.Controls.Add(history);
-            bar.Controls.Add(allEvents);
-            bar.Controls.Add(close);
-
-            // SplitContainer chưa có kích thước thực khi dựng form; gán SplitterDistance=300
-            // tại đây có thể vượt Height mặc định và ném ArgumentOutOfRangeException.
-            // Khởi tạo với khoảng cách mặc định hợp lệ, sau khi form hiển thị mới đặt kích thước.
-            var split = new SplitContainer
-            {
-                Dock = DockStyle.Fill,
-                Orientation = Orientation.Horizontal,
-                Panel1MinSize = 0,
-                Panel2MinSize = 0
-            };
-            split.Panel1.Controls.Add(_huGrid);
-            split.Panel2.Controls.Add(_eventGrid);
-
-            _summary.Dock = DockStyle.Bottom;
-            _summary.Height = 36;
-            _summary.Padding = new Padding(8, 4, 4, 4);
-            _summary.Text = "Chọn một HU để xem các sự kiện của toàn bộ lineage. Mỗi lần tách/ghép tạo HU mới; QR cũ được giữ trong lịch sử.";
-
-            this.Controls.Add(split);
-            this.Controls.Add(_summary);
-            this.Controls.Add(bar);
-            _huView.FocusedRowChanged += (s, e) => FilterEventsForSelectedHu();
-            _huView.DoubleClick += (s, e) => OpenSelectedPrintHistory();
-            Shown += (s, e) =>
-            {
-                // Lúc Shown, Dock layout đã cấp kích thước thực cho SplitContainer.
-                // Giữ tối thiểu 140 px cho mỗi vùng và đặt vùng HU phía trên khoảng 300 px.
-                BeginInvoke((MethodInvoker)(() =>
-                {
-                    int minPane = 140;
-                    int maxDistance = split.Height - split.SplitterWidth - minPane;
-                    if (maxDistance < minPane) return;
-                    split.SplitterDistance = Math.Max(minPane, Math.Min(300, maxDistance));
-                    split.Panel1MinSize = minPane;
-                    split.Panel2MinSize = minPane;
-                }));
-                Reload();
-            };
-        }
-
-        private static void Configure(GridControl grid, GridView view)
-        {
-            grid.Dock = DockStyle.Fill;
-            grid.MainView = view;
-            grid.ViewCollection.Add(view);
-            view.GridControl = grid;
-            view.OptionsBehavior.Editable = false;
-            view.OptionsView.ShowGroupPanel = false;
-            view.OptionsView.ShowAutoFilterRow = true;
-            view.OptionsView.ColumnAutoWidth = false;
-            view.OptionsView.EnableAppearanceEvenRow = true;
-            view.OptionsSelection.EnableAppearanceFocusedCell = false;
-            view.OptionsFind.AlwaysVisible = true;
-            view.OptionsFind.FindNullPrompt = "Nhập nội dung cần tìm...";
-        }
-
-        private void Reload()
-        {
-            try
-            {
-                DataSet data = FgDeliveryHuMergeService.LoadLifecycle(_site);
-                if (data == null || data.Tables.Count != 3)
-                    throw new InvalidOperationException("Thiếu dữ liệu sổ HU, sự kiện hoặc lineage.");
-                _huRows = data.Tables[0];
-                _events = data.Tables[1];
-                _lineage = data.Tables[2];
-                _huGrid.DataSource = _huRows;
-                _eventGrid.DataSource = _events;
-                FvnGridLocalizer.Apply(_huView);
-                FvnGridLocalizer.Apply(_eventView);
-                _summary.Text = "Site " + _site + " | " + _huRows.Rows.Count + " HU thành phẩm | "
-                    + _events.Rows.Count + " sự kiện | " + _lineage.Rows.Count + " liên kết lineage.";
-                if (_huView.RowCount > 0)
-                {
-                    _huView.FocusedRowHandle = 0;
-                    FilterEventsForSelectedHu();
-                }
-                else if (_events != null) _events.DefaultView.RowFilter = string.Empty;
-            }
-            catch (Exception ex)
-            {
-                XtraMessageBox.Show(this, "Không tải được sổ vòng đời HU thành phẩm: " + ex.GetBaseException().Message,
-                    Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
-            }
-        }
-
-        private void FilterEventsForSelectedHu()
-        {
-            if (_events == null || !_events.Columns.Contains("HandlingUnitId")) return;
-            int row = _huView.FocusedRowHandle;
-            if (row < 0)
-            {
-                _events.DefaultView.RowFilter = string.Empty;
-                return;
-            }
-            object selected = _huView.GetRowCellValue(row, "HandlingUnitId");
-            if (selected == null || selected == DBNull.Value) return;
-            long selectedId = Convert.ToInt64(selected, CultureInfo.InvariantCulture);
-            var related = new HashSet<long> { selectedId };
-            bool changed;
-            do
-            {
-                changed = false;
-                if (_lineage == null) break;
-                foreach (DataRow edge in _lineage.Rows)
-                {
-                    if (edge.IsNull("SourceHandlingUnitId") || edge.IsNull("OutputHandlingUnitId")) continue;
-                    long source = Convert.ToInt64(edge["SourceHandlingUnitId"], CultureInfo.InvariantCulture);
-                    long output = Convert.ToInt64(edge["OutputHandlingUnitId"], CultureInfo.InvariantCulture);
-                    if (related.Contains(source) && related.Add(output)) changed = true;
-                    if (related.Contains(output) && related.Add(source)) changed = true;
-                }
-            } while (changed);
-
-            string ids = string.Join(",", related.OrderBy(x => x).Select(x => x.ToString(CultureInfo.InvariantCulture)));
-            _events.DefaultView.RowFilter = ids.Length == 0 ? string.Empty : "[HandlingUnitId] IN (" + ids + ")";
-            string qr = Convert.ToString(_huView.GetRowCellValue(row, "QrPayload"));
-            _summary.Text = "HU " + selectedId + " | QR " + qr + " | " + related.Count
-                + " HU trong lineage | " + _events.DefaultView.Count + " sự kiện liên quan.";
-        }
-
-        private void OpenSelectedPrintHistory()
-        {
-            int row = _huView.FocusedRowHandle;
-            if (row < 0) return;
-            string qr = Convert.ToString(_huView.GetRowCellValue(row, "QrPayload"));
-            if (string.IsNullOrWhiteSpace(qr))
-            {
-                XtraMessageBox.Show(this, "HU đang chọn không có QR hợp lệ.", Text,
-                    MessageBoxButtons.OK, MessageBoxIcon.Information);
-                return;
-            }
-            try
-            {
-                using (var form = new FormHandlingUnitLabelHistory(qr.Trim()))
-                    form.ShowDialog(this);
-            }
-            catch (Exception ex)
-            {
-                XtraMessageBox.Show(this, "Không mở được lịch sử in tem HU: " + ex.GetBaseException().Message,
-                    "Lịch sử in tem", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-            }
-        }
+        public FormFgHuLifecycle(string site) : base(PCTP.Shared.HuDomain.FinishedGood, site) { }
     }
 }

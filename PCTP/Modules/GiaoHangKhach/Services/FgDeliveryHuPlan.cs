@@ -109,17 +109,8 @@ namespace PCTP.Modules.GiaoHangKhach.Services
             if (!plan.PackQty.HasValue || plan.PackQty.Value <= 0m)
                 return plan.Mh + ": mã hàng chưa khai báo quy cách đóng gói nên không chia thùng được.";
 
-            // Nếu một LOT đóng góp nhiều HU vào cùng kế hoạch ghép, mọi HU sau thao tác tách
-            // (chính là Take) phải là thùng lẻ. Thùng nguyên chỉ được dùng khi LOT đó có một HU.
-            foreach (var sameLot in plan.Picks
-                .Where(x => x.Action == "WHOLE" || x.Action == "SPLIT")
-                .GroupBy(x => x.LotId)
-                .Where(g => g.Count() > 1))
-            {
-                if (sameLot.Any(x => x.Take >= plan.PackQty.Value))
-                    return plan.Mh + ": cùng LOT chỉ được ghép các thùng lẻ sau tách (mỗi HU đưa vào ghép phải nhỏ hơn quy cách "
-                        + plan.PackQty.Value.ToString("0.######", CultureInfo.InvariantCulture) + "). Thùng nguyên phải tách thành HU lẻ trước.";
-            }
+            // Luật cùng LOT (chỉ ghép thùng lẻ) do CartonLayout.Build kiểm THEO TỪNG THÙNG GIAO ở cuối hàm; không kiểm theo cả dòng giao,
+            // vì nhiều thùng nguyên cùng LOT trong một dòng giao (mỗi thùng giao nguyên) là hợp lệ.
 
             foreach (FgDeliveryPick p in plan.Picks.Where(x => x.Action == "WHOLE" || x.Action == "SPLIT"))
             {
@@ -179,9 +170,30 @@ namespace PCTP.Modules.GiaoHangKhach.Services
                 LotId = old.LotId, LotNo = old.LotNo, Seq = old.Seq, Qr = newQr, Eff = onHand, Take = take,
                 Action = take == onHand ? "WHOLE" : "SPLIT"
             };
+
+            // Làm trên bản sao rồi kiểm luật ghép trước khi áp vào kế hoạch: thay thùng không được làm kế hoạch hỏng.
+            // Ví dụ thùng 20 không lấy được mà thay bằng thùng NGUYÊN 50 cùng LOT: nếu thùng giao đó còn thùng lẻ cùng LOT khác
+            // thì đây là lấy thùng nguyên để bù (cấm) -> từ chối ngay, hướng dẫn quét thùng lẻ.
+            var snapshot = plan.Picks.Select(Clone).ToList();
             old.Take -= take;
             if (old.Take == 0m) plan.Picks[at] = added;
             else { old.Action = "SPLIT"; plan.Picks.Insert(at, added); }
+            if (plan.PackQty.HasValue && plan.PackQty.Value > 0m)
+            {
+                try { CartonLayout.Build(Pieces(plan), plan.PackQty.Value); }
+                catch (InvalidOperationException ex)
+                {
+                    plan.Picks.Clear();
+                    plan.Picks.AddRange(snapshot);
+                    throw new InvalidOperationException("Không thay được bằng thùng " + newQr + " (còn " + onHand.ToString("0.######", CultureInfo.InvariantCulture)
+                        + "): " + ex.Message);
+                }
+            }
+        }
+
+        private static FgDeliveryPick Clone(FgDeliveryPick p)
+        {
+            return new FgDeliveryPick { LotId = p.LotId, LotNo = p.LotNo, Seq = p.Seq, Qr = p.Qr, Eff = p.Eff, Take = p.Take, Action = p.Action };
         }
 
         private static decimal Dec(object value)

@@ -40,7 +40,8 @@ namespace PCTP.Modules.GiaoHangKhach.Services
                 (qr, parts) =>
                 {
                     HandlingUnitOperationDraft split = HandlingUnitOperationService.DraftSplitByLot(site, qr, parts,
-                        "Giao hàng: tách thùng theo quy cách", Guid.NewGuid().ToString("N"), template, version);
+                        "Giao hàng: tách thùng theo quy cách",
+                        HandlingUnitOperationService.ResolveAttemptKey(site, FgDeliveryKeys.Split(deliverySessionId, plan.LineId, qr, parts)), template, version);
                     if (split.Outputs.Count != parts.Count)
                     {
                         try { HandlingUnitOperationService.Cancel(split.OperationId, "Chứng từ tách không đủ HU mới."); } catch { }
@@ -54,7 +55,8 @@ namespace PCTP.Modules.GiaoHangKhach.Services
                 (qrs, box, content) =>
                 {
                     HandlingUnitOperationDraft merge = HandlingUnitOperationService.DraftMerge(site, qrs,
-                        "Ghép thùng khi giao hàng", Guid.NewGuid().ToString("N"), template, version);
+                        "Ghép thùng khi giao hàng",
+                        HandlingUnitOperationService.ResolveAttemptKey(site, FgDeliveryKeys.Merge(deliverySessionId, plan.LineId, qrs)), template, version);
                     if (merge.Outputs.Count != 1)
                     {
                         try { HandlingUnitOperationService.Cancel(merge.OperationId, "Chứng từ ghép không có đúng 1 HU đầu ra."); } catch { }
@@ -87,85 +89,7 @@ namespace PCTP.Modules.GiaoHangKhach.Services
         /// </summary>
         public static DataSet LoadLifecycle(string site)
         {
-            if (string.IsNullOrWhiteSpace(site)) throw new ArgumentException("Thiếu Site.", nameof(site));
-            var data = new DataSet();
-            const string sql = @"
-SELECT v.HandlingUnitId,v.QrPayload,v.ContainerCode,v.HandlingUnitStatus,v.LifecycleState,
-       v.StateChangedAtUtc,v.PartNo,v.LotCount,v.EffectiveQty,
-       STUFF
-       (
-           (
-               SELECT N', '+x.LotNo
-               FROM
-               (
-                   SELECT DISTINCT ml.LotNo
-                   FROM MES.FVN_HandlingUnitContent c
-                   JOIN MES.FVN_MaterialLot ml ON ml.MaterialLotId=c.MaterialLotId
-                   WHERE c.HandlingUnitId=v.HandlingUnitId AND ml.LotType='FG'
-               ) x
-               ORDER BY x.LotNo
-               FOR XML PATH(N''),TYPE
-           ).value('.','nvarchar(max)'),1,2,N''
-       ) AS LotChain
-FROM MES.vw_FVN_HandlingUnitCurrent v
-WHERE v.SiteCode=@SiteCode AND v.HandlingUnitType='BOX'
-  AND EXISTS
-  (
-      SELECT 1 FROM MES.FVN_HandlingUnitContent c
-      JOIN MES.FVN_MaterialLot ml ON ml.MaterialLotId=c.MaterialLotId
-      WHERE c.HandlingUnitId=v.HandlingUnitId AND ml.LotType='FG'
-  )
-ORDER BY v.HandlingUnitId DESC;
-
-SELECT e.LifecycleEventId,e.HandlingUnitId,h.QrPayload,e.EventType,e.FromState,e.ToState,
-       e.QuantityBefore,e.QuantityAfter,e.OperationId,e.ActorCode,e.OccurredAtUtc
-FROM MES.FVN_HandlingUnitLifecycleEvent e
-JOIN MES.FVN_HandlingUnit h ON h.HandlingUnitId=e.HandlingUnitId
-WHERE h.SiteCode=@SiteCode
-  AND EXISTS
-  (
-      SELECT 1 FROM MES.FVN_HandlingUnitContent c
-      JOIN MES.FVN_MaterialLot ml ON ml.MaterialLotId=c.MaterialLotId
-      WHERE c.HandlingUnitId=h.HandlingUnitId AND ml.LotType='FG'
-  )
-ORDER BY e.OccurredAtUtc DESC,e.LifecycleEventId DESC;
-
-SELECT DISTINCT s.HandlingUnitId AS SourceHandlingUnitId,sh.QrPayload AS SourceQr,
-       o.HandlingUnitId AS OutputHandlingUnitId,oh.QrPayload AS OutputQr
-FROM MES.FVN_HandlingUnitOperation op
-JOIN MES.FVN_HandlingUnitOperationLine s ON s.OperationId=op.OperationId AND s.LineRole='SOURCE'
-JOIN MES.FVN_HandlingUnitOperationLine o ON o.OperationId=op.OperationId AND o.LineRole='OUTPUT'
-JOIN MES.FVN_HandlingUnit sh ON sh.HandlingUnitId=s.HandlingUnitId
-JOIN MES.FVN_HandlingUnit oh ON oh.HandlingUnitId=o.HandlingUnitId
-WHERE op.SiteCode=@SiteCode
-  AND
-  (
-      EXISTS
-      (
-          SELECT 1 FROM MES.FVN_HandlingUnitContent c
-          JOIN MES.FVN_MaterialLot ml ON ml.MaterialLotId=c.MaterialLotId
-          WHERE c.HandlingUnitId=s.HandlingUnitId AND ml.LotType='FG'
-      )
-      OR EXISTS
-      (
-          SELECT 1 FROM MES.FVN_HandlingUnitContent c
-          JOIN MES.FVN_MaterialLot ml ON ml.MaterialLotId=c.MaterialLotId
-          WHERE c.HandlingUnitId=o.HandlingUnitId AND ml.LotType='FG'
-      )
-  )
-ORDER BY SourceHandlingUnitId,OutputHandlingUnitId;";
-            using (var cn = new SqlConnection(SQLPROVIDER.GetConfiguredConnection()))
-            using (var cmd = new SqlCommand(sql, cn) { CommandType = CommandType.Text, CommandTimeout = 90 })
-            {
-                cmd.Parameters.Add("@SiteCode", SqlDbType.NVarChar, 30).Value = site.Trim();
-                using (var adapter = new SqlDataAdapter(cmd)) adapter.Fill(data);
-            }
-            if (data.Tables.Count != 3)
-                throw new InvalidOperationException("Không tải đủ ba tập dữ liệu sổ HU, sự kiện và lineage thành phẩm.");
-            data.Tables[0].TableName = "HUs";
-            data.Tables[1].TableName = "Events";
-            data.Tables[2].TableName = "Lineage";
-            return data;
+            return HuLifecycleService.Load(site, PCTP.Shared.HuDomain.FinishedGood);
         }
 
         /// <summary>Thùng rảnh do người vận hành quét để thay thùng đề xuất.</summary>

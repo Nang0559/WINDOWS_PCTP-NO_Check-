@@ -254,6 +254,8 @@
     <Compile Include="Modules\GiaoHangKhach\Services\TachLotPrintService.cs" />
     <Compile Include="Modules\GiaoHangKhach\Services\FgCartonService.cs" />
     <Compile Include="Modules\GiaoHangKhach\Services\FgDeliveryHuPlan.cs" />
+    <Compile Include="Modules\GiaoHangKhach\Services\FgDeliveryKeys.cs" />
+    <Compile Include="Modules\GiaoHangKhach\SubForm\FormHuLifecycle.cs" />
     <Compile Include="Modules\GiaoHangKhach\Services\FgDeliveryHuMergeService.cs" />
     <Compile Include="Modules\GiaoHangKhach\Services\HuLabelData.cs" />
     <Compile Include="Modules\GiaoHangKhach\Services\HuOperationPrintFlow.cs" />
@@ -362,6 +364,7 @@
     <Compile Include="Modules\MesPlanning\HandlingUnitOperationService.cs" />
     <Compile Include="Modules\MesPlanning\CartonLayout.cs" />
     <Compile Include="Modules\MesPlanning\CartonMergeRules.cs" />
+    <Compile Include="Modules\MesPlanning\HuLifecycleService.cs" />
     <Compile Include="Modules\MesPlanning\LotPlanRules.cs" />
     <Compile Include="Modules\MesPlanning\LotAllocationService.cs" />
     <Compile Include="Modules\MesPlanning\UI\FormLotPlanPicking.cs">
@@ -1341,6 +1344,7 @@
     <Compile Include="Modules\NhapKho\ComponentReceiving\IComponentReceivingService.cs" />
     <Compile Include="Modules\NhapKho\ComponentReceiving\ComponentLabelQr.cs" />
     <Compile Include="Shared\QrKindRegistry.cs" />
+    <Compile Include="Shared\HuDomain.cs" />
     <Compile Include="Shared\Labels\MergedTemLabel.cs" />
     <Compile Include="Modules\NhapKho\ComponentReceiving\ComponentReceivingService.cs" />
     <Compile Include="Modules\NhapKho\ComponentReceiving\ComponentReceivingQuery.cs" />
