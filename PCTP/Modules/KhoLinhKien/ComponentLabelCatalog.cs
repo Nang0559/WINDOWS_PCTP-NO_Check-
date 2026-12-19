@@ -40,7 +40,8 @@ namespace PCTP.Modules.KhoLinhKien
             t.Columns.Add("IssuedQty", typeof(decimal));
             for (int i = 1; i <= 16; i++)
                 t.Rows.Add((long)i, DateTime.Today, i, "23123-KPH-9002", "RETAINER SPRING", 10, "VN001", "ABC CO LTD",
-                    "FVN1|261207A0021A02E3|" + i, "261207A0021A02E3", i, 2400m);
+                    FvnLabelSampleQr.Build(FvnLabelCodec.CategoryComponent, FvnLabelCodec.TypeCarton, "23123-KPH-9002", "261207A0021A02E3", 2400m, "PCS", i),
+                    "261207A0021A02E3", i, 2400m);
             return t;
         }
 

@@ -318,7 +318,7 @@ namespace PCTP.Modules.IfsSync
                     table.Columns.Add(column, typeof(string));
                 table.Rows.Add(part.Length == 0 ? "(PartNo)" : part, code, "(MES tự cấp khi tạo LOT)",
                     qty.ToString("#,##0.###", CultureInfo.InvariantCulture), "(MẪU - chưa phát hành)",
-                    "FVN-HU:00000000-0000-0000-0000-000000000000");
+                    PCTP.Shared.Labels.FvnLabelSampleQr.Build(PCTP.Shared.Labels.FvnLabelCodec.CategoryFg, PCTP.Shared.Labels.FvnLabelCodec.TypeCarton, part, code, qty));
                 using (var report = new PCTP.Modules.MesPlanning.Reports.HandlingUnitLabelReport())
                 {
                     report.DataSource = PCTP.Shared.Labels.MergedTemLabel.Prepare(table);

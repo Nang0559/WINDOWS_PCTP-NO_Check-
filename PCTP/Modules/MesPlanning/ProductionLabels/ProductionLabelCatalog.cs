@@ -34,7 +34,8 @@ namespace PCTP.Modules.MesPlanning
             foreach (string c in new[] { "PartNo", "ProductionLotCode", "InternalLotNo", "PackedQty", "ContainerCode", "QrPayload" })
                 t.Columns.Add(c, typeof(string));
             t.Rows.Add("23010-K1Z-J510-M1", "1.261127.1.2.1", "2611270361510085170001",
-                "500", "TEM-2611270361510085170001-1", "FVN-HU:00000000-0000-0000-0000-000000000001");
+                "500", "TEM-2611270361510085170001-1",
+                FvnLabelSampleQr.Build(FvnLabelCodec.CategoryFg, FvnLabelCodec.TypeCarton, "23010-K1Z-J510-M1", "2611270361510085170001", 500m));
             return t;
         }
 
@@ -45,7 +46,8 @@ namespace PCTP.Modules.MesPlanning
                 "LabelNo", "QtyText", "CustomerText", "DestinationText", "VoucherNo", "QrPayload" })
                 t.Columns.Add(c, typeof(string));
             t.Rows.Add("1", "Ca 1", "Pallet 1", "PULLEY ASSY DRIVEN", "23010-K1Z-J510-M1",
-                "1.261127.1.2.1", "2000", "100001 - HVN", "40-FG", "FG-OUT-0001", "FVN-OUT-PALLET:00000001");
+                "1.261127.1.2.1", "2000", "100001 - HVN", "40-FG", "FG-OUT-0001",
+                FvnLabelSampleQr.Build(FvnLabelCodec.CategoryFg, FvnLabelCodec.TypePallet, "23010-K1Z-J510-M1", "1.261127.1.2.1", 2000m));
             return t;
         }
 
@@ -57,7 +59,8 @@ namespace PCTP.Modules.MesPlanning
                 t.Columns.Add(c, typeof(string));
             t.Rows.Add("23010-K1Z-J510-M1", "PULLEY ASSY DRIVEN", "500", "1.261127.1.2.1",
                 "2611270361510085170001", "HU-000001", "100001 - HVN", "HVN-23010", "40-FG",
-                "VOUCHER-001 - Pallet 1 - Thùng 1", "FVN-HU:00000000-0000-0000-0000-000000000001");
+                "VOUCHER-001 - Pallet 1 - Thùng 1",
+                FvnLabelSampleQr.Build(FvnLabelCodec.CategoryFg, FvnLabelCodec.TypeCarton, "23010-K1Z-J510-M1", "2611270361510085170001", 500m));
             return t;
         }
 
