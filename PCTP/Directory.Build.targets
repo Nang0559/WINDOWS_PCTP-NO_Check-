@@ -1,25 +1,3 @@
 <Project>
-  <ItemGroup>
-    <!--
-      Source-file inclusion is owned by the legacy PCTP.csproj.
-      Do not add <Compile Include="..." /> entries here, otherwise the
-      same .cs files can be evaluated more than once by MSBuild.
-    -->
-    <Compile Remove="Modules\KhoVatLy\FormStockHistory.cs" />
-    <Compile Remove="Modules\KhoVatLy\FormStockHistory.Designer.cs" />
-    <Compile Remove="Modules\KhoVatLy\FormInspectionHistory.cs" />
-    <Compile Remove="Modules\KhoVatLy\FormInspectionHistory.Designer.cs" />
-  </ItemGroup>
-
-  <PropertyGroup>
-    <WarningLevel>4</WarningLevel>
-    <LangVersion Condition="'$(MSBuildProjectName)' != 'PCTP.Net10'">7.3</LangVersion>
-    <LangVersion Condition="'$(MSBuildProjectName)' == 'PCTP.Net10'">latest</LangVersion>
-    <Deterministic>true</Deterministic>
-  </PropertyGroup>
-
-  <Target Name="ValidatePctpBuildBaseline" BeforeTargets="CoreCompile">
-    <Error Condition="'$(MSBuildProjectName)' != 'PCTP.Net10' and '$(TargetFrameworkVersion)' != 'v4.7.2'" Text="PCTP build baseline violation: TargetFrameworkVersion must remain v4.7.2 during the current migration." />
-    <Error Condition="'$(MSBuildProjectName)' != 'PCTP.Net10' and '$(LangVersion)' != '7.3'" Text="PCTP build baseline violation: LangVersion must remain 7.3 during the current migration." />
-  </Target>
+  <!-- Reserved for shared MSBuild targets of PCTP.Net10. Source inclusion is explicit in PCTP.Net10.csproj. -->
 </Project>

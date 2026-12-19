@@ -24,8 +24,8 @@
     <NoWarn>$(NoWarn);SYSLIB0011;SYSLIB0021;SYSLIB0050;CS0618</NoWarn>
   </PropertyGroup>
 
-  <!-- Source and designer/resource items are copied from the legacy project manifest.
-       Keep this list explicit: the old project intentionally excludes some files. -->
+  <!-- Source and designer/resource items are listed explicitly: some files on disk are intentionally not compiled.
+       Add every new .cs / .resx file here (EnableDefaultCompileItems is false). -->
   <ItemGroup>
     <Compile Include="AI\AiCapabilityRegistry.cs" />
     <Compile Include="AI\PctpAiSourceScanner.cs" />
@@ -1692,4 +1692,9 @@
     <PackageReference Include="System.Data.SqlClient" Version="4.9.1" />
     <PackageReference Include="System.Linq.Dynamic.Core" Version="1.7.4" />
   </ItemGroup>
+
+  <!-- PCTP.QC.UI gate scripts expect <ExePath>.config next to the executable; .NET reads PCTP.dll.config. Keep both identical. -->
+  <Target Name="CopyPctpExeConfig" AfterTargets="Build" Condition="Exists('$(OutDir)PCTP.dll.config')">
+    <Copy SourceFiles="$(OutDir)PCTP.dll.config" DestinationFiles="$(OutDir)PCTP.exe.config" />
+  </Target>
 </Project>
