@@ -333,6 +333,9 @@
     <Compile Include="Modules\KhoCore\Services\InspectionService.cs" />
     <Compile Include="Modules\KhoCore\Services\IStockHistoryService.cs" />
     <Compile Include="Modules\KhoCore\Services\StockHistoryService.cs" />
+    <Compile Include="Modules\KhoLinhKien\UI\FormGhepHuLinhKien.cs">
+      <SubType>Form</SubType>
+    </Compile>
     <Compile Include="Modules\KhoLinhKien\ComponentPoUploadAction.cs" />
     <Compile Include="Modules\KhoLinhKien\ComponentPoTemplateDefinition.cs" />
     <Compile Include="Modules\KhoLinhKien\ComponentPoStatus.cs" />
