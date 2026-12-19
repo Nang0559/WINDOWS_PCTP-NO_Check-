@@ -10,6 +10,7 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
     <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="Newtonsoft.Json" Version="13.0.4" />
     <PackageReference Include="Microsoft.Data.SqlClient" Version="6.1.3" />
     <PackageReference Include="System.Security.Cryptography.Pkcs" Version="9.0.21" />
     <PackageReference Include="xunit.runner.visualstudio" Version="3.1.4">
@@ -106,6 +107,7 @@
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/316_MES_MultiLotReaderRegistryCompletion.sql" Link="316_MES_MultiLotReaderRegistryCompletion.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/Rollback/316_ROLLBACK.sql" Link="316_ROLLBACK.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/Rollback/312_ROLLBACK.sql" Link="312_ROLLBACK.sql" CopyToOutputDirectory="PreserveNewest" />
+    <Compile Include="../PCTP/Shared/Labels/FvnLabelCodec.cs" Link="Sut/FvnLabelCodec.cs" />
     <Compile Include="../PCTP/Modules/GiaoHangKhach/Services/FgDeliveryHuPlan.cs" Link="Sut/FgDeliveryHuPlan.cs" />
     <None Include="../PCTP/Modules/GiaoHangKhach/Services/FgDeliveryHuMergeService.cs" Link="FgDeliveryHuMergeService.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/GiaoHangKhach/Services/HuOperationPrintFlow.cs" Link="HuOperationPrintFlow.source.cs" CopyToOutputDirectory="PreserveNewest" />
