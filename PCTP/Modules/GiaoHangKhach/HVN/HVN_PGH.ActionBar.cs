@@ -51,6 +51,14 @@ namespace PCTP.Modules.GiaoHangKhach.HVN
                     InTachLotClicked.Invoke(this, EventArgs.Empty);
                     break;
 
+                case PhieuActionBarAction.GhepLotThuCong:
+                    GhepLotThuCongClicked.Invoke(this, EventArgs.Empty);
+                    break;
+
+                case PhieuActionBarAction.SoVongDoiHU:
+                    SoVongDoiHUClicked.Invoke(this, EventArgs.Empty);
+                    break;
+
                 case PhieuActionBarAction.CapNhapKho:
                     if (!_isLoading)
                         CapNhapKhoClicked.Invoke(this, EventArgs.Empty);
