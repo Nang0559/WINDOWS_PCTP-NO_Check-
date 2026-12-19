@@ -4,6 +4,7 @@ using System.Data;
 using System.Drawing;
 using System.Globalization;
 using System.Linq;
+using System.Runtime.Versioning;
 using System.Windows.Forms;
 using DevExpress.XtraEditors;
 using DevExpress.XtraGrid;
@@ -26,6 +27,7 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
     /// Form KHÔNG đổi tồn kho: tem con có cùng LOT gốc (khóa tồn không đổi), chỉ khác hậu tố SL.
     /// Cần thiết khi tự ghép LOT theo FIFO ném 61700 (tem cũ nhất không vừa SL cần lấy → phải tách tem rồi quét lại).
     /// </summary>
+    [SupportedOSPlatform("windows")]
     public sealed class FormTachLotGiaoHang : XtraForm
     {
         private sealed class SourceRow
@@ -824,6 +826,7 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
     }
 
     /// <summary>Sổ vòng đời HU thành phẩm theo Site, gồm trạng thái hiện tại, sự kiện và lineage SPLIT/MERGE.</summary>
+    [SupportedOSPlatform("windows")]
     public sealed class FormFgHuLifecycle : XtraForm
     {
         private readonly string _site;
