@@ -191,10 +191,12 @@ namespace PCTP.Modules.KhoLinhKien.UI
             var lifecycle = new SimpleButton { Text="SỔ VÒNG ĐỜI / LINEAGE", Width=210, Height=34 };
             var huSession = UserSession.Current;
             bool canHuSplit = huSession != null
+                && huSession.HasPermission("HU.COMPONENT", "VIEW")
                 && huSession.HasPermission("HU.COMPONENT.SPLIT", "CREATE")
                 && huSession.HasPermission("HU.COMPONENT", "PRINT")
                 && huSession.HasDataScope("HU.COMPONENT", "SITE", _site, _site);
             bool canHuMerge = huSession != null
+                && huSession.HasPermission("HU.COMPONENT", "VIEW")
                 && huSession.HasPermission("HU.COMPONENT.MERGE", "CREATE")
                 && huSession.HasPermission("HU.COMPONENT", "PRINT")
                 && huSession.HasDataScope("HU.COMPONENT", "SITE", _site, _site);
