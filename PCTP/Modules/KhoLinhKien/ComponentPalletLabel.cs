@@ -111,7 +111,7 @@ namespace PCTP.Modules.KhoLinhKien
             using (var cmd = new SqlCommand("MES.usp_FVN_ComponentPallet_Lots", cn) { CommandType = CommandType.StoredProcedure, CommandTimeout = 60 })
             {
                 cmd.Parameters.Add("@SiteCode", SqlDbType.NVarChar, 30).Value = siteCode;
-                cmd.Parameters.Add("@QrPayload", SqlDbType.NVarChar, 500).Value = palletQr;
+                cmd.Parameters.Add("@QrPayload", SqlDbType.NVarChar, PCTP.Shared.Labels.FvnLabelCodec.MaxQrLength).Value = palletQr;
                 using (var da = new SqlDataAdapter(cmd)) da.Fill(table);
             }
             return table;

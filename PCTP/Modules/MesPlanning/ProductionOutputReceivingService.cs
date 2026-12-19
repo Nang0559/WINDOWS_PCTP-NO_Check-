@@ -57,7 +57,7 @@ namespace PCTP.Modules.MesPlanning
                     DataTable cartons = _db.ExecuteStoredProcedure(_uow.Connection, _uow.Transaction,
                         "MES.usp_FVN_ProductionOutput_PalletCartonsForReceipt",
                         new SqlParameter("@SiteCode", SqlDbType.NVarChar, 30) { Value = _siteCode },
-                        new SqlParameter("@PalletQr", SqlDbType.NVarChar, 120) { Value = palletQr.Trim() });
+                        new SqlParameter("@PalletQr", SqlDbType.NVarChar, PCTP.Shared.Labels.FvnLabelCodec.MaxQrLength) { Value = palletQr.Trim() });
                     DemandRowsWarehouseScope(cartons, "VIEW");
                     _uow.Commit();
                     return cartons;
@@ -88,7 +88,7 @@ namespace PCTP.Modules.MesPlanning
                     DataTable slots = _db.ExecuteStoredProcedure(_uow.Connection, _uow.Transaction,
                         "MES.usp_FVN_ProductionOutput_ReceivingSlots",
                         new SqlParameter("@SiteCode", SqlDbType.NVarChar, 30) { Value = _siteCode },
-                        new SqlParameter("@PalletQr", SqlDbType.NVarChar, 120) { Value = palletQr.Trim() });
+                        new SqlParameter("@PalletQr", SqlDbType.NVarChar, PCTP.Shared.Labels.FvnLabelCodec.MaxQrLength) { Value = palletQr.Trim() });
                     DemandRowsWarehouseScope(slots, "VIEW");
                     if (!slots.Columns.Contains("IsA0") || !slots.Columns.Contains("SlotId"))
                         throw new InvalidOperationException("Danh sách vị trí nhận thiếu SlotId/IsA0; từ chối hiển thị.");
@@ -128,7 +128,7 @@ namespace PCTP.Modules.MesPlanning
                     DataTable cartons = _db.ExecuteStoredProcedure(_uow.Connection, _uow.Transaction,
                         "MES.usp_FVN_ProductionOutput_PalletCartonsForReceipt",
                         new SqlParameter("@SiteCode", SqlDbType.NVarChar, 30) { Value = _siteCode },
-                        new SqlParameter("@PalletQr", SqlDbType.NVarChar, 120) { Value = palletQr.Trim() });
+                        new SqlParameter("@PalletQr", SqlDbType.NVarChar, PCTP.Shared.Labels.FvnLabelCodec.MaxQrLength) { Value = palletQr.Trim() });
                     DemandRowsWarehouseScope(cartons, "CONFIRM");
                     if (cartons.Rows.Count == 0)
                         throw new InvalidOperationException("Pallet chưa có tem HU nào được sinh.");
@@ -160,8 +160,8 @@ namespace PCTP.Modules.MesPlanning
                         DataTable claim = _db.ExecuteStoredProcedure(_uow.Connection, _uow.Transaction,
                             "MES.usp_FVN_ProductionOutput_ReceiptClaim",
                             new SqlParameter("@SiteCode", SqlDbType.NVarChar, 30) { Value = _siteCode },
-                            new SqlParameter("@VoucherOrPalletQr", SqlDbType.NVarChar, 120) { Value = palletQr.Trim() },
-                            new SqlParameter("@CartonQr", SqlDbType.NVarChar, 120) { Value = cartonQr },
+                            new SqlParameter("@VoucherOrPalletQr", SqlDbType.NVarChar, PCTP.Shared.Labels.FvnLabelCodec.MaxQrLength) { Value = palletQr.Trim() },
+                            new SqlParameter("@CartonQr", SqlDbType.NVarChar, PCTP.Shared.Labels.FvnLabelCodec.MaxQrLength) { Value = cartonQr },
                             new SqlParameter("@ReceiveQty", SqlDbType.Decimal) { Precision = 19, Scale = 6, Value = remaining },
                             new SqlParameter("@ActorCode", SqlDbType.NVarChar, 100) { Value = actorCode.Trim() },
                             new SqlParameter("@IdempotencyKey", SqlDbType.NVarChar, 180) { Value = cartonKey },

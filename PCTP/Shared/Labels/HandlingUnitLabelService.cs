@@ -21,8 +21,8 @@ namespace PCTP.Shared.Labels
         {
             if (string.IsNullOrWhiteSpace(qrPayload))
                 throw new ArgumentException("Thiếu QR tem.", "qrPayload");
-            if (qrPayload.Trim().Length > 120)
-                throw new ArgumentException("QR tem vượt quá giới hạn 120 ký tự của HU.", "qrPayload");
+            if (qrPayload.Trim().Length > PCTP.Shared.Labels.FvnLabelCodec.MaxQrLength)
+                throw new ArgumentException("QR tem vượt quá giới hạn " + PCTP.Shared.Labels.FvnLabelCodec.MaxQrLength + " ký tự của HU.", "qrPayload");
             if (string.IsNullOrWhiteSpace(printPurpose))
                 throw new ArgumentException("Thiếu loại in ORIGINAL/REPRINT.", "printPurpose");
             if (string.IsNullOrWhiteSpace(labelTemplateCode) || string.IsNullOrWhiteSpace(labelTemplateVersion))
@@ -35,7 +35,7 @@ namespace PCTP.Shared.Labels
 
             return Query("MES.usp_FVN_HandlingUnit_LabelPrintRequest", cmd =>
             {
-                cmd.Parameters.Add("@QrPayload", SqlDbType.NVarChar, 120).Value = qrPayload.Trim();
+                cmd.Parameters.Add("@QrPayload", SqlDbType.NVarChar, PCTP.Shared.Labels.FvnLabelCodec.MaxQrLength).Value = qrPayload.Trim();
                 cmd.Parameters.Add("@PrintPurpose", SqlDbType.VarChar, 8).Value = printPurpose.Trim().ToUpperInvariant();
                 cmd.Parameters.Add("@ReprintReason", SqlDbType.VarChar, 20).Value =
                     string.IsNullOrWhiteSpace(reprintReason) ? (object)DBNull.Value : reprintReason.Trim().ToUpperInvariant();
@@ -55,7 +55,7 @@ namespace PCTP.Shared.Labels
         public static void EnsureLabelIdentityForPrint(string qrPayload)
         {
             if (string.IsNullOrWhiteSpace(qrPayload)) throw new ArgumentException("Thiếu QR tem.", "qrPayload");
-            if (qrPayload.Trim().Length > 120) throw new ArgumentException("QR tem vượt quá giới hạn 120 ký tự của HU.", "qrPayload");
+            if (qrPayload.Trim().Length > PCTP.Shared.Labels.FvnLabelCodec.MaxQrLength) throw new ArgumentException("QR tem vượt quá giới hạn " + PCTP.Shared.Labels.FvnLabelCodec.MaxQrLength + " ký tự của HU.", "qrPayload");
             EnsureLabelIdentity(qrPayload.Trim());
         }
 
@@ -68,7 +68,7 @@ namespace PCTP.Shared.Labels
         {
             Query("MES.usp_FVN_HandlingUnit_EnsureLabelIdentity", cmd =>
             {
-                cmd.Parameters.Add("@QrPayload", SqlDbType.NVarChar, 120).Value = qrPayload.Trim();
+                cmd.Parameters.Add("@QrPayload", SqlDbType.NVarChar, PCTP.Shared.Labels.FvnLabelCodec.MaxQrLength).Value = qrPayload.Trim();
                 cmd.Parameters.Add("@ActorCode", SqlDbType.NVarChar, 128).Value = Actor();
             });
         }
@@ -83,7 +83,7 @@ namespace PCTP.Shared.Labels
             if (string.IsNullOrWhiteSpace(subjectType)) throw new ArgumentException("Thiếu loại định danh tem.", "subjectType");
             if (subjectId <= 0) throw new ArgumentOutOfRangeException("subjectId");
             if (string.IsNullOrWhiteSpace(qrPayload)) throw new ArgumentException("Thiếu QR tem.", "qrPayload");
-            if (qrPayload.Trim().Length > 500) throw new ArgumentException("QR tem vượt quá 500 ký tự.", "qrPayload");
+            if (qrPayload.Trim().Length > PCTP.Shared.Labels.FvnLabelCodec.MaxQrLength) throw new ArgumentException("QR tem vượt quá " + PCTP.Shared.Labels.FvnLabelCodec.MaxQrLength + " ký tự.", "qrPayload");
             if (string.IsNullOrWhiteSpace(printPurpose)) throw new ArgumentException("Thiếu loại in ORIGINAL/REPRINT.", "printPurpose");
             if (string.IsNullOrWhiteSpace(labelTemplateCode) || string.IsNullOrWhiteSpace(labelTemplateVersion))
                 throw new ArgumentException("Thiếu mã mẫu tem hoặc phiên bản mẫu.");
@@ -94,7 +94,7 @@ namespace PCTP.Shared.Labels
             {
                 cmd.Parameters.Add("@LabelSubjectType", SqlDbType.VarChar, 32).Value = subjectType.Trim().ToUpperInvariant();
                 cmd.Parameters.Add("@LabelSubjectId", SqlDbType.BigInt).Value = subjectId;
-                cmd.Parameters.Add("@QrPayload", SqlDbType.NVarChar, 500).Value = qrPayload.Trim();
+                cmd.Parameters.Add("@QrPayload", SqlDbType.NVarChar, PCTP.Shared.Labels.FvnLabelCodec.MaxQrLength).Value = qrPayload.Trim();
                 cmd.Parameters.Add("@PrintPurpose", SqlDbType.VarChar, 8).Value = printPurpose.Trim().ToUpperInvariant();
                 cmd.Parameters.Add("@ReprintReason", SqlDbType.VarChar, 20).Value =
                     string.IsNullOrWhiteSpace(reprintReason) ? (object)DBNull.Value : reprintReason.Trim().ToUpperInvariant();
@@ -120,7 +120,7 @@ namespace PCTP.Shared.Labels
             return Query("MES.usp_FVN_LabelPrint_RegisterLegacyComponentCombine", cmd =>
             {
                 cmd.Parameters.Add("@ComponentLotCombineId", SqlDbType.BigInt).Value = combineId;
-                cmd.Parameters.Add("@QrPayload", SqlDbType.NVarChar, 500).Value = qrPayload.Trim();
+                cmd.Parameters.Add("@QrPayload", SqlDbType.NVarChar, PCTP.Shared.Labels.FvnLabelCodec.MaxQrLength).Value = qrPayload.Trim();
                 cmd.Parameters.Add("@LabelTemplateCode", SqlDbType.NVarChar, 80).Value = labelTemplateCode.Trim();
                 cmd.Parameters.Add("@ActorCode", SqlDbType.NVarChar, 128).Value = Actor();
             });
@@ -132,7 +132,7 @@ namespace PCTP.Shared.Labels
             if (string.IsNullOrWhiteSpace(qrPayload)) throw new ArgumentException("Thiếu QR thùng.", "qrPayload");
             DataTable resolved = Query("MES.usp_FVN_HandlingUnit_ResolveQr", cmd =>
             {
-                cmd.Parameters.Add("@QrPayload", SqlDbType.NVarChar, 500).Value = qrPayload.Trim();
+                cmd.Parameters.Add("@QrPayload", SqlDbType.NVarChar, PCTP.Shared.Labels.FvnLabelCodec.MaxQrLength).Value = qrPayload.Trim();
                 cmd.Parameters.Add("@SiteCode", SqlDbType.NVarChar, 30).Value = siteCode.Trim();
             });
             bool found = false;
@@ -153,9 +153,9 @@ namespace PCTP.Shared.Labels
         public static DataTable LabelPrintHistoryByQr(string qrPayload)
         {
             if (string.IsNullOrWhiteSpace(qrPayload)) throw new ArgumentException("Thiếu QR tem.", "qrPayload");
-            if (qrPayload.Trim().Length > 500) throw new ArgumentException("QR tem vượt quá 500 ký tự.", "qrPayload");
+            if (qrPayload.Trim().Length > PCTP.Shared.Labels.FvnLabelCodec.MaxQrLength) throw new ArgumentException("QR tem vượt quá " + PCTP.Shared.Labels.FvnLabelCodec.MaxQrLength + " ký tự.", "qrPayload");
             return Query("MES.usp_FVN_LabelPrint_HistoryByQr", cmd =>
-                cmd.Parameters.Add("@QrPayload", SqlDbType.NVarChar, 500).Value = qrPayload.Trim());
+                cmd.Parameters.Add("@QrPayload", SqlDbType.NVarChar, PCTP.Shared.Labels.FvnLabelCodec.MaxQrLength).Value = qrPayload.Trim());
         }
 
         public static DataTable LabelPrintHistoryForSubject(string subjectType, long subjectId)
@@ -213,10 +213,10 @@ namespace PCTP.Shared.Labels
         {
             if (string.IsNullOrWhiteSpace(qrPayload))
                 throw new ArgumentException("Thiếu QR tem.", "qrPayload");
-            if (qrPayload.Trim().Length > 120)
-                throw new ArgumentException("QR tem vượt quá giới hạn 120 ký tự của HU.", "qrPayload");
+            if (qrPayload.Trim().Length > PCTP.Shared.Labels.FvnLabelCodec.MaxQrLength)
+                throw new ArgumentException("QR tem vượt quá giới hạn " + PCTP.Shared.Labels.FvnLabelCodec.MaxQrLength + " ký tự của HU.", "qrPayload");
             return Query("MES.usp_FVN_HandlingUnit_LabelPrintHistory", cmd =>
-                cmd.Parameters.Add("@QrPayload", SqlDbType.NVarChar, 120).Value = qrPayload.Trim());
+                cmd.Parameters.Add("@QrPayload", SqlDbType.NVarChar, PCTP.Shared.Labels.FvnLabelCodec.MaxQrLength).Value = qrPayload.Trim());
         }
 
         private static DataTable Query(string procedure, Action<SqlCommand> bind)

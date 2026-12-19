@@ -24,7 +24,7 @@ namespace PCTP.Modules.MesPlanning
         public DataTable GetHandlingUnitForIssue(string site,string qrPayload)
         {
             AuthorizationGuard.DemandScope("MES.COMPONENT_ISSUE","SITE",site,site);
-            if(string.IsNullOrWhiteSpace(site)||string.IsNullOrWhiteSpace(qrPayload)||qrPayload.Length>120 ||
+            if(string.IsNullOrWhiteSpace(site)||string.IsNullOrWhiteSpace(qrPayload)||qrPayload.Length>PCTP.Shared.Labels.FvnLabelCodec.MaxQrLength ||
                !WarehouseVoucherRules.IsHandlingUnitQr(qrPayload))
                 throw new ArgumentException("Site và QR thùng (" + WarehouseVoucherRules.QrFormatHint + ") là bắt buộc.");
             return _repo.GetHandlingUnitForIssue(site.Trim(),qrPayload.Trim());
@@ -32,7 +32,7 @@ namespace PCTP.Modules.MesPlanning
         public DataTable GetHandlingUnitMaterialBalance(string site,string qrPayload)
         {
             AuthorizationGuard.DemandScope("MES.COMPONENT_ISSUE","SITE",site,site);
-            if(string.IsNullOrWhiteSpace(site)||string.IsNullOrWhiteSpace(qrPayload)||qrPayload.Length>120 ||
+            if(string.IsNullOrWhiteSpace(site)||string.IsNullOrWhiteSpace(qrPayload)||qrPayload.Length>PCTP.Shared.Labels.FvnLabelCodec.MaxQrLength ||
                !WarehouseVoucherRules.IsHandlingUnitQr(qrPayload))
                 throw new ArgumentException("Site và QR thùng (" + WarehouseVoucherRules.QrFormatHint + ") là bắt buộc.");
             return _repo.GetHandlingUnitMaterialBalance(site.Trim(),qrPayload.Trim());
@@ -48,7 +48,7 @@ namespace PCTP.Modules.MesPlanning
         {
             user=AuthorizationGuard.ActorCode;
             AuthorizationGuard.DemandActionAndScope("MES.COMPONENT_ISSUE","CONFIRM","SITE",site,site);
-            if(string.IsNullOrWhiteSpace(site)||string.IsNullOrWhiteSpace(sourceQr)||sourceQr.Length>120||
+            if(string.IsNullOrWhiteSpace(site)||string.IsNullOrWhiteSpace(sourceQr)||sourceQr.Length>PCTP.Shared.Labels.FvnLabelCodec.MaxQrLength||
                !WarehouseVoucherRules.IsHandlingUnitQr(sourceQr)||splitQty<=0||string.IsNullOrWhiteSpace(reason)||
                string.IsNullOrWhiteSpace(user)||string.IsNullOrWhiteSpace(idempotencyKey)||idempotencyKey.Length>180)
                 throw new ArgumentException("Thông tin tách thùng chưa đầy đủ hoặc không hợp lệ.");
@@ -58,7 +58,7 @@ namespace PCTP.Modules.MesPlanning
         {
             user=AuthorizationGuard.ActorCode;
             AuthorizationGuard.DemandActionAndScope("MES.COMPONENT_ISSUE","CONFIRM","SITE",site,site);
-            if(string.IsNullOrWhiteSpace(site)||sourceQrs==null||sourceQrs.Count<2||sourceQrs.Any(x=>string.IsNullOrWhiteSpace(x)||x.Length>120||!WarehouseVoucherRules.IsHandlingUnitQr(x))||
+            if(string.IsNullOrWhiteSpace(site)||sourceQrs==null||sourceQrs.Count<2||sourceQrs.Any(x=>string.IsNullOrWhiteSpace(x)||x.Length>PCTP.Shared.Labels.FvnLabelCodec.MaxQrLength||!WarehouseVoucherRules.IsHandlingUnitQr(x))||
                sourceQrs.Distinct(System.StringComparer.OrdinalIgnoreCase).Count()!=sourceQrs.Count||string.IsNullOrWhiteSpace(reason)||string.IsNullOrWhiteSpace(user)||string.IsNullOrWhiteSpace(idempotencyKey)||idempotencyKey.Length>180)
                 throw new ArgumentException("Danh sách QR / lý do ghép thùng không hợp lệ.");
             return _repo.MergeHandlingUnits(site.Trim(),sourceQrs,reason.Trim(),user.Trim(),idempotencyKey.Trim());
@@ -70,15 +70,15 @@ namespace PCTP.Modules.MesPlanning
             if(string.IsNullOrWhiteSpace(site)||qrPayloads==null||qrPayloads.Count==0)
                 throw new ArgumentException("Site và danh sách QR thùng là bắt buộc.");
             var list=qrPayloads.Select(x=>(x??string.Empty).Trim()).Where(x=>x.Length>0).ToList();
-            if(list.Count==0||list.Any(x=>x.Length>120||x.IndexOf(';')>=0))
-                throw new ArgumentException("QR thùng trống, quá 120 ký tự hoặc chứa ';'.");
+            if(list.Count==0||list.Any(x=>x.Length>PCTP.Shared.Labels.FvnLabelCodec.MaxQrLength||x.IndexOf(';')>=0))
+                throw new ArgumentException("QR thùng trống, quá " + PCTP.Shared.Labels.FvnLabelCodec.MaxQrLength + " ký tự hoặc chứa ';'.");
             return _repo.GetHandlingUnitLabels(site.Trim(),string.Join(";",list));
         }
         public DataTable SplitHandlingUnitMulti(string site,string sourceQr,System.Collections.Generic.IList<decimal> parts,string reason,string user,string idempotencyKey)
         {
             user=AuthorizationGuard.ActorCode;
             AuthorizationGuard.DemandActionAndScope("MES.COMPONENT_ISSUE","CONFIRM","SITE",site,site);
-            if(string.IsNullOrWhiteSpace(site)||string.IsNullOrWhiteSpace(sourceQr)||sourceQr.Length>120||
+            if(string.IsNullOrWhiteSpace(site)||string.IsNullOrWhiteSpace(sourceQr)||sourceQr.Length>PCTP.Shared.Labels.FvnLabelCodec.MaxQrLength||
                !WarehouseVoucherRules.IsHandlingUnitQr(sourceQr)||string.IsNullOrWhiteSpace(reason)||
                string.IsNullOrWhiteSpace(user)||string.IsNullOrWhiteSpace(idempotencyKey)||idempotencyKey.Trim().Length>170)
                 throw new ArgumentException("Thông tin tách tem chưa đầy đủ hoặc không hợp lệ.");
@@ -136,7 +136,7 @@ namespace PCTP.Modules.MesPlanning
             user = AuthorizationGuard.ActorCode;
             AuthorizationGuard.DemandActionAndScope("MES.COMPONENT_ISSUE","CONFIRM","SITE",site,site);
             if(string.IsNullOrWhiteSpace(site)||string.IsNullOrWhiteSpace(no)||line<=0||
-               string.IsNullOrWhiteSpace(qrPayload)||qrPayload.Length>120||from<=0||to<=0||from==to||
+               string.IsNullOrWhiteSpace(qrPayload)||qrPayload.Length>PCTP.Shared.Labels.FvnLabelCodec.MaxQrLength||from<=0||to<=0||from==to||
                qty<=0||string.IsNullOrWhiteSpace(user))
                 throw new ArgumentException("Thông tin xuất thùng linh kiện chưa đầy đủ hoặc không hợp lệ.");
             if(!WarehouseVoucherRules.IsHandlingUnitQr(qrPayload))

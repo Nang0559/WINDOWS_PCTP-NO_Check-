@@ -140,7 +140,7 @@ namespace PCTP.Modules.GiaoHangKhach.Services
             Query("MES.usp_FVN_FgLotCombine_SetPrintQr", cmd =>
             {
                 cmd.Parameters.Add("@FgLotCombineId", SqlDbType.BigInt).Value = combineId;
-                cmd.Parameters.Add("@QrPayload", SqlDbType.NVarChar, 500).Value = existingQrPayload.Trim();
+                cmd.Parameters.Add("@QrPayload", SqlDbType.NVarChar, PCTP.Shared.Labels.FvnLabelCodec.MaxQrLength).Value = existingQrPayload.Trim();
                 cmd.Parameters.Add("@LabelTemplateCode", SqlDbType.NVarChar, 80).Value = labelTemplateCode.Trim();
             });
         }

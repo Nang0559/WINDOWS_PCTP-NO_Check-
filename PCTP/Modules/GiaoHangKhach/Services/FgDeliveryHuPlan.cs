@@ -156,8 +156,8 @@ namespace PCTP.Modules.GiaoHangKhach.Services
             FgDeliveryPick old = plan.Picks[at];
             newQr = (newQr ?? string.Empty).Trim();
             if (newLotId != old.LotId) throw new InvalidOperationException("Thùng thay phải cùng LOT " + old.LotNo + " (giữ FIFO).");
-            if (newQr.Length == 0 || newQr.Length > 120)
-                throw new InvalidOperationException("QR thùng thay trống hoặc vượt 120 ký tự.");
+            if (newQr.Length == 0 || newQr.Length > PCTP.Shared.Labels.FvnLabelCodec.MaxQrLength)
+                throw new InvalidOperationException("QR thùng thay trống hoặc vượt " + PCTP.Shared.Labels.FvnLabelCodec.MaxQrLength + " ký tự.");
             if (string.Equals(newQr, (missingQr ?? string.Empty).Trim(), StringComparison.Ordinal))
                 throw new InvalidOperationException("Thùng thay phải khác thùng không lấy được.");
             if (plan.Picks.Any(p => string.Equals(p.Qr, newQr, StringComparison.Ordinal)))

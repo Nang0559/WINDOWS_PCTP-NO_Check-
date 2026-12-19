@@ -350,7 +350,7 @@ WHERE pl.ProductionLotId=@ProductionLotId AND ml.LotNo=@LotNo
             {
                 cmd.Parameters.Add("@ProductionOrderMaterialId", SqlDbType.BigInt).Value = orderMaterialId;
                 cmd.Parameters.Add("@ProductionLotId", SqlDbType.BigInt).Value = productionLotId;
-                cmd.Parameters.Add("@HandlingUnitQrPayload", SqlDbType.NVarChar, 120).Value = qrRawValue;
+                cmd.Parameters.Add("@HandlingUnitQrPayload", SqlDbType.NVarChar, PCTP.Shared.Labels.FvnLabelCodec.MaxQrLength).Value = qrRawValue;
                 cmd.Parameters.Add("@FromSlotId", SqlDbType.Int).Value = fromSlotId;
                 AddDecimal(cmd, "@Quantity", quantity);
                 cmd.Parameters.Add("@OperatorCode", SqlDbType.NVarChar, 100).Value = actor;

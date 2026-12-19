@@ -100,7 +100,7 @@ namespace PCTP.Modules.MesPlanning
             return Table("MES.usp_FVN_ComponentIssue_ResolveHandlingUnit", cmd =>
             {
                 cmd.Parameters.Add("@SiteCode", SqlDbType.NVarChar, 30).Value = siteCode;
-                cmd.Parameters.Add("@HandlingUnitQrPayload", SqlDbType.NVarChar, 120).Value = qrPayload;
+                cmd.Parameters.Add("@HandlingUnitQrPayload", SqlDbType.NVarChar, PCTP.Shared.Labels.FvnLabelCodec.MaxQrLength).Value = qrPayload;
             });
         }
 
@@ -110,7 +110,7 @@ namespace PCTP.Modules.MesPlanning
             return Table("MES.usp_FVN_WhVoucher_ResolveReturnCarton", cmd =>
             {
                 cmd.Parameters.Add("@SiteCode", SqlDbType.NVarChar, 30).Value = siteCode;
-                cmd.Parameters.Add("@HandlingUnitQrPayload", SqlDbType.NVarChar, 120).Value = qrPayload;
+                cmd.Parameters.Add("@HandlingUnitQrPayload", SqlDbType.NVarChar, PCTP.Shared.Labels.FvnLabelCodec.MaxQrLength).Value = qrPayload;
             });
         }
 
@@ -126,7 +126,7 @@ namespace PCTP.Modules.MesPlanning
                 cmd.CommandType = CommandType.StoredProcedure;
                 cmd.CommandTimeout = 60;
                 cmd.Parameters.Add("@VoucherLineId", SqlDbType.BigInt).Value = voucherLineId;
-                cmd.Parameters.Add("@HandlingUnitQrPayload", SqlDbType.NVarChar, 120).Value = qrPayload;
+                cmd.Parameters.Add("@HandlingUnitQrPayload", SqlDbType.NVarChar, PCTP.Shared.Labels.FvnLabelCodec.MaxQrLength).Value = qrPayload;
                 cmd.Parameters.Add("@FromSlotId", SqlDbType.Int).Value = fromSlotId;
                 cmd.Parameters.Add("@ToSlotId", SqlDbType.Int).Value = toSlotId;
                 AddDecimal(cmd, "@Quantity", quantity);

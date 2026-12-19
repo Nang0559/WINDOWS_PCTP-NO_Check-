@@ -90,8 +90,8 @@ namespace PCTP.Modules.MesPlanning
             foreach (KeyValuePair<string, decimal> line in lines)
             {
                 string qr = (line.Key ?? string.Empty).Trim();
-                if (qr.Length == 0 || qr.Length > 120 || qr.IndexOf(';') >= 0 || qr.IndexOf('=') >= 0)
-                    throw new FormatException("QR thùng '" + qr + "' không dùng được trong tem ghép (trống, quá 120 ký tự hoặc chứa ';' / '=').");
+                if (qr.Length == 0 || qr.Length > PCTP.Shared.Labels.FvnLabelCodec.MaxQrLength || qr.IndexOf(';') >= 0 || qr.IndexOf('=') >= 0)
+                    throw new FormatException("QR thùng '" + qr + "' không dùng được trong tem ghép (trống, quá " + PCTP.Shared.Labels.FvnLabelCodec.MaxQrLength + " ký tự hoặc chứa ';' / '=').");
                 if (line.Value <= 0M) throw new FormatException("Số lượng lấy từ thùng " + qr + " phải lớn hơn 0.");
                 tokens.Add(qr + "=" + FormatQty(line.Value));
             }

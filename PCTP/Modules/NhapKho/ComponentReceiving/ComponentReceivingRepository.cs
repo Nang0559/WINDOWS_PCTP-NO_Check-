@@ -38,7 +38,7 @@ namespace PCTP.Modules.NhapKho.ComponentReceiving
                 command.CommandTimeout = 60;
                 command.Parameters.Add("@SiteCode", SqlDbType.NVarChar, 30).Value = request.SiteCode;
                 command.Parameters.Add("@ReceiptNo", SqlDbType.NVarChar, 80).Value = request.ReceiptNo;
-                command.Parameters.Add("@QrPayload", SqlDbType.NVarChar, 500).Value = request.QrPayload;
+                command.Parameters.Add("@QrPayload", SqlDbType.NVarChar, PCTP.Shared.Labels.FvnLabelCodec.MaxQrLength).Value = request.QrPayload;
                 var quantity = command.Parameters.Add("@Quantity", SqlDbType.Decimal);
                 quantity.Precision = 19;
                 quantity.Scale = 6;

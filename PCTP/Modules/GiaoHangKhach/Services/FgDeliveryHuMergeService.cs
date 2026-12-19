@@ -101,7 +101,7 @@ namespace PCTP.Modules.GiaoHangKhach.Services
 WHERE SiteCode=@Site AND QrPayload=@Qr AND IsFree=1", cn))
             {
                 cmd.Parameters.Add("@Site", SqlDbType.NVarChar, 30).Value = site;
-                cmd.Parameters.Add("@Qr", SqlDbType.NVarChar, 120).Value = (newQr ?? string.Empty).Trim();
+                cmd.Parameters.Add("@Qr", SqlDbType.NVarChar, PCTP.Shared.Labels.FvnLabelCodec.MaxQrLength).Value = (newQr ?? string.Empty).Trim();
                 new SqlDataAdapter(cmd).Fill(table);
             }
             if (table.Rows.Count != 1 || !string.Equals(Convert.ToString(table.Rows[0]["PartNo"]).Trim(), plan.PartNo, StringComparison.OrdinalIgnoreCase))

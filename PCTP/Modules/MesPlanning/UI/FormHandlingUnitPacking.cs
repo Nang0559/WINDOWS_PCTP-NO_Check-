@@ -128,7 +128,7 @@ namespace PCTP.Modules.MesPlanning.UI
                     cmd.Parameters.Add("@HandlingUnitType", SqlDbType.VarChar, 16).Value = "BOX";
                     cmd.Parameters.Add("@CreatedBy", SqlDbType.NVarChar, 128).Value = Actor;
                     var id = cmd.Parameters.Add("@HandlingUnitId", SqlDbType.BigInt); id.Direction = ParameterDirection.Output;
-                    var qr = cmd.Parameters.Add("@QrPayload", SqlDbType.NVarChar, 120); qr.Direction = ParameterDirection.Output;
+                    var qr = cmd.Parameters.Add("@QrPayload", SqlDbType.NVarChar, PCTP.Shared.Labels.FvnLabelCodec.MaxQrLength); qr.Direction = ParameterDirection.Output;
                     cn.Open(); cmd.ExecuteNonQuery();
                     _activeHandlingUnitId = Convert.ToInt64(id.Value, CultureInfo.InvariantCulture);
                     _status.Text = "Thùng mới: " + Convert.ToString(qr.Value, CultureInfo.InvariantCulture) + " — nhập PartNo + LotNo rồi chọn THÊM LOT VÀO THÙNG.";

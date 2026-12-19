@@ -39,7 +39,7 @@ namespace PCTP.Modules.MesPlanning
             DataTable t = Query("MES.usp_FVN_LotPlan_CheckScan", cmd =>
             {
                 cmd.Parameters.Add("@LotPlanId", SqlDbType.BigInt).Value = planId;
-                cmd.Parameters.Add("@QrPayload", SqlDbType.NVarChar, 120).Value = qr ?? string.Empty;
+                cmd.Parameters.Add("@QrPayload", SqlDbType.NVarChar, PCTP.Shared.Labels.FvnLabelCodec.MaxQrLength).Value = qr ?? string.Empty;
             });
             if (t.Rows.Count != 1) throw new InvalidOperationException("Không nhận được kết quả kiểm tra tem.");
             return t.Rows[0];
@@ -50,7 +50,7 @@ namespace PCTP.Modules.MesPlanning
             Query("MES.usp_FVN_LotPlan_RecordScan", cmd =>
             {
                 cmd.Parameters.Add("@LotPlanId", SqlDbType.BigInt).Value = planId;
-                cmd.Parameters.Add("@QrPayload", SqlDbType.NVarChar, 120).Value = qr;
+                cmd.Parameters.Add("@QrPayload", SqlDbType.NVarChar, PCTP.Shared.Labels.FvnLabelCodec.MaxQrLength).Value = qr;
                 cmd.Parameters.Add("@ActorCode", SqlDbType.NVarChar, 128).Value = Actor();
             });
         }
@@ -135,13 +135,13 @@ namespace PCTP.Modules.MesPlanning
                 {
                     cmd.Parameters.Add("@LotPlanId", SqlDbType.BigInt).Value = planId;
                     cmd.Parameters.Add("@BoxNo", SqlDbType.Int).Value = no;
-                    cmd.Parameters.Add("@ResultQr", SqlDbType.NVarChar, 120).Value = qr;
+                    cmd.Parameters.Add("@ResultQr", SqlDbType.NVarChar, PCTP.Shared.Labels.FvnLabelCodec.MaxQrLength).Value = qr;
                 });
             }
             Query("MES.usp_FVN_LotPlan_Link", cmd =>
             {
                 cmd.Parameters.Add("@LotPlanId", SqlDbType.BigInt).Value = planId;
-                cmd.Parameters.Add("@ResultQr", SqlDbType.NVarChar, 120).Value = results[0];
+                cmd.Parameters.Add("@ResultQr", SqlDbType.NVarChar, PCTP.Shared.Labels.FvnLabelCodec.MaxQrLength).Value = results[0];
             });
             return string.Join(Environment.NewLine, results);
         }

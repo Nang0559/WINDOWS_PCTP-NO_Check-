@@ -110,7 +110,7 @@ ORDER BY CASE la.AreaCode WHEN 'PART' THEN 0 WHEN 'WIP' THEN 1 ELSE 2 END,b.Loca
             {
                 cmd.CommandType=CommandType.StoredProcedure;
                 cmd.Parameters.Add("@SiteCode",SqlDbType.NVarChar,30).Value=site;
-                cmd.Parameters.Add("@HandlingUnitQrPayload",SqlDbType.NVarChar,120).Value=qrPayload;
+                cmd.Parameters.Add("@HandlingUnitQrPayload",SqlDbType.NVarChar,PCTP.Shared.Labels.FvnLabelCodec.MaxQrLength).Value=qrPayload;
                 var dt=new DataTable(); using(var da=new SqlDataAdapter(cmd)) da.Fill(dt);
                 AttachOpenCombineHold(cn,dt,site,qrPayload);
                 return dt;
@@ -137,7 +137,7 @@ ELSE
             using(var cmd=new SqlCommand(sql,cn))
             {
                 cmd.Parameters.Add("@SiteCode",SqlDbType.NVarChar,30).Value=site;
-                cmd.Parameters.Add("@Qr",SqlDbType.NVarChar,120).Value=qrPayload;
+                cmd.Parameters.Add("@Qr",SqlDbType.NVarChar,PCTP.Shared.Labels.FvnLabelCodec.MaxQrLength).Value=qrPayload;
                 using(var da=new SqlDataAdapter(cmd)) da.Fill(hold);
             }
             if(hold.Rows.Count==0) return;
@@ -158,7 +158,7 @@ ELSE
             {
                 cmd.CommandType=CommandType.StoredProcedure;
                 cmd.Parameters.Add("@SiteCode",SqlDbType.NVarChar,30).Value=site;
-                cmd.Parameters.Add("@HandlingUnitQrPayload",SqlDbType.NVarChar,120).Value=qrPayload;
+                cmd.Parameters.Add("@HandlingUnitQrPayload",SqlDbType.NVarChar,PCTP.Shared.Labels.FvnLabelCodec.MaxQrLength).Value=qrPayload;
                 var dt=new DataTable(); using(var da=new SqlDataAdapter(cmd)) da.Fill(dt); return dt;
             }
         }
@@ -180,7 +180,7 @@ ELSE
             {
                 cmd.CommandType=CommandType.StoredProcedure; cmd.CommandTimeout=90;
                 cmd.Parameters.Add("@SiteCode",SqlDbType.NVarChar,30).Value=site;
-                cmd.Parameters.Add("@SourceQrPayload",SqlDbType.NVarChar,120).Value=sourceQr;
+                cmd.Parameters.Add("@SourceQrPayload",SqlDbType.NVarChar,PCTP.Shared.Labels.FvnLabelCodec.MaxQrLength).Value=sourceQr;
                 var qty=cmd.Parameters.Add("@SplitQty",SqlDbType.Decimal); qty.Precision=19; qty.Scale=6; qty.Value=splitQty;
                 cmd.Parameters.Add("@Reason",SqlDbType.NVarChar,400).Value=reason;
                 cmd.Parameters.Add("@ActorCode",SqlDbType.NVarChar,128).Value=user;
@@ -226,7 +226,7 @@ ELSE
             return Fill("MES.usp_FVN_ComponentHU_SplitMulti",p=>
             {
                 p.Add("@SiteCode",SqlDbType.NVarChar,30).Value=site;
-                p.Add("@SourceQrPayload",SqlDbType.NVarChar,120).Value=sourceQr;
+                p.Add("@SourceQrPayload",SqlDbType.NVarChar,PCTP.Shared.Labels.FvnLabelCodec.MaxQrLength).Value=sourceQr;
                 p.Add("@QuantityList",SqlDbType.NVarChar,400).Value=quantityList;
                 p.Add("@Reason",SqlDbType.NVarChar,400).Value=reason;
                 p.Add("@ActorCode",SqlDbType.NVarChar,128).Value=user;
@@ -300,7 +300,7 @@ ELSE
                 cmd.Parameters.Add("@SiteCode",SqlDbType.NVarChar,30).Value=site;
                 cmd.Parameters.Add("@IssueNo",SqlDbType.NVarChar,80).Value=issueNo;
                 cmd.Parameters.Add("@ComponentDemandLineId",SqlDbType.BigInt).Value=demandLineId;
-                cmd.Parameters.Add("@HandlingUnitQrPayload",SqlDbType.NVarChar,120).Value=qrPayload;
+                cmd.Parameters.Add("@HandlingUnitQrPayload",SqlDbType.NVarChar,PCTP.Shared.Labels.FvnLabelCodec.MaxQrLength).Value=qrPayload;
                 cmd.Parameters.Add("@FromSlotId",SqlDbType.Int).Value=fromSlot;
                 cmd.Parameters.Add("@ToSlotId",SqlDbType.Int).Value=toSlot;
                 var p=cmd.Parameters.Add("@Quantity",SqlDbType.Decimal); p.Precision=19;p.Scale=6;p.Value=qty;

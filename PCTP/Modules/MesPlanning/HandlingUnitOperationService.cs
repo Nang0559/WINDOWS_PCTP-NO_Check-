@@ -447,7 +447,7 @@ ORDER BY OperationId;",
         {
             DataTable resolved = Query("MES.usp_FVN_HandlingUnit_ResolveQr", cmd =>
             {
-                cmd.Parameters.Add("@QrPayload", SqlDbType.NVarChar, 500).Value = qr.Trim();
+                cmd.Parameters.Add("@QrPayload", SqlDbType.NVarChar, PCTP.Shared.Labels.FvnLabelCodec.MaxQrLength).Value = qr.Trim();
                 cmd.Parameters.Add("@SiteCode", SqlDbType.NVarChar, 30).Value = site.Trim();
             });
             DataRow hu = resolved.Rows.Cast<DataRow>().FirstOrDefault(r => string.Equals(Text(r, "MatchKind"), "HU", StringComparison.Ordinal));
@@ -664,7 +664,7 @@ FROM MES.FVN_MaterialLot ml WHERE ml.MaterialLotId=@MaterialLotId;",
                     cmd.Parameters.Add("@LabelTemplateCode", SqlDbType.NVarChar, 80).Value = template.Trim();
                     cmd.Parameters.Add("@LabelTemplateVersion", SqlDbType.NVarChar, 40).Value = version.Trim();
                     var h = cmd.Parameters.Add("@HandlingUnitId", SqlDbType.BigInt); h.Direction = ParameterDirection.Output;
-                    var p = cmd.Parameters.Add("@QrPayload", SqlDbType.NVarChar, 120); p.Direction = ParameterDirection.Output;
+                    var p = cmd.Parameters.Add("@QrPayload", SqlDbType.NVarChar, PCTP.Shared.Labels.FvnLabelCodec.MaxQrLength); p.Direction = ParameterDirection.Output;
                     using (var adapter = new SqlDataAdapter(cmd)) adapter.Fill(sets);
 
                     // Proc có thể trả nhiều result set (kể cả của usp_FVN_LabelPrint_Request) nên không được chỉ đọc bảng đầu tiên:
