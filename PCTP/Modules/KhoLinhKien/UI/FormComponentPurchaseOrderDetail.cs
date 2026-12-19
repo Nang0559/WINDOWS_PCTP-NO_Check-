@@ -189,6 +189,15 @@ namespace PCTP.Modules.KhoLinhKien.UI
             var merge = new SimpleButton { Text="GHÉP CÁC HU ĐÃ CHỌN", Width=210, Height=34 };
             merge.Click += (s,e) => { try { MergeSelectedHu(_splitView); } catch(Exception ex) { XtraMessageBox.Show(this,ex.Message,"Ghép HU",MessageBoxButtons.OK,MessageBoxIcon.Warning); } };
             var lifecycle = new SimpleButton { Text="SỔ VÒNG ĐỜI / LINEAGE", Width=210, Height=34 };
+            var huSession = UserSession.Current;
+            bool canHuTransform = huSession != null
+                && huSession.HasPermission("HU.COMPONENT", "CREATE")
+                && huSession.HasPermission("HU.COMPONENT", "PRINT")
+                && huSession.HasDataScope("HU.COMPONENT", "SITE", _site, _site);
+            split.Enabled = canHuTransform;
+            merge.Enabled = canHuTransform;
+            lifecycle.Enabled = huSession != null && huSession.HasPermission("HU.COMPONENT", "VIEW")
+                && huSession.HasDataScope("HU.COMPONENT", "SITE", _site, _site);
             lifecycle.Click += (s,e) => OpenHuLifecycle();
             var refresh = new SimpleButton { Text="TẢI LẠI", Width=105, Height=34 };
             refresh.Click += (s,e) => Reload();
