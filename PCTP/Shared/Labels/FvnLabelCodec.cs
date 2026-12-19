@@ -64,7 +64,7 @@ namespace PCTP.Shared.Labels
         public const string Prefix = "FVN|";
         public const string Schema = "FVN";
         public const int Version = 3;
-        /// <summary>Độ dài tối đa chuỗi QR = 850 ký tự (nvarchar(850) = 1700 byte, giới hạn khoá index nonclustered/UNIQUE của SQL Server). Payload v3 tối đa lý thuyết ~759 ký tự, điển hình ~270; cột/tham số 120 cũ KHÔNG đủ. Đổi giá trị này phải đổi cả migration 373.</summary>
+        /// <summary>Độ dài tối đa chuỗi QR = 850 ký tự (nvarchar(850) = 1700 byte, giới hạn khoá index nonclustered/UNIQUE của SQL Server). Payload v3 tối đa lý thuyết ~759 ký tự, điển hình ~270; cột/tham số 120 cũ KHÔNG đủ. Đổi giá trị này phải đổi cả @QrWidth trong migration 375 (FvnQrV3ColumnWidth).</summary>
         public const int MaxQrLength = 850;
 
         public const string CategoryComponent = "COMPONENT";
