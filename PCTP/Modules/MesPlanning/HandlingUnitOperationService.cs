@@ -207,7 +207,6 @@ ORDER BY MES.ufn_FVN_FgLotFifoKey(ml.LotNo),ml.LotNo,c.MaterialLotId;",
 
             Source src = ResolveSource(site, sourceQr);
             DemandHuPermission(site, src.LotType, "CREATE");
-            if (src.LotType != "FG") throw new InvalidOperationException("Tách theo LOT nhiều phần chỉ áp dụng cho HU thành phẩm.");
             foreach (LotLine l in src.Lines)
             {
                 decimal total = parts.Sum(p => p.ContainsKey(l.MaterialLotId) ? p[l.MaterialLotId] : 0m);
