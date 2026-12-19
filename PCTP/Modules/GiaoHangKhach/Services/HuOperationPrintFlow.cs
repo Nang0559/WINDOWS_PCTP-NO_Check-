@@ -24,6 +24,7 @@ namespace PCTP.Modules.GiaoHangKhach.Services
         public static bool PrintAndPost(string site, HandlingUnitOperationDraft draft, string template, DataTable labelData, string what)
         {
             if (draft == null || draft.Outputs.Count == 0) throw new InvalidOperationException("Chứng từ không có HU đầu ra.");
+            HandlingUnitOperationService.DemandPrintPermission(draft.OperationId);
             List<HandlingUnitOperationOutput> toPrint = draft.Outputs.Where(o => o.PendingPrintId.HasValue).ToList();
             if (toPrint.Count > 0)
             {
