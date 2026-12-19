@@ -624,7 +624,7 @@ public sealed class MainForm : Form
     {
         var directory = new DirectoryInfo(AppContext.BaseDirectory);
         for (var i = 0; i < 12 && directory != null; i++, directory = directory.Parent)
-            if (File.Exists(Path.Combine(directory.FullName, "WINDOWS_PCTP(NO_Check).sln")))
+            if (File.Exists(Path.Combine(directory.FullName, "FVNMESSYS.sln")))
                 return directory.FullName;
         return Directory.GetCurrentDirectory();
     }

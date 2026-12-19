@@ -4,7 +4,7 @@ Gửi sự kiện MOVE (PART → FG) từ `MES.FVN_CustomerOrderPartIfsMoveOutbo
 
 1. Áp dụng migration 264, 265, 266, 267 trong `FVN_PCTP`.
 2. Sao chép `App.config.example` thành `App.config`, điền `FVN_PCTP` và `IFS_MOVE_URL` (+ token).
-3. `dotnet sln "WINDOWS_PCTP(NO_Check).sln" add PCTP.IfsOutboxWorker/PCTP.IfsOutboxWorker.csproj`
+3. `dotnet sln "FVNMESSYS.sln" add PCTP.IfsOutboxWorker/PCTP.IfsOutboxWorker.csproj`
 4. Chạy `PCTP.IfsOutboxWorker.exe` (liên tục) hoặc `--once` (Task Scheduler).
 
 Hợp đồng gửi: POST JSON (xem `IfsHttpMoveClient.BuildPayload`), header `Idempotency-Key = EventKey`.

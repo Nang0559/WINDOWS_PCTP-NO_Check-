@@ -42,40 +42,33 @@ jobs:
           }
           Write-Host 'PASS: DB57 acceptance credentials are configured; target validation occurs in the gate runner.'
 
-      - name: Add MSBuild to PATH
-        uses: microsoft/setup-msbuild@v2
-
-      - name: Setup NuGet CLI
-        uses: NuGet/setup-nuget@v2
+      - name: Setup .NET 10 SDK
+        uses: actions/setup-dotnet@v4
         with:
-          nuget-version: 6.x
+          dotnet-version: 10.0.x
 
-      - name: Restore PCTP dependencies
+      - name: Build PCTP.exe (.NET 10)
         shell: powershell -NoProfile -ExecutionPolicy Bypass -Command ". '{0}'"
         run: |
-          nuget restore PCTP\packages.config -PackagesDirectory packages -NonInteractive -Verbosity normal
+          dotnet restore PCTP\PCTP.Net10.csproj --verbosity minimal
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          if (-not (Test-Path 'packages\EntityFramework.6.6.0-preview1-final\build\EntityFramework.props')) { throw 'Required Entity Framework build props missing.' }
-
-      - name: Build PCTP.exe
-        shell: powershell -NoProfile -ExecutionPolicy Bypass -Command ". '{0}'"
-        run: |
-          msbuild PCTP\PCTP.csproj -p:Configuration=Debug -p:Platform=AnyCPU -p:SignManifests=false -p:GenerateManifests=false -p:ManifestCertificateThumbprint= -v:m
+          dotnet build PCTP\PCTP.Net10.csproj --configuration Debug --no-restore --verbosity minimal
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          if (-not (Test-Path 'PCTP\bin\Debug\PCTP.exe')) { throw 'PCTP.exe was not produced.' }
+          if (-not (Test-Path 'PCTP\bin-net10\Debug\net10.0-windows\PCTP.exe')) { throw 'PCTP.exe was not produced.' }
+          if (-not (Test-Path 'PCTP\bin-net10\Debug\net10.0-windows\PCTP.exe.config')) { throw 'PCTP.exe.config was not produced.' }
 
       - name: Redirect all application SQL connections to DB57
         shell: powershell -NoProfile -ExecutionPolicy Bypass -Command ". '{0}'"
-        run: .\PCTP.QC.UI\Set-PctpDb57ConnectionStrings.ps1 -ConfigPath "$PWD\PCTP\bin\Debug\PCTP.exe.config"
+        run: .\PCTP.QC.UI\Set-PctpDb57ConnectionStrings.ps1 -ConfigPath "$PWD\PCTP\bin-net10\Debug\net10.0-windows\PCTP.exe.config"
       - name: G5 - UI navigation against DB57
         id: g5
         shell: powershell -NoProfile -ExecutionPolicy Bypass -Command ". '{0}'"
-        run: .\PCTP.QC.UI\Invoke-PctpQcGates.ps1 -Gate G5 -ExePath "$PWD\PCTP\bin\Debug\PCTP.exe" -LiveDb57 -SqlUser $env:PCTP_QC_SQL_USER
+        run: .\PCTP.QC.UI\Invoke-PctpQcGates.ps1 -Gate G5 -ExePath "$PWD\PCTP\bin-net10\Debug\net10.0-windows\PCTP.exe" -LiveDb57 -SqlUser $env:PCTP_QC_SQL_USER
 
       - name: G6 - DB57 business journeys (seed -> UI -> SQL assert -> cleanup)
         id: g6
         shell: powershell -NoProfile -ExecutionPolicy Bypass -Command ". '{0}'"
-        run: .\PCTP.QC.UI\Invoke-PctpQcGates.ps1 -Gate G6 -ExePath "$PWD\PCTP\bin\Debug\PCTP.exe" -LiveDb57 -SqlUser $env:PCTP_QC_SQL_USER -AllowMutations
+        run: .\PCTP.QC.UI\Invoke-PctpQcGates.ps1 -Gate G6 -ExePath "$PWD\PCTP\bin-net10\Debug\net10.0-windows\PCTP.exe" -LiveDb57 -SqlUser $env:PCTP_QC_SQL_USER -AllowMutations
 
       - name: Upload DB57 acceptance evidence
         if: always()

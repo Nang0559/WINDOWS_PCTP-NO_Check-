@@ -6,10 +6,8 @@ on:
       - feature/mes-product-genealogy-timeline
     paths:
       - 'PCTP/**'
-      - 'CONNECTSQL/**'
-      - 'WINDOWS_PCTP/**'
-      - 'WINDOWS_PCTP(NO_Check).sln'
-      - 'packages.config'
+      - 'PCTP.QC.Tests/**'
+      - 'FVNMESSYS.sln'
       - '.github/workflows/pctp-mes-self-hosted-build.yml'
   workflow_dispatch:
 
@@ -41,22 +39,21 @@ jobs:
           Write-Host "Workspace: $env:GITHUB_WORKSPACE"
           if ($env:RUNNER_OS -ne 'Windows') { throw 'This build requires the Windows self-hosted runner.' }
 
-      - name: Setup MSBuild
-        uses: microsoft/setup-msbuild@v2
+      - name: Setup .NET 10 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
 
-      - name: Setup NuGet
-        uses: NuGet/setup-nuget@v2
-
-      - name: Restore solution packages
+      - name: Restore PCTP.Net10
         shell: powershell
         run: |
-          nuget restore "WINDOWS_PCTP(NO_Check).sln" -NonInteractive
+          dotnet restore "PCTP/PCTP.Net10.csproj" --verbosity minimal
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-      - name: Build PCTP WinForms application
+      - name: Build PCTP WinForms application (.NET 10)
         shell: powershell
         run: |
-          msbuild "PCTP/PCTP.csproj" /m /p:Configuration=Release /p:Platform=AnyCPU /p:RestorePackages=false /verbosity:minimal
+          dotnet build "PCTP/PCTP.Net10.csproj" --configuration Release --no-restore --verbosity minimal
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Upload build output
@@ -64,6 +61,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: pctp-mes-build-${{ github.run_number }}
-          path: PCTP/bin/Release/**
+          path: PCTP/bin-net10/Release/**
           if-no-files-found: warn
           retention-days: 7

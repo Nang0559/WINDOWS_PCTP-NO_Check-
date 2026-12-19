@@ -24,16 +24,16 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-      - name: Setup MSBuild
-        uses: microsoft/setup-msbuild@v2
-      - name: Setup NuGet
-        uses: NuGet/setup-nuget@v2
-      - name: Restore packages
+      - name: Setup .NET 10 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Restore solution
         shell: pwsh
-        run: nuget restore "WINDOWS_PCTP(NO_Check).sln"
-      - name: Build PCTP
+        run: dotnet restore FVNMESSYS.sln --verbosity minimal
+      - name: Build solution
         shell: pwsh
-        run: msbuild "WINDOWS_PCTP(NO_Check).sln" /m /p:Configuration=Release /p:Platform="Any CPU" /p:RestorePackages=false
+        run: dotnet build FVNMESSYS.sln --configuration Release --no-restore --verbosity minimal
       - name: Verify delivery architecture boundaries
         shell: pwsh
         run: |
