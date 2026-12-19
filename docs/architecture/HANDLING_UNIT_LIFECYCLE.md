@@ -13,7 +13,7 @@ FVN Label Service quản lý một mô hình Handling Unit thống nhất cho li
 - InventoryBalance/ledger là nguồn số lượng tồn; HU là đối tượng đóng gói/truy xuất.
 - Tách một HU phải tạo HU đầu ra mới; không sửa giảm quantity trực tiếp trên HU nguồn.
 - REPRINT giữ nguyên LabelId và payload; chỉ tạo print event mới.
-- Không hỗ trợ parser, writer, backfill hay mapping tương thích QR PCTP cũ. Mọi QR được phát hành/chấp nhận phải theo FVN3 contract.
+- Không hỗ trợ parser, writer, backfill hay mapping tương thích QR PCTP cũ. Mọi QR được phát hành/chấp nhận phải theo envelope `FVN|<Base64URL(JSON)>`, với `schema: "FVN"` và `version: 3`.
 
 ## 2. Định danh và nội dung HU
 
@@ -59,7 +59,7 @@ Không module nào tự cấp LabelId, tự tạo QR, tự viết split/merge ho
 ## 7. Điều kiện nghiệm thu
 
 1. Mỗi HU chỉ có một Site/PartNo/MaterialLotId.
-2. Mỗi HU có LabelId duy nhất và payload FVN3 hợp lệ.
+2. Mỗi HU có LabelId duy nhất và payload FVN hợp lệ (`schema: "FVN"`, `version: 3`); payload phân biệt COMPONENT/WIP/FG bằng `labelCategory`.
 3. ORIGINAL tạo identity mới; REPRINT giữ LabelId/payload.
 4. Split/Merge tạo output identity mới, retire nguồn và bảo toàn quantity theo LOT.
 5. Merge khác LOT bị từ chối.
@@ -68,7 +68,7 @@ Không module nào tự cấp LabelId, tự tạo QR, tự viết split/merge ho
 8. Concurrent operations không thể POST đồng thời trên cùng HU.
 9. Pack/unpack chỉ thay quan hệ cha-con.
 10. Split/merge thuần bao gói không thay đổi inventory.
-11. QR không theo FVN3 contract bị từ chối; không fallback sang parser khác.
+11. QR không theo FVN contract bị từ chối; không fallback sang parser khác.
 12. Audit history và lineage đầy đủ.
 
 ## 8. Tham chiếu
