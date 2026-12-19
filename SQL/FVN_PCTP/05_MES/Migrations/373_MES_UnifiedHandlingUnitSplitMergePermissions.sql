@@ -13,6 +13,8 @@ IF OBJECT_ID(N'SEC.FunctionCatalog', N'U') IS NULL
    OR OBJECT_ID(N'MES.FVN_SchemaMigration', N'U') IS NULL
     THROW 59101, N'Missing RBAC or migration registry objects; apply security foundation first.', 1;
 IF EXISTS (SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion = '373') RETURN;
+IF NOT EXISTS (SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion = '372')
+    THROW 59102, N'Migration 372 must be completed before migration 373.', 1;
 
 BEGIN TRY
     BEGIN TRANSACTION;
