@@ -4,7 +4,7 @@
  Keep the one-LOT-per-source-HU and exact source-content guards from migration 315.
  Applies to FG and component HU merges using the same pack-spec resolution as C#.
  SQL Server 2016 compatible. Forward-only schema/data-safe patch with exact backups.
- Requires migration 371 (and therefore the HU lifecycle cutover chain).
+ Requires migration 315 (objects it creates are patched here) and migration 371 (and therefore the HU lifecycle cutover chain).
 */
 SET NOCOUNT ON;
 SET XACT_ABORT ON;
@@ -15,15 +15,24 @@ IF DB_NAME()<>N'FVN_PCTP' THROW 65200,N'Migration 372 chỉ chạy trong FVN_PCT
 IF EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='372') RETURN;
 IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='371')
  THROW 65201,N'Cần áp dụng migration 371 trước migration 372.',1;
-IF OBJECT_ID(N'MES.usp_FVN_HandlingUnitOperation_AddLine',N'P') IS NULL
- OR OBJECT_ID(N'MES.FVN_HandlingUnitOperationLine',N'U') IS NULL
- OR OBJECT_ID(N'MES.FVN_HandlingUnitOperation',N'U') IS NULL
- OR OBJECT_ID(N'MES.FVN_HandlingUnitContent',N'U') IS NULL
- OR OBJECT_ID(N'MES.FVN_MaterialLot',N'U') IS NULL
- OR OBJECT_ID(N'MES.FVN_HandlingUnitMergeSourceGuardBackup',N'U') IS NULL
- OR OBJECT_ID(N'MES.tr_FVN_HUOperation_MergeSourceGuard',N'TR') IS NULL
- OR OBJECT_ID(N'MES.tr_FVN_HUOperation_MergePostGuard',N'TR') IS NULL
- THROW 65203,N'Thiếu procedure, bảng backup hoặc trigger migration 315.',1;
+/* Báo đúng đối tượng nào thiếu thay vì một thông báo chung. 372 vá chồng lên 315, nên 315 phải đã chạy đủ. */
+DECLARE @Missing nvarchar(1500)=N'', @Msg nvarchar(2000);
+IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='315') SET @Missing+=N' [chưa ghi nhận migration 315]';
+IF OBJECT_ID(N'MES.usp_FVN_HandlingUnitOperation_AddLine',N'P') IS NULL SET @Missing+=N' [proc usp_FVN_HandlingUnitOperation_AddLine]';
+IF OBJECT_ID(N'MES.FVN_HandlingUnitOperationLine',N'U') IS NULL SET @Missing+=N' [bảng FVN_HandlingUnitOperationLine]';
+IF OBJECT_ID(N'MES.FVN_HandlingUnitOperation',N'U') IS NULL SET @Missing+=N' [bảng FVN_HandlingUnitOperation]';
+IF OBJECT_ID(N'MES.FVN_HandlingUnitContent',N'U') IS NULL SET @Missing+=N' [bảng FVN_HandlingUnitContent]';
+IF OBJECT_ID(N'MES.FVN_MaterialLot',N'U') IS NULL SET @Missing+=N' [bảng FVN_MaterialLot]';
+IF OBJECT_ID(N'MES.FVN_HandlingUnitMergeSourceGuardBackup',N'U') IS NULL SET @Missing+=N' [bảng backup FVN_HandlingUnitMergeSourceGuardBackup của 315]';
+IF OBJECT_ID(N'MES.tr_FVN_HUOperation_MergeSourceGuard',N'TR') IS NULL SET @Missing+=N' [trigger tr_FVN_HUOperation_MergeSourceGuard của 315]';
+IF OBJECT_ID(N'MES.tr_FVN_HUOperation_MergePostGuard',N'TR') IS NULL SET @Missing+=N' [trigger tr_FVN_HUOperation_MergePostGuard của 315]';
+IF @Missing<>N''
+BEGIN
+    SET @Msg=N'Thiếu migration 315 hoặc đối tượng của nó:'+@Missing
+        +N'. Chạy Diagnostics/372_PRECHECK_READONLY.sql để xem chuỗi migration còn thiếu. Nếu 315 chưa ghi nhận: chạy 315_MES_HandlingUnitMergeSourceLotGuard.sql (cần 300, 308, 313, 314) rồi chạy lại 372. '
+        +N'Nếu 315 đã ghi nhận nhưng thiếu đối tượng: chạy Rollback/315_ROLLBACK.sql, chạy lại 315, rồi 372.';
+    THROW 65203,@Msg,1;
+END;
 IF OBJECT_ID(N'MES.FVN_HandlingUnitMergeSourceGuard372Backup',N'U') IS NOT NULL
  THROW 65204,N'Đã tồn tại backup migration 372; dừng để đối soát.',1;
 
