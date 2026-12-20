@@ -126,11 +126,20 @@ BEGIN TRY
       AND o.object_id NOT IN(SELECT ObjId FROM @Drop)
       AND o.name NOT LIKE N'usp[_]FVN[_]QrCutover[_]%' AND o.name NOT IN(N'ufn_FVN_QrV3Check',N'tr_FVN_HandlingUnit_QrV3Only')
       AND CHARINDEX(d.Bare,m.definition)>0;
-    IF EXISTS(SELECT 1 FROM #Dep) AND ISNULL(@Ign,0)=0
-    BEGIN
-        SELECT ModuleName,ReferencesObject FROM #Dep ORDER BY ModuleName,ReferencesObject;
-        THROW 66790,N'380 DỪNG: còn module SQL khác dùng đối tượng kiến trúc cũ (danh sách ở result set trên). Viết lại chúng theo FvnLabelIssuer/HandlingUnitOperation, hoặc đặt MES.FVN_PurgeControl.IgnoreDependents=1 để xóa bất chấp.',1;
-    END;
+    /* ---------- 1b. Purge an toàn theo từng lớp ----------
+       Không ép xóa đối tượng còn được module đang hoạt động tham chiếu.
+       Các đối tượng đó được DEFER, giữ nguyên để module hiện hữu tiếp tục chạy;
+       migration 382+ sẽ thay module phụ thuộc bằng HU/LabelId/HandlingUnitOperation
+       rồi mới purge phần còn lại. IgnoreDependents không được dùng làm đường tắt. */
+    DECLARE @Deferred TABLE(Seq int NOT NULL,Kind varchar(10) NOT NULL,Name nvarchar(300) NOT NULL);
+    INSERT @Deferred(Seq,Kind,Name)
+    SELECT d.Seq,d.Kind,d.Name
+    FROM @Drop d
+    WHERE EXISTS(SELECT 1 FROM #Dep x WHERE x.ReferencesObject=d.Bare);
+
+    DELETE d
+    FROM @Drop d
+    WHERE EXISTS(SELECT 1 FROM @Deferred x WHERE x.Name=d.Name AND x.Kind=d.Kind);
 
     /* ---------- 2. Sao lưu định nghĩa module sẽ xóa ---------- */
     INSERT MES.FVN_Purge379Backup(ObjectName,ObjectKind,DefinitionBefore)
@@ -162,10 +171,13 @@ BEGIN TRY
     CLOSE dc; DEALLOCATE dc;
 
     IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='380')
-        INSERT MES.FVN_SchemaMigration(MigrationVersion,MigrationName) VALUES('380',N'FVN purge legacy QR/tem/split-merge architecture (fail-closed)');
+        INSERT MES.FVN_SchemaMigration(MigrationVersion,MigrationName) VALUES('380',N'FVN safe staged purge: remove unreferenced legacy objects; defer referenced objects until dependent modules are migrated');
     COMMIT TRANSACTION;
     SELECT Kind,Name FROM @Drop ORDER BY Seq;
-    SELECT COUNT(*) AS ObjectsDropped,(SELECT COUNT(*) FROM #Dep) AS DependentsIgnored FROM @Drop;
+    SELECT COUNT(*) AS ObjectsDropped,(SELECT COUNT(*) FROM @Deferred) AS ObjectsDeferred FROM @Drop;
+    SELECT x.Name,x.Kind,d.ModuleName
+    FROM @Deferred x JOIN #Dep d ON d.ReferencesObject=PARSENAME(x.Name,1)
+    ORDER BY x.Seq,d.ModuleName;
 END TRY
 BEGIN CATCH
     IF XACT_STATE()<>0 ROLLBACK TRANSACTION;
