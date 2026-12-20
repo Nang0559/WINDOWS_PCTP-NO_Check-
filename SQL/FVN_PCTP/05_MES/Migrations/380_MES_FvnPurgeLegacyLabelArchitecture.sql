@@ -43,7 +43,7 @@ BEGIN TRY
     INSERT @Drop(Seq,Kind,Name)
     SELECT v.Seq,v.Kind,v.Name FROM (VALUES
         (1,'trigger',N'MES.tr_FVN_MaterialLot_NoMergedPrefix'),
-        (2,'trigger',N'MES.tr_FVN_MergedLot_NoReLotClash'),
+        (2,'trigger',N'MES.tr_FVN_MergedLot_NoRealLotClash'),
         (3,'view',N'MES.vw_FVN_LotTemLedger'),
         (4,'view',N'MES.vw_FVN_HandlingUnitLegacyEvidence'),
         (5,'proc',N'MES.usp_FVN_Tem_NextTemNo'),

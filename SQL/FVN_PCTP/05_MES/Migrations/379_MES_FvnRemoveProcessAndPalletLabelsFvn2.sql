@@ -4,9 +4,9 @@
         - MES.usp_FVN_ProductionWorkflow_Transition: bỏ 2 kiểm tra tem công đoạn (đóng lệnh khi còn tem RESERVED/PRINTED; READY khi chưa chuẩn bị tem).
         - MES.usp_FVN_ComponentLabel_Reserve: chỉ còn giữ chỗ tem LOT; nhánh PALLET thành không-thao-tác.
         - MES.usp_FVN_LabelPrint_Request: bỏ subject COMPONENT_PALLET.
-      Mốc không khớp đúng một lần (định nghĩa thật đã bị vá khác dự kiến) => THROW nêu thủ tục và mốc, TOÀN BỘ ROLLBACK, không đổi gì.
-      Sau khi sửa, định nghĩa không được còn nhắc tên bảng FVN2 (THROW 66816).
-   2. Quét mọi module còn lại: nếu còn module nào nhắc tới đối tượng sắp xóa => THROW 66817 kèm danh sách (không xóa gì).
+      v2: KIỂM TRA TRƯỚC, GOM MỌI VẤN ĐỀ. Mốc không khớp đúng một lần, module còn nhắc FVN2 sau khi cắt, module khác còn phụ thuộc đối tượng sắp xóa
+      => MỘT result set liệt kê hết (Kind/Module/Detail kèm đoạn định nghĩa thật) rồi THROW 66819; CHƯA GHI GÌ. (v1 dừng ở lỗi đầu tiên: 66812-66817.)
+   2. Quét mọi module còn lại: gộp vào bước kiểm tra trước (DEPENDENT_MODULE).
    3. Xóa: trigger LabelGate, 4 thủ tục ProductionLabel_*, 3 thủ tục ComponentPO_Pallet*, ComponentPallet_Lots, 4 bảng
       (FVN_ProductionLabelEvent, FVN_ProductionLabel, FVN_ComponentPalletLabelHistory, FVN_ComponentPallet). DỮ LIỆU CÁC BẢNG BỊ XÓA.
    Định nghĩa trước khi sửa/xóa lưu ở MES.FVN_Purge379Backup (ObjectKind 'procedit' = bản trước khi sửa). Rollback/379_ROLLBACK.sql.
@@ -34,9 +34,12 @@ BEGIN
     RETURN;
 END;
 BEGIN TRY
+    /* Kiểm tra điều kiện NGAY TRONG khối TRY: THROW ở batch riêng không chặn được các batch sau khi chạy cả file. */
+    IF DB_NAME()<>N'FVN_PCTP' THROW 66810,N'Migration 379 chỉ chạy trong FVN_PCTP.',1;
+    IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='378') THROW 66811,N'Cần migration 378 trước 379.',1;
     BEGIN TRANSACTION;
 
-    /* ---------- 1. Sửa module phụ thuộc theo mốc chuỗi trên định nghĩa thật ---------- */
+    /* ---------- 1. KIỂM TRA TRƯỚC, KHÔNG GHI GÌ: gom MỌI vấn đề (mốc lệch, còn nhắc FVN2, module phụ thuộc) vào một result set ---------- */
     DECLARE @Mod TABLE(Module nvarchar(300) NOT NULL PRIMARY KEY,Forbid nvarchar(100) NOT NULL);
     INSERT @Mod(Module,Forbid) VALUES
         (N'MES.usp_FVN_ProductionWorkflow_Transition',N'FVN_ProductionLabel'),
@@ -74,57 +77,51 @@ BEGIN TRY
             N'SET @LegacyPrinted=1;',
             N'AND 1=0 SET @LegacyPrinted=1;');
 
-    DECLARE @m nvarchar(300),@f nvarchar(100),@def nvarchar(max),@id int,@seq int,@sm nvarchar(400),@em nvarchar(400),
-            @rp nvarchar(max),@s int,@e int,@pp int,@cp int,@msg nvarchar(2000);
-    DECLARE mc CURSOR LOCAL FAST_FORWARD FOR SELECT Module,Forbid FROM @Mod ORDER BY Module;
-    OPEN mc; FETCH NEXT FROM mc INTO @m,@f;
+    DECLARE @Work TABLE(Module nvarchar(300) NOT NULL PRIMARY KEY,Forbid nvarchar(100) NOT NULL,Def nvarchar(max) NULL);
+    DECLARE @Problem TABLE(Seq int IDENTITY(1,1) NOT NULL PRIMARY KEY,Kind varchar(24) NOT NULL,Module nvarchar(300) NULL,Detail nvarchar(2000) NULL);
+    DECLARE @m nvarchar(300),@def nvarchar(max),@seq int,@sm nvarchar(400),@em nvarchar(400),@rp nvarchar(max),
+            @s int,@e int,@h int,@pp int,@cp int,@msg nvarchar(2000),@f nvarchar(100);
+
+    INSERT @Work(Module,Forbid,Def) SELECT x.Module,x.Forbid,OBJECT_DEFINITION(OBJECT_ID(x.Module,N'P')) FROM @Mod x;
+    INSERT @Problem(Kind,Module,Detail)
+    SELECT 'MODULE_MISSING',Module,N'Không thấy thủ tục hoặc không đọc được định nghĩa.' FROM @Work WHERE Def IS NULL;
+
+    DECLARE ec CURSOR LOCAL FAST_FORWARD FOR
+        SELECT e.Seq,e.Module,e.StartM,e.EndM,e.Repl FROM @Edit e JOIN @Work w ON w.Module=e.Module WHERE w.Def IS NOT NULL ORDER BY e.Module,e.Seq;
+    OPEN ec; FETCH NEXT FROM ec INTO @seq,@m,@sm,@em,@rp;
     WHILE @@FETCH_STATUS=0
     BEGIN
-        SET @id=OBJECT_ID(@m,N'P');
-        IF @id IS NULL
-        BEGIN SET @msg=CONCAT(N'Không thấy thủ tục ',@m,N'.'); THROW 66812,@msg,1; END;
-        SET @def=OBJECT_DEFINITION(@id);
-        IF NOT EXISTS(SELECT 1 FROM MES.FVN_Purge379Backup WHERE ObjectName=@m AND ObjectKind=N'procedit')
-            INSERT MES.FVN_Purge379Backup(ObjectName,ObjectKind,DefinitionBefore) VALUES(@m,N'procedit',@def);
-
-        SET @seq=(SELECT MIN(Seq) FROM @Edit WHERE Module=@m);
-        WHILE @seq IS NOT NULL
+        SELECT @def=Def FROM @Work WHERE Module=@m;
+        SET @s=CHARINDEX(@sm COLLATE Latin1_General_100_BIN2,@def COLLATE Latin1_General_100_BIN2);
+        IF @s=0
         BEGIN
-            SELECT @sm=StartM,@em=EndM,@rp=Repl FROM @Edit WHERE Seq=@seq;
-            SET @s=CHARINDEX(@sm COLLATE Latin1_General_100_BIN2,@def COLLATE Latin1_General_100_BIN2);
-            IF @s=0
-            BEGIN
-                SET @msg=CONCAT(N'379 DỪNG: không thấy mốc sửa #',@seq,N' trong ',@m,N' (định nghĩa thật khác dự kiến). Mốc: ',LEFT(@sm,160));
-                THROW 66813,@msg,1;
-            END;
-            IF CHARINDEX(@sm COLLATE Latin1_General_100_BIN2,@def COLLATE Latin1_General_100_BIN2,@s+1)>0
-            BEGIN
-                SET @msg=CONCAT(N'379 DỪNG: mốc sửa #',@seq,N' xuất hiện nhiều lần trong ',@m,N'. Mốc: ',LEFT(@sm,160));
-                THROW 66814,@msg,1;
-            END;
+            SET @h=CHARINDEX(LEFT(@sm,30) COLLATE Latin1_General_100_BIN2,@def COLLATE Latin1_General_100_BIN2);
+            INSERT @Problem(Kind,Module,Detail) VALUES('EDIT_START_NOT_FOUND',@m,
+                CONCAT(N'Mốc #',@seq,N' không thấy. Mốc: ',LEFT(@sm,200),
+                       CASE WHEN @h>0 THEN N' | Định nghĩa thật tại đó: '+SUBSTRING(@def,@h,300) ELSE N' | Không thấy cả 30 ký tự đầu của mốc.' END));
+        END
+        ELSE IF CHARINDEX(@sm COLLATE Latin1_General_100_BIN2,@def COLLATE Latin1_General_100_BIN2,@s+1)>0
+            INSERT @Problem(Kind,Module,Detail) VALUES('EDIT_START_MULTIPLE',@m,CONCAT(N'Mốc #',@seq,N' xuất hiện nhiều lần. Mốc: ',LEFT(@sm,200)));
+        ELSE
+        BEGIN
             SET @e=CHARINDEX(@em COLLATE Latin1_General_100_BIN2,@def COLLATE Latin1_General_100_BIN2,@s);
             IF @e=0
-            BEGIN
-                SET @msg=CONCAT(N'379 DỪNG: không thấy mốc kết thúc của sửa #',@seq,N' trong ',@m,N'. Mốc: ',LEFT(@em,160));
-                THROW 66815,@msg,1;
-            END;
-            SET @def=STUFF(@def,@s,@e+LEN(@em)-@s,@rp);
-            SET @seq=(SELECT MIN(Seq) FROM @Edit WHERE Module=@m AND Seq>@seq);
+                INSERT @Problem(Kind,Module,Detail) VALUES('EDIT_END_NOT_FOUND',@m,
+                    CONCAT(N'Mốc #',@seq,N' tìm thấy đầu nhưng không thấy mốc kết thúc: ',LEFT(@em,200),N' | Từ mốc đầu: ',SUBSTRING(@def,@s,400)));
+            ELSE
+                UPDATE @Work SET Def=STUFF(@def,@s,@e+LEN(@em)-@s,@rp) WHERE Module=@m;
         END;
-
-        IF CHARINDEX(@f COLLATE Latin1_General_100_BIN2,@def COLLATE Latin1_General_100_BIN2)>0
-        BEGIN
-            SET @msg=CONCAT(N'379 DỪNG: ',@m,N' vẫn còn nhắc ',@f,N' sau khi sửa (còn chỗ dùng ngoài các mốc đã biết).');
-            THROW 66816,@msg,1;
-        END;
-        SET @pp=PATINDEX(N'%[Pp][Rr][Oo][Cc]%',@def); SET @cp=PATINDEX(N'%[Cc][Rr][Ee][Aa][Tt][Ee]%',@def);
-        IF @cp>0 AND @cp<@pp SET @def=STUFF(@def,@cp,6,N'ALTER');
-        EXEC sys.sp_executesql @def;
-        FETCH NEXT FROM mc INTO @m,@f;
+        FETCH NEXT FROM ec INTO @seq,@m,@sm,@em,@rp;
     END;
-    CLOSE mc; DEALLOCATE mc;
+    CLOSE ec; DEALLOCATE ec;
 
-    /* ---------- 2. Đối tượng sẽ xóa và quét module còn phụ thuộc ---------- */
+    /* Sau khi cắt, module không được còn nhắc đối tượng sẽ xóa. */
+    INSERT @Problem(Kind,Module,Detail)
+    SELECT 'STILL_REFERENCES_DROPPED',w.Module,
+           CONCAT(N'Còn nhắc ',w.Forbid,N' tại: ',SUBSTRING(w.Def,CASE WHEN p.Pos>80 THEN p.Pos-80 ELSE 1 END,300))
+    FROM @Work w CROSS APPLY(SELECT CHARINDEX(w.Forbid COLLATE Latin1_General_100_BIN2,w.Def COLLATE Latin1_General_100_BIN2) AS Pos) p
+    WHERE w.Def IS NOT NULL AND p.Pos>0;
+
     DECLARE @Drop TABLE(Seq int NOT NULL PRIMARY KEY,Kind varchar(10) NOT NULL,Name nvarchar(300) NOT NULL,ObjId int NULL,Bare sysname NULL);
     INSERT @Drop(Seq,Kind,Name) VALUES
         (1,'trigger',N'MES.tr_FVN_ProductionOperationExecution_LabelGate'),
@@ -143,18 +140,37 @@ BEGIN TRY
     UPDATE d SET ObjId=OBJECT_ID(d.Name),Bare=PARSENAME(d.Name,1) FROM @Drop d;
     DELETE @Drop WHERE ObjId IS NULL;
 
-    CREATE TABLE #Dep(ModuleName nvarchar(300) NOT NULL,ReferencesObject sysname NOT NULL);
-    INSERT #Dep(ModuleName,ReferencesObject)
-    SELECT DISTINCT SCHEMA_NAME(o.schema_id)+N'.'+o.name,d.Bare
+    /* Module KHÁC (không phải 3 module đang được sửa, không nằm trong danh sách xóa) còn nhắc tới đối tượng sắp xóa. */
+    INSERT @Problem(Kind,Module,Detail)
+    SELECT DISTINCT 'DEPENDENT_MODULE',SCHEMA_NAME(o.schema_id)+N'.'+o.name,CONCAT(N'Còn nhắc ',d.Bare)
     FROM sys.sql_modules m JOIN sys.objects o ON o.object_id=m.object_id CROSS JOIN @Drop d
     WHERE o.is_ms_shipped=0 AND o.object_id NOT IN(SELECT ObjId FROM @Drop)
+      AND SCHEMA_NAME(o.schema_id)+N'.'+o.name NOT IN(SELECT Module FROM @Mod)
       AND (m.definition LIKE N'%'+REPLACE(d.Bare,N'_',N'\_')+N'[^A-Za-z0-9_]%' ESCAPE N'\'
            OR RIGHT(m.definition,LEN(d.Bare))=d.Bare);
-    IF EXISTS(SELECT 1 FROM #Dep)
+
+    IF EXISTS(SELECT 1 FROM @Problem)
     BEGIN
-        SELECT ModuleName,ReferencesObject FROM #Dep ORDER BY ModuleName,ReferencesObject;
-        THROW 66817,N'379 DỪNG: còn module SQL khác nhắc tới tem công đoạn/pallet linh kiện FVN2 (danh sách ở result set trên). Gỡ chúng trước.',1;
+        SELECT Seq,Kind,Module,Detail FROM @Problem ORDER BY Seq;
+        SET @msg=CONCAT(N'379 DỪNG: ',(SELECT COUNT(*) FROM @Problem),N' vấn đề (chi tiết ở result set trên). CHƯA GHI GÌ vào DB.');
+        THROW 66819,@msg,1;
     END;
+
+    /* ---------- 2. Đã sạch: ghi định nghĩa mới của 3 module (sao lưu bản trước) ---------- */
+    INSERT MES.FVN_Purge379Backup(ObjectName,ObjectKind,DefinitionBefore)
+    SELECT x.Module,N'procedit',OBJECT_DEFINITION(OBJECT_ID(x.Module,N'P')) FROM @Work x
+    WHERE NOT EXISTS(SELECT 1 FROM MES.FVN_Purge379Backup b WHERE b.ObjectName=x.Module AND b.ObjectKind=N'procedit');
+
+    DECLARE wc CURSOR LOCAL FAST_FORWARD FOR SELECT Module,Def FROM @Work ORDER BY Module;
+    OPEN wc; FETCH NEXT FROM wc INTO @m,@def;
+    WHILE @@FETCH_STATUS=0
+    BEGIN
+        SET @pp=PATINDEX(N'%[Pp][Rr][Oo][Cc]%',@def); SET @cp=PATINDEX(N'%[Cc][Rr][Ee][Aa][Tt][Ee]%',@def);
+        IF @cp>0 AND @cp<@pp SET @def=STUFF(@def,@cp,6,N'ALTER');
+        EXEC sys.sp_executesql @def;
+        FETCH NEXT FROM wc INTO @m,@def;
+    END;
+    CLOSE wc; DEALLOCATE wc;
 
     /* ---------- 3. Sao lưu rồi xóa ---------- */
     INSERT MES.FVN_Purge379Backup(ObjectName,ObjectKind,DefinitionBefore)

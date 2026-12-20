@@ -28,7 +28,7 @@ INSERT #Drop(Bare) VALUES
         (N'tr_FVN_HuFeatureFlag_LegacyModeLocked'),
         (N'tr_FVN_HuSplitMerge_LegacyGuard'),
         (N'tr_FVN_MaterialLot_NoMergedPrefix'),
-        (N'tr_FVN_MergedLot_NoReLotClash'),
+        (N'tr_FVN_MergedLot_NoRealLotClash'),
         (N'trg_FVN_FgLotCombineLine_LotPlanHold'),
         (N'ufn_FVN_BuildTemQr'),
         (N'ufn_FVN_HandlingUnitLabelMerge'),

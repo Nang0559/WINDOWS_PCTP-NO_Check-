@@ -20,7 +20,7 @@ Phương pháp: quét 470 file SQL (migrations 001–377), lấy định nghĩa 
 | # | Loại | Đối tượng | C# còn tham chiếu (tên tệp) |
 |---|---|---|---|
 | 1 | trigger | `MES.tr_FVN_MaterialLot_NoMergedPrefix` | — |
-| 2 | trigger | `MES.tr_FVN_MergedLot_NoReLotClash` | — |
+| 2 | trigger | `MES.tr_FVN_MergedLot_NoRealLotClash` | — |
 | 3 | view | `MES.vw_FVN_LotTemLedger` | Modules/MesPlanning/LotAllocationService.cs |
 | 4 | view | `MES.vw_FVN_HandlingUnitLegacyEvidence` | — |
 | 5 | proc | `MES.usp_FVN_Tem_NextTemNo` | — |
