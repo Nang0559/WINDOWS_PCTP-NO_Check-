@@ -1,4 +1,4 @@
-﻿/* 380 - Xóa SẠCH kiến trúc tem/split/merge cũ khỏi SQL (UNIFIED_LABEL_STANDARD §7, §11.3, §14 bước 2, 6, 7).
+﻿/* 380 - Purge an toàn theo lớp kiến trúc tem/split/merge cũ khỏi SQL (UNIFIED_LABEL_STANDARD §7, §11.3, §14 bước 2, 6, 7).
    Nguyên tắc chủ dự án: KHÔNG ngại dữ liệu; QR cũ không còn là định danh hợp lệ; split/merge chỉ qua HandlingUnitOperation dùng chung.
    Nhóm 1 - hạ tầng QR/tem cũ: bộ đếm tem (Tem_NextTemNo, ComponentLot_NextTemNo), dựng/đọc QR theo tiền tố (BuildTemQr, QrKind, FVN_QrPrefix),
             cấp QR trong SQL (HandlingUnit_AllocateQr), mã lô ghép FVNG (MergedLot*), đồng bộ/backfill tem cũ, chế độ transform cũ.
@@ -9,8 +9,8 @@
    Tem công đoạn và pallet linh kiện FVN2 đã xóa ở migration 379.
    KHÔNG xóa (cần rà riêng, xem docs/LABEL_STANDARD_SQL_AUDIT.md): Delivery_MergeLot / Delivery_TakeLotAndMerge (luồng FIFO giao hàng),
    Delivery_RecordHuMerge, ProductionOutput_PackageBuild, các reader ScanAndAllocate / ScanMultiLotHandlingUnit.
-   FAIL-CLOSED: nếu còn module SQL KHÁC (không nằm trong danh sách xóa) nhắc tới đối tượng sắp xóa (kể cả trong chuỗi động) => THROW 66790 kèm
-   danh sách. Chỉ khi chủ dự án đặt MES.FVN_PurgeControl.IgnoreDependents=1 (chấp nhận module đó hỏng khi chạy) mới xóa tiếp.
+   PURGE THEO LỚP AN TOÀN: đối tượng còn được module ngoài danh sách xóa tham chiếu sẽ được DEFER, không ép xóa; module hiện hữu tiếp tục dùng được.
+   Sau khi thay module phụ thuộc bằng HU/LabelId/HandlingUnitOperation ở migration kế tiếp, mới purge phần được defer. Không dùng IgnoreDependents=1.
    Định nghĩa mọi module bị xóa được lưu vào MES.FVN_Purge379Backup (Rollback/380_ROLLBACK.sql tạo lại module; BẢNG và DỮ LIỆU KHÔNG khôi phục).
    Yêu cầu 379 (379 viết lại 3 module phụ thuộc và xóa tem công đoạn/pallet linh kiện FVN2). SQL Server 2016 RTM, không CREATE OR ALTER, chạy lại được. */
 SET NOCOUNT ON; SET XACT_ABORT ON; SET ANSI_NULLS ON; SET QUOTED_IDENTIFIER ON;
