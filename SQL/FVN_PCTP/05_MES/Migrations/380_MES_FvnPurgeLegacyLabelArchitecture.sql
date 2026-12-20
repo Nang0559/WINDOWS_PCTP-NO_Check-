@@ -1,19 +1,21 @@
-﻿/* 379 - Xóa SẠCH kiến trúc tem/split/merge cũ khỏi SQL (UNIFIED_LABEL_STANDARD §7, §11.3, §14 bước 2, 6, 7).
+﻿/* 380 - Xóa SẠCH kiến trúc tem/split/merge cũ khỏi SQL (UNIFIED_LABEL_STANDARD §7, §11.3, §14 bước 2, 6, 7).
    Nguyên tắc chủ dự án: KHÔNG ngại dữ liệu; QR cũ không còn là định danh hợp lệ; split/merge chỉ qua HandlingUnitOperation dùng chung.
    Nhóm 1 - hạ tầng QR/tem cũ: bộ đếm tem (Tem_NextTemNo, ComponentLot_NextTemNo), dựng/đọc QR theo tiền tố (BuildTemQr, QrKind, FVN_QrPrefix),
             cấp QR trong SQL (HandlingUnit_AllocateQr), mã lô ghép FVNG (MergedLot*), đồng bộ/backfill tem cũ, chế độ transform cũ.
    Nhóm 2 - workflow riêng: ComponentHU_Split/SplitMulti/Merge, FgHU_SplitMulti, FgManualCombine, FgLotCombine*, ComponentLotCombine*,
             báo cáo/ghép lot in tem cũ (Report_MergeLotLabel/SplitLotLabel, StageGhepLotPrint) và các bảng của chúng (DỮ LIỆU BỊ XÓA).
+   Nhóm 3 - công cụ chuyển kiến trúc cũ: Phase1Activate/Phase1Readiness, LockTemNo, vw_ComponentTemStatus, Preflight legacy.
+   Tem công đoạn và pallet linh kiện FVN2 đã xóa ở migration 379.
    KHÔNG xóa (cần rà riêng, xem docs/LABEL_STANDARD_SQL_AUDIT.md): Delivery_MergeLot / Delivery_TakeLotAndMerge (luồng FIFO giao hàng),
    Delivery_RecordHuMerge, ProductionOutput_PackageBuild, các reader ScanAndAllocate / ScanMultiLotHandlingUnit.
    FAIL-CLOSED: nếu còn module SQL KHÁC (không nằm trong danh sách xóa) nhắc tới đối tượng sắp xóa (kể cả trong chuỗi động) => THROW 66790 kèm
    danh sách. Chỉ khi chủ dự án đặt MES.FVN_PurgeControl.IgnoreDependents=1 (chấp nhận module đó hỏng khi chạy) mới xóa tiếp.
-   Định nghĩa mọi module bị xóa được lưu vào MES.FVN_Purge379Backup (Rollback/379_ROLLBACK.sql tạo lại module; BẢNG và DỮ LIỆU KHÔNG khôi phục).
-   Yêu cầu 378. SQL Server 2016 RTM, không CREATE OR ALTER, chạy lại được. */
+   Định nghĩa mọi module bị xóa được lưu vào MES.FVN_Purge379Backup (Rollback/380_ROLLBACK.sql tạo lại module; BẢNG và DỮ LIỆU KHÔNG khôi phục).
+   Yêu cầu 379 (379 viết lại 3 module phụ thuộc và xóa tem công đoạn/pallet linh kiện FVN2). SQL Server 2016 RTM, không CREATE OR ALTER, chạy lại được. */
 SET NOCOUNT ON; SET XACT_ABORT ON; SET ANSI_NULLS ON; SET QUOTED_IDENTIFIER ON;
 GO
-IF DB_NAME()<>N'FVN_PCTP' THROW 66780,N'Migration 379 chỉ chạy trong FVN_PCTP.',1;
-IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='378') THROW 66781,N'Cần migration 378 trước 379.',1;
+IF DB_NAME()<>N'FVN_PCTP' THROW 66780,N'Migration 380 chỉ chạy trong FVN_PCTP.',1;
+IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='379') THROW 66781,N'Cần migration 379 trước 380.',1;
 GO
 IF OBJECT_ID(N'MES.FVN_PurgeControl',N'U') IS NULL
     CREATE TABLE MES.FVN_PurgeControl
@@ -33,7 +35,7 @@ IF OBJECT_ID(N'MES.FVN_Purge379Backup',N'U') IS NULL
         SavedAtUtc datetime2(3) NOT NULL CONSTRAINT DF_FVN_Purge379Backup_At DEFAULT SYSUTCDATETIME()
     );
 GO
-IF NOT EXISTS(SELECT 1 FROM MES.FVN_PurgeControl) INSERT MES.FVN_PurgeControl(ControlId,IgnoreDependents,ChangedBy) VALUES(1,0,N'migration 379');
+IF NOT EXISTS(SELECT 1 FROM MES.FVN_PurgeControl) INSERT MES.FVN_PurgeControl(ControlId,IgnoreDependents,ChangedBy) VALUES(1,0,N'migration 380');
 GO
 BEGIN TRY
     BEGIN TRANSACTION;
@@ -102,7 +104,12 @@ BEGIN TRY
         (60,'table',N'MES.FVN_FgLotCombine'),
         (61,'table',N'MES.FVN_ComponentLotCombineLine'),
         (62,'table',N'MES.FVN_ComponentLotCombine'),
-        (63,'table',N'dbo.FVN_DeliveryGhepLotPrintTmp')
+        (63,'table',N'dbo.FVN_DeliveryGhepLotPrintTmp'),
+        (64,'proc',N'MES.usp_FVN_HandlingUnit_Phase1Activate'),
+        (65,'view',N'MES.vw_FVN_HandlingUnitPhase1Readiness'),
+        (66,'proc',N'MES.usp_FVN_ComponentLot_LockTemNo'),
+        (67,'view',N'MES.vw_FVN_ComponentTemStatus'),
+        (68,'proc',N'dbo.usp_FVN_Delivery_PreflightLegacyDependencies')
     ) v(Seq,Kind,Name);
     UPDATE d SET ObjId=OBJECT_ID(d.Name),Bare=PARSENAME(d.Name,1) FROM @Drop d;
     DELETE @Drop WHERE ObjId IS NULL;                                  /* đối tượng không có trong DB này: bỏ qua */
@@ -121,7 +128,7 @@ BEGIN TRY
     IF EXISTS(SELECT 1 FROM #Dep) AND ISNULL(@Ign,0)=0
     BEGIN
         SELECT ModuleName,ReferencesObject FROM #Dep ORDER BY ModuleName,ReferencesObject;
-        THROW 66790,N'379 DỪNG: còn module SQL khác dùng đối tượng kiến trúc cũ (danh sách ở result set trên). Viết lại chúng theo FvnLabelIssuer/HandlingUnitOperation, hoặc đặt MES.FVN_PurgeControl.IgnoreDependents=1 để xóa bất chấp.',1;
+        THROW 66790,N'380 DỪNG: còn module SQL khác dùng đối tượng kiến trúc cũ (danh sách ở result set trên). Viết lại chúng theo FvnLabelIssuer/HandlingUnitOperation, hoặc đặt MES.FVN_PurgeControl.IgnoreDependents=1 để xóa bất chấp.',1;
     END;
 
     /* ---------- 2. Sao lưu định nghĩa module sẽ xóa ---------- */
@@ -153,8 +160,8 @@ BEGIN TRY
     END;
     CLOSE dc; DEALLOCATE dc;
 
-    IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='379')
-        INSERT MES.FVN_SchemaMigration(MigrationVersion,MigrationName) VALUES('379',N'FVN purge legacy QR/tem/split-merge architecture (fail-closed)');
+    IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='380')
+        INSERT MES.FVN_SchemaMigration(MigrationVersion,MigrationName) VALUES('380',N'FVN purge legacy QR/tem/split-merge architecture (fail-closed)');
     COMMIT TRANSACTION;
     SELECT Kind,Name FROM @Drop ORDER BY Seq;
     SELECT COUNT(*) AS ObjectsDropped,(SELECT COUNT(*) FROM #Dep) AS DependentsIgnored FROM @Drop;

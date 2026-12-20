@@ -103,3 +103,18 @@ Phương pháp: quét 470 file SQL (migrations 001–377), lấy định nghĩa 
 2. Viết lại các module ở mục 3 + module do 379 báo (phụ thuộc). C# chuyển sang `FvnLabelIssuer` → `usp_FVN_Label_Allocate` → writer v3 (`@QrPayload` là InputOutput).
 3. Reset dữ liệu test (`SQL/FVN_PCTP/05_MES/FVN_PCTP_RESET_BUSINESS_DATA_DEV.sql`), rồi chạy 379.
 4. `EXEC MES.usp_FVN_QrCutover_Readiness`; khi sạch: `EXEC MES.usp_FVN_QrCutover_SetEnforcement @Enforce=1,@ActorCode=N'...'`.
+
+## 5. Cập nhật sau quyết định chủ dự án (migration 379 mới, purge đổi thành 380)
+
+Quyết định: (1) tem công đoạn và pallet linh kiện `FVN2|` **xóa hẳn**; (2) quét tay LOT trần ở `Delivery_ScanAndAllocate` **bỏ hẳn**.
+
+| Migration | Nội dung |
+|---|---|
+| 379 (mới) | Sửa 3 module phụ thuộc bằng cách cắt đoạn theo mốc trên định nghĩa thật (`ProductionWorkflow_Transition`, `ComponentLabel_Reserve`, `LabelPrint_Request`), rồi xóa trigger `LabelGate`, 4 thủ tục `ProductionLabel_*`, 3 thủ tục `ComponentPO_Pallet*`, `ComponentPallet_Lots` và 4 bảng FVN2. Mốc lệch hoặc còn module khác phụ thuộc thì dừng, không ghi gì. |
+| 380 (số cũ 379) | Purge kiến trúc cũ, thêm nhóm công cụ chuyển kiến trúc cũ: `Phase1Activate`, `vw_..Phase1Readiness`, `ComponentLot_LockTemNo`, `vw_ComponentTemStatus`, `Delivery_PreflightLegacyDependencies`. |
+
+Việc còn lại trước khi chạy 380 (module khác còn phụ thuộc, phải viết lại từ định nghĩa thật; xem `Ops/EXPORT_LIVE_DEFINITIONS_READONLY.sql`):
+`ComponentPo_Release`, `ComponentPoLine_ReissueRemaining`, `ComponentReceipt_Post`, `Delivery_ScanAndAllocate` (bỏ nhánh LOT trần), `Delivery_ScanMultiLotHandlingUnit`, `Delivery_RecordHuMerge`, `Delivery_MergeLot`, `Delivery_TakeLotAndMerge`, `ProductionOutput_PackageBuild`, `ComponentHU_ListIssueCandidates`, `Report_CurrentStock`, `vw_FgCartonBalance`, `vw_HandlingUnitOperationHistory`, 3 trigger lifecycle còn literal `FVN-HU:`.
+Chưa có thay thế nên chưa xóa: `usp_FVN_HandlingUnit_ResolveQr` (cần `usp_FVN_Label_Resolve` theo LabelId), `usp_FVN_HandlingUnit_SetMultiLotMode` (cờ chặn multi-LOT trái chuẩn mới nhưng các guard 308+ còn đọc cờ này).
+Còn là kiến trúc tem cũ nhưng chưa nằm trong danh sách xóa: hệ tem trước nhận hàng của `FVN_ComponentLot` (QR lot|tem, `FVN_ComponentLotLabelHistory`, `FVN_ComponentLabelClaim`, `FVN_ComponentTagReissue`) và `FVN_ProductionOrderLabel`; cần quyết định riêng.
+C# phải gỡ cùng đợt với 379: `ProductionExecutionRepository`, `ComponentPalletLabel`, `ComponentPalletLabelReport`, `ComponentLabelCatalog`, `ComponentPackSplit`.

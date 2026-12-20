@@ -5,7 +5,7 @@ using Xunit;
 
 namespace PCTP.QC.Tests;
 
-/// <summary>Hợp đồng SQL 378 (writer v3 theo LabelId) và 379 (xóa kiến trúc cũ, fail-closed).</summary>
+/// <summary>Hợp đồng SQL 378 (writer v3 theo LabelId), 379 (xóa tem FVN2) và 380 (xóa kiến trúc cũ, fail-closed).</summary>
 public sealed class FvnV3WritersAndPurgeMigration378379Tests
 {
     private static string Read(string n) => File.ReadAllText(Path.Combine(AppContext.BaseDirectory, n)).Replace("\r\n", "\n");
@@ -53,15 +53,15 @@ public sealed class FvnV3WritersAndPurgeMigration378379Tests
     }
 
     [Fact]
-    public void Purge_379_is_fail_closed_by_default_and_backs_up_modules()
+    public void Purge_380_is_fail_closed_by_default_and_backs_up_modules()
     {
-        string s = Read("379_MES_FvnPurgeLegacyLabelArchitecture.sql"), e = Exe(s);
+        string s = Read("380_MES_FvnPurgeLegacyLabelArchitecture.sql"), e = Exe(s);
         Assert.Contains("IgnoreDependents bit NOT NULL CONSTRAINT DF_FVN_PurgeControl_Ign DEFAULT(0)", e, StringComparison.Ordinal);
         Assert.Contains("THROW 66790", e, StringComparison.Ordinal);
         Assert.Contains("MES.FVN_Purge379Backup", e, StringComparison.Ordinal);
-        Assert.Contains("MigrationVersion='378'", e, StringComparison.Ordinal);
+        Assert.Contains("MigrationVersion='379'", e, StringComparison.Ordinal);
         Assert.DoesNotContain("CREATE OR ALTER", e, StringComparison.OrdinalIgnoreCase);
-        Assert.Contains("VALUES('379'", e, StringComparison.Ordinal);
+        Assert.Contains("VALUES('380'", e, StringComparison.Ordinal);
     }
 
     [Theory]
@@ -77,9 +77,14 @@ public sealed class FvnV3WritersAndPurgeMigration378379Tests
     [InlineData("MES.usp_FVN_FgManualCombine")]
     [InlineData("MES.FVN_FgLotCombine")]
     [InlineData("MES.FVN_ComponentLotCombine")]
-    public void Purge_379_drops_old_architecture_objects(string name)
+    [InlineData("MES.usp_FVN_HandlingUnit_Phase1Activate")]
+    [InlineData("MES.vw_FVN_HandlingUnitPhase1Readiness")]
+    [InlineData("MES.usp_FVN_ComponentLot_LockTemNo")]
+    [InlineData("MES.vw_FVN_ComponentTemStatus")]
+    [InlineData("dbo.usp_FVN_Delivery_PreflightLegacyDependencies")]
+    public void Purge_380_drops_old_architecture_objects(string name)
     {
-        Assert.Contains("N'" + name + "'", Read("379_MES_FvnPurgeLegacyLabelArchitecture.sql"), StringComparison.Ordinal);
+        Assert.Contains("N'" + name + "'", Read("380_MES_FvnPurgeLegacyLabelArchitecture.sql"), StringComparison.Ordinal);
     }
 
     [Theory]
@@ -89,16 +94,71 @@ public sealed class FvnV3WritersAndPurgeMigration378379Tests
     [InlineData("MES.usp_FVN_ProductionOutput_PackageBuild")]
     [InlineData("MES.usp_FVN_HandlingUnitOperation_Post")]
     [InlineData("MES.usp_FVN_Label_Allocate")]
-    public void Purge_379_does_not_drop_delivery_flow_unified_operations_or_allocator(string name)
+    public void Purge_380_does_not_drop_delivery_flow_unified_operations_or_allocator(string name)
     {
-        Assert.DoesNotContain("N'" + name + "'", Read("379_MES_FvnPurgeLegacyLabelArchitecture.sql"), StringComparison.Ordinal);
+        Assert.DoesNotContain("N'" + name + "'", Read("380_MES_FvnPurgeLegacyLabelArchitecture.sql"), StringComparison.Ordinal);
     }
 
     [Fact]
-    public void Rollback_379_restores_modules_only_and_says_tables_are_not_restored()
+    public void Rollback_380_restores_modules_only_and_says_tables_are_not_restored()
+    {
+        string rb = Read("380_ROLLBACK.sql");
+        Assert.Contains("BẢNG VÀ DỮ LIỆU ĐÃ XÓA KHÔNG KHÔI PHỤC", rb, StringComparison.Ordinal);
+        Assert.Contains("ObjectKind<>N'table'", rb, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Migration379_removes_fvn2_labels_with_guarded_edits_and_backup()
+    {
+        string e = Exe(Read("379_MES_FvnRemoveProcessAndPalletLabelsFvn2.sql"));
+        Assert.DoesNotContain("CREATE OR ALTER", e, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("MigrationVersion='378'", e, StringComparison.Ordinal);
+        Assert.Contains("VALUES('379'", e, StringComparison.Ordinal);
+        Assert.Contains("OBJECT_DEFINITION(@id)", e, StringComparison.Ordinal);
+        Assert.Contains("THROW 66813", e, StringComparison.Ordinal);   // mốc không khớp => dừng, không ghi đè bản chữ
+        Assert.Contains("THROW 66814", e, StringComparison.Ordinal);   // mốc mơ hồ
+        Assert.Contains("THROW 66816", e, StringComparison.Ordinal);   // còn nhắc bảng FVN2 sau khi sửa
+        Assert.Contains("THROW 66817", e, StringComparison.Ordinal);   // còn module khác phụ thuộc
+        Assert.Contains("MES.FVN_Purge379Backup", e, StringComparison.Ordinal);
+        Assert.Contains("N'procedit'", e, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("MES.usp_FVN_ProductionLabel_Prepare")]
+    [InlineData("MES.usp_FVN_ProductionLabel_Print")]
+    [InlineData("MES.usp_FVN_ProductionLabel_Apply")]
+    [InlineData("MES.usp_FVN_ProductionLabel_Void")]
+    [InlineData("MES.tr_FVN_ProductionOperationExecution_LabelGate")]
+    [InlineData("MES.usp_FVN_ComponentPO_PalletBuild")]
+    [InlineData("MES.usp_FVN_ComponentPO_PalletData")]
+    [InlineData("MES.usp_FVN_ComponentPO_PalletLabelLog")]
+    [InlineData("MES.usp_FVN_ComponentPallet_Lots")]
+    [InlineData("MES.FVN_ProductionLabel")]
+    [InlineData("MES.FVN_ProductionLabelEvent")]
+    [InlineData("MES.FVN_ComponentPallet")]
+    [InlineData("MES.FVN_ComponentPalletLabelHistory")]
+    public void Migration379_drops_fvn2_process_label_and_component_pallet_objects(string name)
+    {
+        Assert.Contains("N'" + name + "'", Read("379_MES_FvnRemoveProcessAndPalletLabelsFvn2.sql"), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("MES.usp_FVN_ProductionWorkflow_Transition")]
+    [InlineData("MES.usp_FVN_ComponentLabel_Reserve")]
+    [InlineData("MES.usp_FVN_LabelPrint_Request")]
+    public void Migration379_edits_dependents_but_never_drops_them(string name)
+    {
+        string s = Read("379_MES_FvnRemoveProcessAndPalletLabelsFvn2.sql");
+        Assert.Contains("N'" + name + "'", s, StringComparison.Ordinal);
+        Assert.DoesNotContain("DROP PROCEDURE " + name, s, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Rollback_379_restores_edited_modules_and_says_tables_are_not_restored()
     {
         string rb = Read("379_ROLLBACK.sql");
         Assert.Contains("BẢNG VÀ DỮ LIỆU ĐÃ XÓA KHÔNG KHÔI PHỤC", rb, StringComparison.Ordinal);
-        Assert.Contains("ObjectKind<>N'table'", rb, StringComparison.Ordinal);
+        Assert.Contains("N'procedit'", rb, StringComparison.Ordinal);
+        Assert.Contains("THROW 66822", rb, StringComparison.Ordinal);
     }
 }
