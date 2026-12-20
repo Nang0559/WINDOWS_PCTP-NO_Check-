@@ -1179,12 +1179,18 @@ BEGIN
     IF CHARINDEX(N'ISNULL(hold.HeldQty,0) AS HeldByOpenCombineQty',@Def)=0 OR CHARINDEX(N'b.PartNotIssuedQty-ISNULL(hold.HeldQty,0) AS PartFreeQty',@Def)=0
        OR CHARINDEX(N'hold.OpenCombineNo',@Def)=0 OR CHARINDEX(N'ISNULL(lotHold.LotHeldQty,0) AS LotHeldQty',@Def)=0
         THROW 66635,N'Lệch mốc: danh sách cột combine không như dự kiến.',1;
+    SET @Def=REPLACE(@Def,N'ISNULL(hold.HeldQty,0)=0',N'1=1');   /* CanSplit: không còn combine giữ thì điều kiện luôn đúng */
     SET @Def=REPLACE(@Def,N'ISNULL(hold.HeldQty,0) AS HeldByOpenCombineQty',N'CONVERT(decimal(19,6),0) AS HeldByOpenCombineQty');
     SET @Def=REPLACE(@Def,N'b.PartNotIssuedQty-ISNULL(hold.HeldQty,0) AS PartFreeQty',N'b.PartNotIssuedQty AS PartFreeQty');
     SET @Def=REPLACE(@Def,N'hold.OpenCombineNo',N'CONVERT(nvarchar(400),NULL) AS OpenCombineNo');
     SET @Def=REPLACE(@Def,N'ISNULL(lotHold.LotHeldQty,0) AS LotHeldQty',N'CONVERT(decimal(19,6),0) AS LotHeldQty');
     IF CHARINDEX(N'hold.',@Def)>0 OR CHARINDEX(N'FVN_ComponentLotCombine',@Def)>0 OR CHARINDEX(N'lotHold.',@Def)>0
-        THROW 66636,N'Sau khi cắt vẫn còn tham chiếu combine; cần xử lý thủ công.',1;
+    BEGIN
+        SELECT t.Token,SUBSTRING(@Def,CASE WHEN t.Pos>100 THEN t.Pos-100 ELSE 1 END,260) AS Snippet
+        FROM (VALUES(N'hold.',CHARINDEX(N'hold.',@Def)),(N'FVN_ComponentLotCombine',CHARINDEX(N'FVN_ComponentLotCombine',@Def)),
+                    (N'lotHold.',CHARINDEX(N'lotHold.',@Def))) t(Token,Pos) WHERE t.Pos>0;
+        THROW 66636,N'Sau khi cắt vẫn còn tham chiếu combine (xem result set ngay trên: Token/Snippet); chưa ghi gì.',1;
+    END;
     SET @n=CHARINDEX(N'CREATE',@Def);
     IF @n>0 AND (CHARINDEX(N'ALTER',@Def)=0 OR CHARINDEX(N'CREATE',@Def)<CHARINDEX(N'ALTER',@Def)) SET @Def=STUFF(@Def,@n,6,N'ALTER');
     EXEC sys.sp_executesql @Def;
