@@ -193,4 +193,17 @@ public sealed class FvnV3WritersAndPurgeMigration378379Tests
         Assert.Contains("N'trigedit'", rb, StringComparison.Ordinal);
         Assert.Contains("THROW 66822", rb, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void Migration380_defers_referenced_legacy_objects_instead_of_forcing_drop()
+    {
+        string s = Read("380_MES_FvnPurgeLegacyLabelArchitecture.sql");
+        Assert.Contains("DECLARE @Deferred TABLE", s, StringComparison.Ordinal);
+        Assert.Contains("INSERT @Deferred", s, StringComparison.Ordinal);
+        Assert.Contains("DELETE d", s, StringComparison.Ordinal);
+        Assert.Contains("ObjectsDeferred", s, StringComparison.Ordinal);
+        Assert.Contains("PARSENAME(x.Name,1)", s, StringComparison.Ordinal);
+        Assert.DoesNotContain("THROW 66790", s, StringComparison.Ordinal);
+        Assert.Contains("Không dùng IgnoreDependents=1", s, StringComparison.Ordinal);
+    }
 }
