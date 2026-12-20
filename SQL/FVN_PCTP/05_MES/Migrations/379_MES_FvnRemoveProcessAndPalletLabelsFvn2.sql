@@ -7,6 +7,9 @@
       v2: KIỂM TRA TRƯỚC, GOM MỌI VẤN ĐỀ. Mốc không khớp đúng một lần, module còn nhắc FVN2 sau khi cắt, module khác còn phụ thuộc đối tượng sắp xóa
       => MỘT result set liệt kê hết (Kind/Module/Detail kèm đoạn định nghĩa thật) rồi THROW 66819; CHƯA GHI GÌ. (v1 dừng ở lỗi đầu tiên: 66812-66817.)
    2. Quét mọi module còn lại: gộp vào bước kiểm tra trước (DEPENDENT_MODULE).
+   v3: MES.tr_FVN_HULabelPrint_QrSnapshot (296) nhắc FVN_ComponentPallet (và FVN_ProductionOrderLabel / *LotCombine, sẽ bị xóa ở 380/382) nên 379 v2 dừng ở DEPENDENT_MODULE.
+      v3 VIẾT LẠI trigger này (định nghĩa 296 không bị migration nào vá sau đó): chỉ còn kiểm QR snapshot cho chủ thể HU và FG_OUTPUT_PALLET;
+      INSERT chủ thể in khác (COMPONENT_PALLET, PRODUCTION_ORDER_LABEL, COMPONENT_LOT_COMBINE, FG_LOT_COMBINE) bị chặn THROW 59611. Bản cũ lưu ở MES.FVN_Purge379Backup (ObjectKind 'trigedit').
    3. Xóa: trigger LabelGate, 4 thủ tục ProductionLabel_*, 3 thủ tục ComponentPO_Pallet*, ComponentPallet_Lots, 4 bảng
       (FVN_ProductionLabelEvent, FVN_ProductionLabel, FVN_ComponentPalletLabelHistory, FVN_ComponentPallet). DỮ LIỆU CÁC BẢNG BỊ XÓA.
    Định nghĩa trước khi sửa/xóa lưu ở MES.FVN_Purge379Backup (ObjectKind 'procedit' = bản trước khi sửa). Rollback/379_ROLLBACK.sql.
@@ -146,6 +149,7 @@ BEGIN TRY
     FROM sys.sql_modules m JOIN sys.objects o ON o.object_id=m.object_id CROSS JOIN @Drop d
     WHERE o.is_ms_shipped=0 AND o.object_id NOT IN(SELECT ObjId FROM @Drop)
       AND SCHEMA_NAME(o.schema_id)+N'.'+o.name NOT IN(SELECT Module FROM @Mod)
+      AND SCHEMA_NAME(o.schema_id)+N'.'+o.name<>N'MES.tr_FVN_HULabelPrint_QrSnapshot'   /* được VIẾT LẠI ở bước 2 */
       AND (m.definition LIKE N'%'+REPLACE(d.Bare,N'_',N'\_')+N'[^A-Za-z0-9_]%' ESCAPE N'\'
            OR RIGHT(m.definition,LEN(d.Bare))=d.Bare);
 
@@ -171,6 +175,53 @@ BEGIN TRY
         FETCH NEXT FROM wc INTO @m,@def;
     END;
     CLOSE wc; DEALLOCATE wc;
+
+    /* ---------- 2b. Viết lại trigger QR snapshot của tem in (chỉ HU + FG_OUTPUT_PALLET) ---------- */
+    IF OBJECT_ID(N'MES.tr_FVN_HULabelPrint_QrSnapshot',N'TR') IS NOT NULL
+    BEGIN
+        INSERT MES.FVN_Purge379Backup(ObjectName,ObjectKind,DefinitionBefore)
+        SELECT N'MES.tr_FVN_HULabelPrint_QrSnapshot',N'trigedit',OBJECT_DEFINITION(OBJECT_ID(N'MES.tr_FVN_HULabelPrint_QrSnapshot',N'TR'))
+        WHERE NOT EXISTS(SELECT 1 FROM MES.FVN_Purge379Backup b WHERE b.ObjectName=N'MES.tr_FVN_HULabelPrint_QrSnapshot' AND b.ObjectKind=N'trigedit');
+
+        DROP TRIGGER MES.tr_FVN_HULabelPrint_QrSnapshot;
+        DECLARE @trg nvarchar(max)=N'CREATE TRIGGER MES.tr_FVN_HULabelPrint_QrSnapshot
+ON MES.FVN_HandlingUnitLabelPrint
+AFTER INSERT,UPDATE
+AS
+BEGIN
+    SET NOCOUNT ON;
+    /* 379: một bộ tem FVN v3. Chỉ HU và phiếu pallet thành phẩm; chủ thể in cũ không còn được tạo mới (dòng lịch sử cũ vẫn UPDATE được). */
+    IF EXISTS(SELECT 1 FROM inserted i
+              WHERE i.LabelSubjectType NOT IN(''HU'',''FG_OUTPUT_PALLET'')
+                AND NOT EXISTS(SELECT 1 FROM deleted d WHERE d.LabelPrintId=i.LabelPrintId))
+        THROW 59611,N''Chủ thể in tem này đã bị loại bỏ. Chỉ in tem HU (QR FVN v3) hoặc FG_OUTPUT_PALLET.'',1;
+
+    IF EXISTS
+    (
+        SELECT 1 FROM inserted i
+        WHERE
+          (i.LabelSubjectType=''HU'' AND NOT EXISTS
+             (SELECT 1 FROM MES.FVN_HandlingUnit h
+              WHERE h.HandlingUnitId=i.LabelSubjectId AND h.HandlingUnitId=i.HandlingUnitId
+                AND h.QrPayload=i.QrPayloadSnapshot))
+          OR (i.LabelSubjectType=''FG_OUTPUT_PALLET'' AND NOT EXISTS
+             (SELECT 1 FROM MES.FVN_ProductionOutputPallet p
+              WHERE p.PalletId=i.LabelSubjectId AND p.QrPayload=i.QrPayloadSnapshot))
+    )
+        THROW 59610,N''QR snapshot không khớp định danh nguồn. Không được tạo QR mới khi in lại.'',1;
+
+    IF EXISTS
+    (
+        SELECT 1 FROM inserted i
+        JOIN MES.FVN_HandlingUnitLabelPrint p ON p.LabelPrintId=i.ReplacesLabelPrintId
+        WHERE p.LabelSubjectType<>i.LabelSubjectType
+           OR p.LabelSubjectId<>i.LabelSubjectId
+           OR p.QrPayloadSnapshot<>i.QrPayloadSnapshot
+    )
+        THROW 59671,N''Tem thay thế phải thuộc cùng định danh và giữ nguyên QR.'',1;
+END';
+        EXEC sys.sp_executesql @trg;
+    END;
 
     /* ---------- 3. Sao lưu rồi xóa ---------- */
     INSERT MES.FVN_Purge379Backup(ObjectName,ObjectKind,DefinitionBefore)
@@ -199,7 +250,7 @@ BEGIN TRY
     CLOSE dc; DEALLOCATE dc;
 
     INSERT MES.FVN_SchemaMigration(MigrationVersion,MigrationName)
-    VALUES('379',N'FVN remove FVN2 process labels and component pallets; strip 3 dependent modules');
+    VALUES('379',N'FVN remove FVN2 process labels and component pallets; strip 3 dependent modules; rewrite HU label print QR trigger');
     COMMIT TRANSACTION;
     SELECT Kind,Name FROM @Drop ORDER BY Seq;
 END TRY

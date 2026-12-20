@@ -114,13 +114,35 @@ public sealed class FvnV3WritersAndPurgeMigration378379Tests
         Assert.DoesNotContain("CREATE OR ALTER", e, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("MigrationVersion='378'", e, StringComparison.Ordinal);
         Assert.Contains("VALUES('379'", e, StringComparison.Ordinal);
-        Assert.Contains("OBJECT_DEFINITION(@id)", e, StringComparison.Ordinal);
-        Assert.Contains("THROW 66813", e, StringComparison.Ordinal);   // mốc không khớp => dừng, không ghi đè bản chữ
-        Assert.Contains("THROW 66814", e, StringComparison.Ordinal);   // mốc mơ hồ
-        Assert.Contains("THROW 66816", e, StringComparison.Ordinal);   // còn nhắc bảng FVN2 sau khi sửa
-        Assert.Contains("THROW 66817", e, StringComparison.Ordinal);   // còn module khác phụ thuộc
+        Assert.Contains("OBJECT_DEFINITION(OBJECT_ID(x.Module,N'P'))", e, StringComparison.Ordinal);
+        Assert.Contains("'EDIT_START_NOT_FOUND'", e, StringComparison.Ordinal);      // mốc không khớp => gom vào result set, không ghi đè bản chữ
+        Assert.Contains("'EDIT_START_MULTIPLE'", e, StringComparison.Ordinal);       // mốc mơ hồ
+        Assert.Contains("'STILL_REFERENCES_DROPPED'", e, StringComparison.Ordinal);  // còn nhắc đối tượng FVN2 sau khi sửa
+        Assert.Contains("'DEPENDENT_MODULE'", e, StringComparison.Ordinal);          // còn module khác phụ thuộc
+        Assert.Contains("THROW 66819", e, StringComparison.Ordinal);                 // tất cả vấn đề => một THROW, chưa ghi gì
         Assert.Contains("MES.FVN_Purge379Backup", e, StringComparison.Ordinal);
         Assert.Contains("N'procedit'", e, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Migration379_rewrites_the_hu_label_print_qr_trigger_instead_of_reporting_it_as_a_blocker()
+    {
+        string raw = Read("379_MES_FvnRemoveProcessAndPalletLabelsFvn2.sql");
+        string e = Exe(raw);
+        // trigger 296 nhắc FVN_ComponentPallet: không được để nó là DEPENDENT_MODULE, và không được bị DROP rồi bỏ mất
+        Assert.Contains("<>N'MES.tr_FVN_HULabelPrint_QrSnapshot'", e, StringComparison.Ordinal);
+        Assert.Contains("DROP TRIGGER MES.tr_FVN_HULabelPrint_QrSnapshot;", e, StringComparison.Ordinal);
+        Assert.Contains("CREATE TRIGGER MES.tr_FVN_HULabelPrint_QrSnapshot", e, StringComparison.Ordinal);
+        Assert.Contains("N'trigedit'", e, StringComparison.Ordinal);
+        int a = e.IndexOf("CREATE TRIGGER MES.tr_FVN_HULabelPrint_QrSnapshot", StringComparison.Ordinal);
+        string body = e.Substring(a, e.IndexOf("EXEC sys.sp_executesql @trg;", a, StringComparison.Ordinal) - a);
+        foreach (string gone in new[] { "FVN_ComponentPallet", "FVN_ProductionOrderLabel", "FVN_ComponentLotCombine", "FVN_FgLotCombine" })
+            Assert.DoesNotContain(gone, body, StringComparison.Ordinal);
+        Assert.Contains("''HU''", body, StringComparison.Ordinal);
+        Assert.Contains("''FG_OUTPUT_PALLET''", body, StringComparison.Ordinal);
+        Assert.Contains("THROW 59611", body, StringComparison.Ordinal);   // chủ thể in cũ không được tạo mới
+        Assert.Contains("THROW 59610", body, StringComparison.Ordinal);
+        Assert.Contains("THROW 59671", body, StringComparison.Ordinal);
     }
 
     [Theory]
@@ -159,6 +181,7 @@ public sealed class FvnV3WritersAndPurgeMigration378379Tests
         string rb = Read("379_ROLLBACK.sql");
         Assert.Contains("BẢNG VÀ DỮ LIỆU ĐÃ XÓA KHÔNG KHÔI PHỤC", rb, StringComparison.Ordinal);
         Assert.Contains("N'procedit'", rb, StringComparison.Ordinal);
+        Assert.Contains("N'trigedit'", rb, StringComparison.Ordinal);
         Assert.Contains("THROW 66822", rb, StringComparison.Ordinal);
     }
 }

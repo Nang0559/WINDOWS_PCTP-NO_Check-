@@ -1,4 +1,4 @@
-/* Rollback 379: khôi phục 3 module đã sửa ('procedit') và tạo lại MODULE đã xóa từ MES.FVN_Purge379Backup.
+/* Rollback 379: khôi phục 3 module đã sửa ('procedit') và trigger QR snapshot ('trigedit') và tạo lại MODULE đã xóa từ MES.FVN_Purge379Backup.
    BẢNG VÀ DỮ LIỆU ĐÃ XÓA KHÔNG KHÔI PHỤC được (FVN_ProductionLabel*, FVN_ComponentPallet*): tạo lại từ migration 035/063 nếu cần. */
 SET NOCOUNT ON; SET XACT_ABORT ON; SET ANSI_NULLS ON; SET QUOTED_IDENTIFIER ON;
 GO
@@ -13,11 +13,11 @@ BEGIN TRY
     DECLARE c CURSOR LOCAL FAST_FORWARD FOR
         SELECT ObjectName,ObjectKind,DefinitionBefore FROM MES.FVN_Purge379Backup
         WHERE DefinitionBefore IS NOT NULL AND ObjectKind<>N'table'
-          AND (ObjectKind=N'procedit' OR ObjectName IN(N'MES.tr_FVN_ProductionOperationExecution_LabelGate',
+          AND (ObjectKind IN(N'procedit',N'trigedit') OR ObjectName IN(N'MES.tr_FVN_ProductionOperationExecution_LabelGate',
                N'MES.usp_FVN_ProductionLabel_Prepare',N'MES.usp_FVN_ProductionLabel_Print',N'MES.usp_FVN_ProductionLabel_Apply',
                N'MES.usp_FVN_ProductionLabel_Void',N'MES.usp_FVN_ComponentPO_PalletBuild',N'MES.usp_FVN_ComponentPO_PalletData',
                N'MES.usp_FVN_ComponentPO_PalletLabelLog',N'MES.usp_FVN_ComponentPallet_Lots'))
-        ORDER BY CASE ObjectKind WHEN N'procedit' THEN 1 WHEN N'proc' THEN 2 ELSE 3 END,BackupId;
+        ORDER BY CASE ObjectKind WHEN N'procedit' THEN 1 WHEN N'trigedit' THEN 1 WHEN N'proc' THEN 2 ELSE 3 END,BackupId;
     OPEN c; FETCH NEXT FROM c INTO @n,@k,@d;
     WHILE @@FETCH_STATUS=0
     BEGIN
@@ -25,6 +25,11 @@ BEGIN TRY
         BEGIN   -- module còn tồn tại: ALTER lại về bản trước 379
             SET @pp=PATINDEX(N'%[Pp][Rr][Oo][Cc]%',@d); SET @cp=PATINDEX(N'%[Cc][Rr][Ee][Aa][Tt][Ee]%',@d);
             IF @cp>0 AND @cp<@pp SET @d=STUFF(@d,@cp,6,N'ALTER');
+            EXEC sys.sp_executesql @d;
+        END
+        ELSE IF @k=N'trigedit'
+        BEGIN   -- trigger QR snapshot: bỏ bản v3 rồi tạo lại đúng định nghĩa 296
+            IF OBJECT_ID(@n,N'TR') IS NOT NULL EXEC(N'DROP TRIGGER '+@n);
             EXEC sys.sp_executesql @d;
         END
         ELSE IF OBJECT_ID(@n) IS NULL
