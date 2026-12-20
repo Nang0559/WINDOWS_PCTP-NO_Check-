@@ -220,7 +220,7 @@ END;
 GO
 DECLARE @Name nvarchar(300),@Def nvarchar(max),@Sql nvarchar(max),@Patched int=0;
 DECLARE tc CURSOR LOCAL FAST_FORWARD FOR
-    SELECT SCHEMA_NAME(o.schema_id)+N'.'+o.name,m.definition
+    SELECT OBJECT_SCHEMA_NAME(o.object_id)+N'.'+o.name,m.definition
     FROM sys.triggers o JOIN sys.sql_modules m ON m.object_id=o.object_id
     WHERE o.is_ms_shipped=0 AND CHARINDEX(N'FVN-HU:',m.definition)>0;
 OPEN tc; FETCH NEXT FROM tc INTO @Name,@Def;

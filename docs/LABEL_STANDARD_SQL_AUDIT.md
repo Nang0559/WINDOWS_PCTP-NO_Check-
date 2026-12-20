@@ -143,3 +143,30 @@ Phương pháp: dựng lại định nghĩa cuối của 627 đối tượng SQL
 Chưa viết lại vì cần định nghĩa thật trên DB: `Delivery_ScanAndAllocate` (162) và `Delivery_ScanMultiLotHandlingUnit` (312) còn tách `FVN-HU:`; `ProductionOutput_PackageBuild` (335) tạo HU không qua LabelId; `HandlingUnit_ResolveQr` cần thay bằng resolve theo LabelId; chưa có `usp_FVN_Label_Resolve`/API (§10).
 
 C# còn gọi thủ tục sẽ bị 380 xóa: `ComponentDemandRepository`, `FgCartonService`, `FgManualCombineService`, `TachLotPrintService`, `SqlRepository`/`ISqlRepository`, `ComponentTemLabelPrinter`, `MergeLotChainRules`, `HuLabelData`, `FgDeliveryHuPlan`, `FgDeliveryHuMergeService`, `FormTachLotGiaoHang`, `DeliverySessionReadModelRepository`, `ComponentPackSplit`. C# còn đọc/ghi grammar cũ qua `QrKindRegistry` (`FVN1|`, `FVNFG|`, `FVN-HU:`, `FVN2|`, `FVNG|`, `lot|tem`, `GH-`): `ComponentLabelQr`, `ComponentPoLabelPrint`, `FormKiemKeHangVeScan`, `WarehouseVoucherRules`, `ProductionExecutionService`, `DeliveryScanRouter`, `PhieuService`, `MergedTemLabel`, `ComponentPalletLabel`, `ComponentTemSplitCombineRules`. Các nhóm này gắn với nhập hàng theo PO (381) và giao hàng FG, cần làm cùng nhau.
+
+## 7. Xử lý ở 383 (và sửa lỗi 382)
+
+**Lỗi 382 (Msg 207 `schema_id`)**: `sys.triggers` không có cột `schema_id`; đổi sang `OBJECT_SCHEMA_NAME(object_id)`. Các batch trước đó của 382 đã chạy nên chạy lại 382 là an toàn.
+
+Migration `383_MES_FvnUnblockPurgeAndReceiptByHandlingUnit.sql` (yêu cầu 374, 376, 378, 381, 382; định nghĩa cũ được lưu vào `MES.FVN_Purge379Backup`). Sau 383 chạy lại 380.
+
+| Mục 6.2 | Trạng thái | Cách xử lý |
+|---|---|---|
+| `vw_FVN_HandlingUnitOperationHistory`, `vw_FVN_FgCartonBalance` | xong | bỏ nhánh/điều kiện `*LotCombine*` (định nghĩa cuối không bị vá) |
+| `ComponentHU_ListIssueCandidates` | xong, **có mốc cắt** | bị vá 237/241 nên cắt khối `hold`/`lotHold` trên định nghĩa thật; cột `HeldByOpenCombineQty`/`PartFreeQty`/`OpenCombineNo`/`LotHeldQty` giữ tên, giá trị 0/NULL; lệch mốc thì dừng (66631–66636) |
+| `ComponentPO_Release` | xong | chỉ kiểm tra + đặt `RELEASED`; không tạo ComponentLot |
+| `ComponentPoLine_ReissueRemaining` | xóa | in thêm = `PlanLabels` + `IssueLabels` (381) |
+| `ComponentReceipt_Post` | xong | QR 850; nhận một phần cần thêm `@ReceivedLabelId/@ReceivedQr/@RemainderLabelId/@RemainderQr`; gọi `ComponentLot_ReceiveHandlingUnit` |
+| `ComponentLot_ReceiveHandlingUnit` (mới, thay `SyncTemHandlingUnit`) | xong | nhận đủ/cuối: HU nguồn -> IN_STOCK; nhận một phần: hủy HU nguồn, HU phần đã nhận IN_STOCK và HU phần còn lại AWAITING_RECEIPT, mỗi HU một LabelId/QR v3; vết ở `FVN_ComponentReceiptHandlingUnitAllocation.RemainderHandlingUnitId` (thay `ComponentTagReissue`) |
+| `ComponentLot_Void`, `ComponentPO_Transition`, `ComponentPoLine_ShortClose`, `ComponentPO_HuLifecycle` | xong | bỏ `ComponentLabelClaim`/`ComponentLotLabelHistory`/`ComponentTagReissue` (bảng xóa ở migration sau) |
+| `usp_FVN_377_WidenQr` | xóa | công cụ một lần |
+| `HandlingUnit_ResolveQr` / `usp_FVN_Label_Resolve` | xong | ResolveQr nhận 850; `Label_Resolve(@LabelId)` theo LabelId |
+| `ComponentPO_IssueLabels` (381) | siết | kiểm bằng `ufn_FVN_QrV3SingleLotMatches` (JSON thiếu khóa = từ chối) |
+
+**Hợp đồng C# cho nhận một phần** (nhận đủ không cần thêm gì): C# tính `RemainingAfter = IssuedQty - (ReceivedQty + Quantity)`; nếu > 0, cấp 2 LabelId qua `usp_FVN_Label_Allocate` với khóa `COMPREC:<IdempotencyKey>:RECEIVED` và `COMPREC:<IdempotencyKey>:REMAINDER` (COMPONENT/CARTON, Site của PO), dựng QR v3 một LOT (LOT = LOT nội bộ của ComponentLot, số lượng = `Quantity` và `RemainingAfter`, đơn vị = đơn vị dòng PO) bằng `FvnLabelIssuer`, rồi gọi `ComponentReceipt_Post` kèm 4 tham số. SQL từ chối nếu khóa, Site, loại tem hoặc nội dung QR không khớp (66601–66606).
+
+### Còn lại sau 383
+- **SQL cần định nghĩa thật trên DB (bị vá 6–11 lần, không dựng lại được từ file):** `Delivery_ScanAndAllocate`, `Delivery_ScanMultiLotHandlingUnit`, `ProductionOutput_PackageBuild`. Chạy `Ops/EXPORT_LIVE_DEFINITIONS_READONLY.sql` và gửi đúng 3 module này.
+- **Xóa nhóm tem trước nhận hàng cũ** (`FVN_ComponentLotLabelHistory`, `FVN_ComponentLabelClaim`, `FVN_ComponentTagReissue`, `FVN_ProductionOrderLabel*`, `FVN_ProductionLabelProfile`, 10 thủ tục tem): sau khi 383 đã gỡ các tham chiếu ở trên; còn `LabelPrint_Request` và `ProductionOrder_Label*` cần viết lại trước.
+- **C# (mục 5 và 6 của 6.2):** chưa sửa trong 383. Gồm các lớp gọi thủ tục sắp bị 380 xóa và các lớp còn đọc/ghi QR cũ qua `QrKindRegistry`; phải làm cùng đợt với luồng nhận hàng PO (PlanLabels → `FvnLabelIssuer` → IssueLabels; nhận một phần theo hợp đồng trên) và giao hàng FG.
+
