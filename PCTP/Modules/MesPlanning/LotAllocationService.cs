@@ -12,7 +12,7 @@ namespace PCTP.Modules.MesPlanning
     /// <summary>
     /// Quản lý theo LOT, tem là sổ phát hành (migration 357). Dùng chung cho LINH KIỆN (COMPONENT) và THÀNH PHẨM (FG).
     /// Luồng: Create (FIFO theo LOT) → ScanStrict (lấy thùng BẤT KỲ của LOT đến lượt; thùng lớn hơn phần cần thì tách, phần dư in tem mới)
-    /// → Finish (đủ SL: 1 thùng dùng thẳng, nhiều thùng/LOT thì chứng từ MERGE ra tem ghép GH-...). Tách/ghép đi chứng từ HU chung.
+    /// → Finish (đủ SL: 1 thùng dùng thẳng, nhiều thùng/LOT thì chứng từ MERGE ra một HU mới có LabelId mới, QR v3 liệt kê từng LOT). Tách/ghép đi chứng từ HU chung.
     /// In tem là việc của giao diện: truyền vào <c>printAndConfirm</c> (true = đã in xong và người vận hành xác nhận).
     /// </summary>
     public static class LotAllocationService
@@ -233,12 +233,12 @@ FROM MES.FVN_LotPlan p WHERE p.LotPlanId=@Id", cn))
         }
 
         /// <summary>Sổ phát hành tem theo LOT (đã phát / hiệu lực / thay thế / SL trên tem hiệu lực / SL đang giữ trong kế hoạch).</summary>
-        public static DataTable TemLedger(string site, string partNo)
+        public static DataTable LabelLedger(string site, string partNo)
         {
             var t = new DataTable();
             using (var cn = new SqlConnection(SQLPROVIDER.GetConfiguredConnection()))
             using (var cmd = new SqlCommand(
-                "SELECT * FROM MES.vw_FVN_LotTemLedger WHERE SiteCode=@Site AND (@Part IS NULL OR PartNo=@Part) ORDER BY PartNo,LotNo", cn))
+                "SELECT * FROM MES.vw_FVN_LotLabelLedger WHERE SiteCode=@Site AND (@Part IS NULL OR PartNo=@Part) ORDER BY PartNo,LotNo", cn))
             {
                 cmd.Parameters.Add("@Site", SqlDbType.NVarChar, 30).Value = site;
                 cmd.Parameters.Add("@Part", SqlDbType.NVarChar, 100).Value = string.IsNullOrWhiteSpace(partNo) ? (object)DBNull.Value : partNo.Trim();

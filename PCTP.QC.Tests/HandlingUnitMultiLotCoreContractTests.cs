@@ -64,14 +64,18 @@ public sealed class HandlingUnitMultiLotCoreContractTests
     }
 
     [Fact]
-    public void ServiceKeepsOldBehaviourWhenOffAndNeverMergesLotsWithoutTheFlag()
+    public void ServiceHasNoMultiLotFlagAndIssuesOneV3LabelWithEveryLot()
     {
         string cs = Read("HandlingUnitOperationService.source.cs");
-        Assert.Contains("IsMultiLotEnabled()", cs, StringComparison.Ordinal);
-        Assert.Contains("MULTILOT_HU_MODE", cs, StringComparison.Ordinal);
+        Assert.DoesNotContain("IsMultiLotEnabled", cs, StringComparison.Ordinal);
+        Assert.DoesNotContain("IsComponentMultiLotEnabled", cs, StringComparison.Ordinal);
+        Assert.DoesNotContain("FVN_QrPrefix", cs, StringComparison.Ordinal);
         Assert.Contains("DraftSplitByLot", cs, StringComparison.Ordinal);
         Assert.Contains("usp_FVN_HandlingUnitOperation_AddOutputLot", cs, StringComparison.Ordinal);
-        Assert.Contains("perLot.Count > 1 && !IsMultiLotEnabled()", cs, StringComparison.Ordinal);
+        // Một QR v3 chứa đủ mọi LOT được phát hành TRƯỚC khi tạo HU; không dựng QR trong SQL.
+        Assert.Contains("FvnLabelIssuer.Issue(", cs, StringComparison.Ordinal);
+        Assert.Contains("\"@LabelId\"", cs, StringComparison.Ordinal);
+        Assert.Contains("IssueLabel(ctx, operationId, lineNo, list)", cs, StringComparison.Ordinal);
         Assert.Contains("src.IsMultiLot", cs, StringComparison.Ordinal);
     }
 }

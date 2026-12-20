@@ -19,7 +19,7 @@ public sealed class ComponentUnifiedSplitMergeContractTests
         string f = Read("FormTachTemLinhKien.phase4.source.cs");
         Assert.Contains("DraftSplitByLot", f, StringComparison.Ordinal);
         Assert.Contains("LoadLotContents", f, StringComparison.Ordinal);
-        Assert.Contains("IsComponentMultiLotEnabled", f, StringComparison.Ordinal);
+        Assert.DoesNotContain("IsComponentMultiLotEnabled", f, StringComparison.Ordinal);
         Assert.DoesNotContain("Thùng chứa nhiều mã / LOT, không tách được", f, StringComparison.Ordinal);
         // Thùng một LOT vẫn đi DraftSplit; thứ tự draft -> in -> hủy nếu chưa in -> ghi sổ không đổi.
         Assert.Contains("HandlingUnitOperationService.DraftSplit(", f, StringComparison.Ordinal);
@@ -66,7 +66,7 @@ public sealed class ComponentUnifiedSplitMergeContractTests
         Assert.Contains("GHÉP CÁC HU ĐÃ CHỌN", f, StringComparison.Ordinal);
         Assert.Contains("OpenHuLifecycle()", f, StringComparison.Ordinal);
         Assert.Contains("HandlingUnitOperationService.DraftMerge(", f, StringComparison.Ordinal);
-        Assert.Contains("IsComponentMultiLotEnabled()", f, StringComparison.Ordinal);
+        Assert.DoesNotContain("IsComponentMultiLotEnabled", f, StringComparison.Ordinal);
         Assert.Contains("ComponentTemLabelPrinter.PrintAndPostDraft(", f, StringComparison.Ordinal);
         Assert.DoesNotContain("FormGhepHaiLotHu", f, StringComparison.Ordinal);
         Assert.DoesNotContain("DraftMergeTopUp(", f, StringComparison.Ordinal);

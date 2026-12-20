@@ -439,14 +439,7 @@ namespace PCTP.Presentation.Presenters
                 _v.ShowWarning("In tem ghép LOT đã chuyển sang DeliverySession MES. Luồng TMPLOTGHEP cũ không được phép in vì không có định danh và lịch sử in dùng chung. Hãy mở hoặc khôi phục phiên giao hàng MES rồi thực hiện lại.");
                 return;
             }
-            // Chỉ còn đường chứng từ HU chung (tách thật -> HU mới, thùng gốc RETIRED sau POST). Đường chứng từ giữ chỗ
-            // FVN_FgLotCombine / FgHU_SplitMulti giữ lại QR gốc cho phần 1 nên không được dùng nữa: không có Giai đoạn 1 thì dừng, không lùi về đường cũ.
-            if (!PCTP.Modules.MesPlanning.HandlingUnitOperationService.IsPhase1Active())
-            {
-                _v.ShowWarning("Chưa kích hoạt Giai đoạn 1 (chứng từ HU chung) nên không in tem ghép LOT được.\n"
-                    + "Đường ghép cũ (chứng từ giữ chỗ FVN_FgLotCombine) đã ngừng dùng. Liên hệ quản trị để kích hoạt Giai đoạn 1.");
-                return;
-            }
+            // Chỉ còn đường chứng từ HU chung (tách thật -> HU mới, thùng gốc RETIRED sau POST).
             InGhepLotThroughHuOperations(session, selectedRows);
         }
 
@@ -482,12 +475,11 @@ namespace PCTP.Presentation.Presenters
                 return;
             }
 
-            bool multiLot = PCTP.Modules.MesPlanning.HandlingUnitOperationService.IsMultiLotEnabled();
             var runnable = new List<PCTP.Modules.GiaoHangKhach.Services.FgDeliveryLinePlan>();
             var problems = new List<string>();
             foreach (PCTP.Modules.GiaoHangKhach.Services.FgDeliveryLinePlan plan in plans)
             {
-                string problem = PCTP.Modules.GiaoHangKhach.Services.FgDeliveryHuPlanner.Problem(plan, multiLot);
+                string problem = PCTP.Modules.GiaoHangKhach.Services.FgDeliveryHuPlanner.Problem(plan);
                 if (problem == null) runnable.Add(plan); else problems.Add(problem);
             }
             if (problems.Count > 0)

@@ -92,7 +92,7 @@ namespace PCTP.Modules.GiaoHangKhach.Services
         }
 
         /// <summary>Lý do dòng này KHÔNG thể ghép bằng chứng từ HU chung (null = làm được). Kiểm trước khi tách bất kỳ thùng nào.</summary>
-        public static string Problem(FgDeliveryLinePlan plan, bool multiLotEnabled)
+        public static string Problem(FgDeliveryLinePlan plan)
         {
             if (plan == null) throw new ArgumentNullException("plan");
             if (plan.ShortQty > 0m)
@@ -102,8 +102,6 @@ namespace PCTP.Modules.GiaoHangKhach.Services
                     + "; ghép bằng chứng từ HU chỉ làm được khi dòng chưa quét tem nào (làm ở bước chuẩn bị hàng).";
             if (plan.Picks.Count < 2)
                 return plan.Mh + ": cần ít nhất hai thùng nguồn để thực hiện tách/ghép.";
-            if (plan.LotCount > 1 && !multiLotEnabled)
-                return plan.Mh + ": ghép các LOT khác nhau thành 1 HU cần chế độ HU nhiều LOT (MULTILOT_HU_MODE=ALLOW_FG), hiện chưa được bật. Chưa tách / ghép gì.";
             if (plan.Splits.Count() > MaxSplitsPerLine)
                 return plan.Mh + ": cần tách " + plan.Splits.Count() + " thùng (tối đa " + MaxSplitsPerLine + " mỗi dòng); chia nhỏ dòng giao.";
             if (!plan.PackQty.HasValue || plan.PackQty.Value <= 0m)

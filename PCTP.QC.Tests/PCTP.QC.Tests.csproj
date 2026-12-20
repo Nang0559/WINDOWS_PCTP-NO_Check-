@@ -217,6 +217,7 @@
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/Rollback/366_ROLLBACK.sql" Link="366_ROLLBACK.sql" CopyToOutputDirectory="PreserveNewest" />
     <Compile Include="../PCTP/Modules/MesPlanning/LotPlanRules.cs" Link="LotPlanRules.source.cs" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/357_MES_LotFirstAllocationAndTemLedger.sql" Link="357_MES_LotFirstAllocationAndTemLedger.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../SQL/FVN_PCTP/05_MES/Migrations/382_MES_FvnStandardAlignmentLotPlanAndMultiLot.sql" Link="382_MES_FvnStandardAlignmentLotPlanAndMultiLot.sql" CopyToOutputDirectory="PreserveNewest" />
     <Compile Include="../PCTP/Modules/MesPlanning/ComponentIssueScanValidator.cs" Link="ComponentIssueScanValidator.source.cs" />
     <Compile Include="../PCTP/Modules/CustomerOrderPart/CustomerOrderPartIssueScanValidator.cs" Link="CustomerOrderPartIssueScanValidator.source.cs" />
     <Compile Include="../PCTP/Modules/CustomerOrderPart/CustomerOrderPartUi.cs" Link="CustomerOrderPartUi.source.cs" />

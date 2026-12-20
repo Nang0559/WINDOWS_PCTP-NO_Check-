@@ -54,7 +54,7 @@ public sealed class FgCartonSplitAndCombineContractTests
 
         string service = Read("FgCartonService.source.cs");
         Assert.Contains("MES.usp_FVN_Delivery_RecordFgLotCombine", service, StringComparison.Ordinal);
-        Assert.Contains("MES.usp_FVN_FgHU_SplitMulti", service, StringComparison.Ordinal);
+        Assert.DoesNotContain("MES.usp_FVN_FgHU_SplitMulti", service, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -62,7 +62,7 @@ public sealed class FgCartonSplitAndCombineContractTests
     {
         string form = Read("FormTachLotGiaoHang.source.cs");
         Assert.Contains("FgCartonService.IsCartonQr(raw)", form, StringComparison.Ordinal);
-        Assert.Contains("FgCartonService.SplitCarton(", form, StringComparison.Ordinal);
+        Assert.DoesNotContain("FgCartonService.SplitCarton(", form, StringComparison.Ordinal);
         Assert.Contains("row.SplitQrs == null", form, StringComparison.Ordinal);
         Assert.Contains("SplitKey", form, StringComparison.Ordinal);
     }

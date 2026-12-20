@@ -430,9 +430,6 @@ namespace PCTP.Modules.MesPlanning.UI
             if (first.Count == 0 || second.Count == 0) throw new InvalidOperationException("Cả hai phần đều phải có số lượng.");
             if (plan.Keys.Any(k => lots.Rows.Cast<DataRow>().All(l => Convert.ToInt64(l["MaterialLotId"], CultureInfo.InvariantCulture) != k)))
                 throw new InvalidOperationException("Kế hoạch chia có LOT không thuộc thùng; đọc lại thùng.");
-            // Phần có từ 2 LOT trở lên là HU nhiều LOT của linh kiện: chỉ cho phép khi MULTILOT_HU_MODE = ALLOW.
-            if ((first.Count > 1 || second.Count > 1) && !HandlingUnitOperationService.IsComponentMultiLotEnabled())
-                throw new InvalidOperationException("Một phần có nhiều LOT nhưng HU nhiều LOT cho linh kiện chưa bật (MULTILOT_HU_MODE phải là ALLOW).");
             return new List<IDictionary<long, decimal>> { first, second };
         }
 

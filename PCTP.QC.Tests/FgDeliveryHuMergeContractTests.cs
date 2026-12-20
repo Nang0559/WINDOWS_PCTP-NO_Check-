@@ -40,7 +40,7 @@ public sealed class FgDeliveryHuMergeContractTests
         Assert.Equal(100m, plan.TotalQty);
         Assert.Single(plan.Splits);
         Assert.Equal(40m, plan.Splits.Single().Rest);
-        Assert.Null(FgDeliveryHuPlanner.Problem(plan, true));
+        Assert.Null(FgDeliveryHuPlanner.Problem(plan));
         Assert.False(plan.ExceedsPackQty);
     }
 
@@ -51,7 +51,7 @@ public sealed class FgDeliveryHuMergeContractTests
         Add(t, 9, "A-20,A-30", 1, "A", 1, "FVN-HU:a20", 20m, 20m, "WHOLE", 0m, 50m);
         Add(t, 9, "A-20,A-30", 1, "A", 2, "FVN-HU:a30", 30m, 30m, "WHOLE", 0m, 50m);
         var plan = FgDeliveryHuPlanner.Build(t, new[] { new KeyValuePair<string, string>("P1", "A-20,A-30") }).Single();
-        Assert.Null(FgDeliveryHuPlanner.Problem(plan, false));
+        Assert.Null(FgDeliveryHuPlanner.Problem(plan));
         Assert.Single(PCTP.Modules.MesPlanning.CartonLayout.Build(FgDeliveryHuPlanner.Pieces(plan), 50m));
     }
 
@@ -62,7 +62,7 @@ public sealed class FgDeliveryHuMergeContractTests
         Add(t, 9, "A-50,A-20", 1, "A", 1, "FVN-HU:a50", 50m, 50m, "WHOLE", 0m, 50m);
         Add(t, 9, "A-50,A-20", 1, "A", 2, "FVN-HU:a20", 20m, 20m, "WHOLE", 0m, 50m);
         var plan = FgDeliveryHuPlanner.Build(t, new[] { new KeyValuePair<string, string>("P1", "A-50,A-20") }).Single();
-        Assert.Contains("thùng lẻ", FgDeliveryHuPlanner.Problem(plan, false), StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("thùng lẻ", FgDeliveryHuPlanner.Problem(plan), StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
@@ -72,21 +72,9 @@ public sealed class FgDeliveryHuMergeContractTests
         Add(t, 9, "A-20,A-20", 1, "A", 1, "FVN-HU:a50-1", 50m, 20m, "SPLIT", 0m, 50m);
         Add(t, 9, "A-20,A-20", 1, "A", 2, "FVN-HU:a50-2", 50m, 20m, "SPLIT", 0m, 50m);
         var plan = FgDeliveryHuPlanner.Build(t, new[] { new KeyValuePair<string, string>("P1", "A-20,A-20") }).Single();
-        Assert.Null(FgDeliveryHuPlanner.Problem(plan, false));
+        Assert.Null(FgDeliveryHuPlanner.Problem(plan));
         Assert.Equal(40m, plan.TotalQty);
         Assert.Equal(2, plan.Splits.Count());
-    }
-
-    [Fact]
-    public void MergeAcrossLotsIsRefusedBeforeAnySplitWhileMultiLotModeIsBlocked()
-    {
-        DataTable t = Picks();
-        Add(t, 7, "A-60,B-40", 1, "A", 1, "FVN-HU:a", 100m, 60m, "SPLIT");
-        Add(t, 7, "A-60,B-40", 2, "B", 1, "FVN-HU:b", 40m, 40m, "WHOLE");
-        string problem = FgDeliveryHuPlanner.Problem(FgDeliveryHuPlanner.Build(t, Sel).Single(), false);
-        Assert.NotNull(problem);
-        Assert.Contains("MULTILOT_HU_MODE", problem, StringComparison.Ordinal);
-        Assert.Contains("Chưa tách / ghép gì", problem, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -95,16 +83,16 @@ public sealed class FgDeliveryHuMergeContractTests
         DataTable t = Picks();
         Add(t, 7, "A-60,B-40", 1, "A", 1, "FVN-HU:a", 60m, 60m, "WHOLE");
         Add(t, 7, "A-60,B-40", 2, "B", 1, string.Empty, 0m, 40m, "SHORT");
-        Assert.Contains("thiếu 40", FgDeliveryHuPlanner.Problem(FgDeliveryHuPlanner.Build(t, Sel).Single(), true), StringComparison.Ordinal);
+        Assert.Contains("thiếu 40", FgDeliveryHuPlanner.Problem(FgDeliveryHuPlanner.Build(t, Sel).Single()), StringComparison.Ordinal);
 
         t = Picks();
         Add(t, 7, "A-60,B-40", 1, "A", 1, "FVN-HU:a", 60m, 60m, "WHOLE", 20m);
         Add(t, 7, "A-60,B-40", 2, "B", 1, "FVN-HU:b", 40m, 40m, "WHOLE", 20m);
-        Assert.Contains("đã quét", FgDeliveryHuPlanner.Problem(FgDeliveryHuPlanner.Build(t, Sel).Single(), true), StringComparison.Ordinal);
+        Assert.Contains("đã quét", FgDeliveryHuPlanner.Problem(FgDeliveryHuPlanner.Build(t, Sel).Single()), StringComparison.Ordinal);
 
         t = Picks();
         Add(t, 7, "A-60,B-40", 1, "A", 1, "FVN-HU:a", 60m, 60m, "WHOLE");
-        Assert.Contains("một LOT", FgDeliveryHuPlanner.Problem(FgDeliveryHuPlanner.Build(t, Sel).Single(), true), StringComparison.Ordinal);
+        Assert.Contains("một LOT", FgDeliveryHuPlanner.Problem(FgDeliveryHuPlanner.Build(t, Sel).Single()), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -113,12 +101,12 @@ public sealed class FgDeliveryHuMergeContractTests
         DataTable t = Picks();
         Add(t, 7, "A-60,B-40", 1, "A", 1, "FVN-HU:a", 60m, 60m, "SPLIT");
         Add(t, 7, "A-60,B-40", 2, "B", 1, "FVN-HU:b", 40m, 40m, "WHOLE");
-        Assert.NotNull(FgDeliveryHuPlanner.Problem(FgDeliveryHuPlanner.Build(t, Sel).Single(), true));
+        Assert.NotNull(FgDeliveryHuPlanner.Problem(FgDeliveryHuPlanner.Build(t, Sel).Single()));
 
         t = Picks();
         Add(t, 7, "A-60,B-40", 1, "A", 1, "FVN-HU:a", 60m, 60m, "WHOLE");
         Add(t, 7, "A-60,B-40", 2, "B", 1, "FVN-HU:b", 40m, 30m, "WHOLE");
-        Assert.NotNull(FgDeliveryHuPlanner.Problem(FgDeliveryHuPlanner.Build(t, Sel).Single(), true));
+        Assert.NotNull(FgDeliveryHuPlanner.Problem(FgDeliveryHuPlanner.Build(t, Sel).Single()));
     }
 
     [Fact]
@@ -167,12 +155,11 @@ public sealed class FgDeliveryHuMergeContractTests
     }
 
     [Fact]
-    public void PrintUsesHuOperationsOnlyWhenPhase1IsActiveAndNewFilesAddNoLegacyReferences()
+    public void PrintUsesOnlyHuOperationsAndNewFilesAddNoLegacyReferences()
     {
         string presenter = Read("PhieuPresenter.session-view.source.cs");
-        int gate = presenter.IndexOf("HandlingUnitOperationService.IsPhase1Active()", StringComparison.Ordinal);
-        int legacy = presenter.IndexOf("FgCartonService.RecordLotCombine(", StringComparison.Ordinal);
-        Assert.True(gate > 0 && legacy > gate, "Cổng Phase 1 phải đứng trước đường chứng từ giữ chỗ cũ.");
+        Assert.DoesNotContain("IsPhase1Active", presenter, StringComparison.Ordinal);
+        Assert.DoesNotContain("FgCartonService.RecordLotCombine(", presenter, StringComparison.Ordinal);
         Assert.Contains("InGhepLotThroughHuOperations(session, selectedRows)", presenter, StringComparison.Ordinal);
 
         foreach (string file in new[] { "FgDeliveryHuMergeService.source.cs", "HuOperationPrintFlow.source.cs", "HuLabelData.source.cs" })

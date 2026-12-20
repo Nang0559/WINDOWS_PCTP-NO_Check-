@@ -127,14 +127,9 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
         /// </summary>
         private void RefreshState()
         {
-            bool enabled = false;
-            string problem = null;
-            try { enabled = PCTP.Modules.MesPlanning.HandlingUnitOperationService.IsMultiLotEnabled(); }
-            catch (Exception ex) { problem = "Không kiểm tra được cờ HU nhiều LOT: " + ex.GetBaseException().Message; }
             _commitButton.Enabled = true;
-            _banner.Text = enabled ? string.Empty : problem
-                ?? "HU nhiều LOT chưa được bật: vẫn có thể ghép các thùng lẻ cùng LOT; ghép khác LOT sẽ bị chặn khi xác nhận.";
-            _banner.Visible = _banner.Text.Length > 0;
+            _banner.Text = string.Empty;
+            _banner.Visible = false;
             try { _openButton.Visible = FgManualCombineService.ListOpen(Site).Rows.Count > 0; }
             catch { _openButton.Visible = false; }
         }
@@ -322,8 +317,6 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
             string problem = Convert.ToString(_plan["Problem"]);
             if (problem.Length > 0) throw new InvalidOperationException(problem);
             int lotCount = Convert.ToInt32(_plan["LotCount"], CultureInfo.InvariantCulture);
-            if (lotCount > 1 && !PCTP.Modules.MesPlanning.HandlingUnitOperationService.IsMultiLotEnabled())
-                throw new InvalidOperationException("HU nhiều LOT chưa được bật (MULTILOT_HU_MODE = BLOCK): chỉ được ghép các thùng cùng LOT.");
 
             List<DataGridViewRow> picked = Rows().ToList();
             if (picked.Count < 2) throw new InvalidOperationException("Ghép cần ít nhất 2 thùng.");

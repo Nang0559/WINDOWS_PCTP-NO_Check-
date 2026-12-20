@@ -147,12 +147,13 @@ namespace PCTP.Shared
         /// </summary>
         public static void RequireQrMatchesLotType(string qr, string lotType)
         {
-            bool legacy;
-            QrKind kind = QrKindRegistry.Classify(qr, out legacy);
+            // UNIFIED_LABEL_STANDARD §4: chỉ QR FVN v3; loại tem lấy từ labelCategory đã giải mã, không đoán theo tiền tố.
+            FvnLabelSnapshot snapshot; string error;
+            bool decoded = FvnLabelCodec.TryDecode(qr, out snapshot, out error);
             bool fg = string.Equals(lotType, "FG", StringComparison.OrdinalIgnoreCase);
             bool raw = string.Equals(lotType, "RAW", StringComparison.OrdinalIgnoreCase);
-            bool ok = (fg && kind == QrKind.FinishedGood)
-                   || (raw && (kind == QrKind.Component || (kind == QrKind.FinishedGood && legacy)));
+            bool ok = decoded && ((fg && snapshot.LabelCategory == FvnLabelCodec.CategoryFg)
+                               || (raw && snapshot.LabelCategory == FvnLabelCodec.CategoryComponent));
             if (ok) return;
             HuDomainProfile need = fg ? Fg : Comp;
             throw new InvalidOperationException("QR " + (qr ?? string.Empty).Trim() + " không khớp loại LOT " + lotType + ": thùng " + need.Title

@@ -28,7 +28,7 @@ namespace PCTP.Modules.GiaoHangKhach.Services
         public static string ExecuteLine(string site, Guid deliverySessionId, FgDeliveryLinePlan plan)
         {
             if (plan == null) throw new ArgumentNullException("plan");
-            string problem = FgDeliveryHuPlanner.Problem(plan, HandlingUnitOperationService.IsMultiLotEnabled());
+            string problem = FgDeliveryHuPlanner.Problem(plan);
             if (problem != null) throw new InvalidOperationException(problem);
 
             string template = TachLotPrintService.IsYmvnPart(site, plan.PartNo) ? "GHEPLOT_YMVN" : "GHEPLOT";

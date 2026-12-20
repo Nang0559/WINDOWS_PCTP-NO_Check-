@@ -55,8 +55,8 @@ namespace PCTP.QC.Tests
         {
             Assert.Null(PCTP.Modules.GiaoHangKhach.Services.FgDeliveryHuPlanner.Problem(Plan(
                 ("a1", "A", 1, 50, 50), ("a2", "A", 1, 50, 50), ("a3", "A", 1, 20, 20),
-                ("b3", "B", 2, 30, 30), ("b1", "B", 2, 50, 50), ("b2", "B", 2, 30, 50)), true));
-            Assert.Null(PCTP.Modules.GiaoHangKhach.Services.FgDeliveryHuPlanner.Problem(Plan(("a1", "A", 1, 50, 50), ("a2", "A", 1, 50, 50)), true));
+                ("b3", "B", 2, 30, 30), ("b1", "B", 2, 50, 50), ("b2", "B", 2, 30, 50))));
+            Assert.Null(PCTP.Modules.GiaoHangKhach.Services.FgDeliveryHuPlanner.Problem(Plan(("a1", "A", 1, 50, 50), ("a2", "A", 1, 50, 50))));
         }
 
         [Fact]
@@ -65,7 +65,7 @@ namespace PCTP.QC.Tests
             // A30 (lẻ) + lấy 20 từ thùng nguyên A50: bị từ chối ở Build và ở planner.
             var ex = Assert.Throws<InvalidOperationException>(() => CartonLayout.Build(new[] { P("a30", "A", 30), P("a50", "A", 20, 50) }, 50));
             Assert.Contains("thùng lẻ", ex.Message);
-            Assert.NotNull(PCTP.Modules.GiaoHangKhach.Services.FgDeliveryHuPlanner.Problem(Plan(("a30", "A", 1, 30, 30), ("a50", "A", 1, 20, 50)), true));
+            Assert.NotNull(PCTP.Modules.GiaoHangKhach.Services.FgDeliveryHuPlanner.Problem(Plan(("a30", "A", 1, 30, 30), ("a50", "A", 1, 20, 50))));
         }
 
         [Fact]
@@ -76,7 +76,7 @@ namespace PCTP.QC.Tests
             Assert.Equal(50m, cross[0].Sum(x => x.Take));
             var same = CartonLayout.Build(new[] { P("a20", "A", 20), P("a30", "A", 30) }, 50);
             Assert.Single(same);
-            Assert.Null(PCTP.Modules.GiaoHangKhach.Services.FgDeliveryHuPlanner.Problem(Plan(("a20", "A", 1, 20, 20), ("b50", "B", 2, 30, 50)), true));
+            Assert.Null(PCTP.Modules.GiaoHangKhach.Services.FgDeliveryHuPlanner.Problem(Plan(("a20", "A", 1, 20, 20), ("b50", "B", 2, 30, 50))));
         }
 
         [Fact]

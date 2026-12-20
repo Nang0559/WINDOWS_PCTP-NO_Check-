@@ -118,3 +118,28 @@ Việc còn lại trước khi chạy 380 (module khác còn phụ thuộc, ph�
 Chưa có thay thế nên chưa xóa: `usp_FVN_HandlingUnit_ResolveQr` (cần `usp_FVN_Label_Resolve` theo LabelId), `usp_FVN_HandlingUnit_SetMultiLotMode` (cờ chặn multi-LOT trái chuẩn mới nhưng các guard 308+ còn đọc cờ này).
 Còn là kiến trúc tem cũ nhưng chưa nằm trong danh sách xóa: hệ tem trước nhận hàng của `FVN_ComponentLot` (QR lot|tem, `FVN_ComponentLotLabelHistory`, `FVN_ComponentLabelClaim`, `FVN_ComponentTagReissue`) và `FVN_ProductionOrderLabel`; cần quyết định riêng.
 C# phải gỡ cùng đợt với 379: `ProductionExecutionRepository`, `ComponentPalletLabel`, `ComponentPalletLabelReport`, `ComponentLabelCatalog`, `ComponentPackSplit`.
+
+## 6. Rà soát lại ở d190d72 và xử lý trong 382
+
+Phương pháp: dựng lại định nghĩa cuối của 627 đối tượng SQL từ migrations 001–381, mô phỏng điều kiện chặn của 380 (tham chiếu theo tên) và quét C#. Không có SQL Server nên định nghĩa bị vá bằng `OBJECT_DEFINITION`+`REPLACE` chưa được tính; đối chiếu bằng 378 trên DB thật.
+
+### 6.1 Đã xử lý (382 + C#)
+| Điểm | Xử lý |
+|---|---|
+| C# `HandlingUnitOperationService.CreateOutput` chưa gửi `@LabelId` / QR v3 nên mọi tách/ghép sẽ lỗi 66410 sau 378 | Phát hành qua `FvnLabelIssuer` + `SqlLabelIdAllocator`, khóa idempotency `HUOP|operation|dòng`; QR liệt kê đủ mọi LOT; Uom lấy từ snapshot QR nguồn (QR nguồn không phải v3 bị từ chối) |
+| C# đọc `dbo.FVN_QrPrefix` (380 xóa bảng) | Bỏ `RefreshQrEmitState` và lời gọi ở `Program.cs` |
+| Cờ `MULTILOT_HU_MODE` / `IsMultiLotEnabled` / `IsComponentMultiLotEnabled` trái §2.2 | Bỏ khỏi C#; SQL: cờ khóa ALLOW (ràng buộc), xóa `SetMultiLotMode` |
+| `IsPhase1Active` / `FVN_HandlingUnitPhase1Control` | Bỏ cổng; chỉ còn đường chứng từ HU chung |
+| `FgCartonService.SplitCarton` (gọi `FgHU_SplitMulti`, 380 xóa) | Xóa |
+| `RequireQrMatchesLotType` đoán theo tiền tố, nhận alias cũ | So `labelCategory` của QR v3 đã giải mã |
+| LotPlan (357): QR `nvarchar(120)` cắt cụt QR v3; `MergedLotCode`; cấp trùng giữa các kế hoạch; race khi lập kế hoạch | Rộng 850, `ResultLabelId`, tem đã quét bị giữ, `sp_getapplock`, hủy được kế hoạch LINKED |
+| `vw_FVN_LotTemLedger` (380 xóa) | `vw_FVN_LotLabelLedger` trên HU/LabelId; C# `LotAllocationService.LabelLedger` |
+| 3 trigger lifecycle còn `LIKE N'FVN-HU:%'` | Đổi điều kiện sang `FVN|%` (tự tìm theo định nghĩa, dừng nếu còn literal khác) |
+
+### 6.2 Còn lại, theo thứ tự chặn 380
+380 hiện sẽ DEFER 13 đối tượng vì các module sau còn nhắc tới chúng (sau 382 chạy lại 380 để xóa phần đã hết bị tham chiếu):
+`vw_FVN_HandlingUnitOperationHistory`, `ComponentHU_ListIssueCandidates`, `vw_FVN_FgCartonBalance` (nhắc bảng `*LotCombine*`); `ComponentPO_Release`, `ComponentPoLine_ReissueRemaining`, `ComponentReceipt_Post` (nhắc `ComponentLot_IssueTem` / `SyncTemHandlingUnit`: đổi sang `ComponentPO_PlanLabels` / `IssueLabels` của 381); `dbo.usp_FVN_377_WidenQr` (công cụ migration, nhắc thủ tục cũ).
+
+Chưa viết lại vì cần định nghĩa thật trên DB: `Delivery_ScanAndAllocate` (162) và `Delivery_ScanMultiLotHandlingUnit` (312) còn tách `FVN-HU:`; `ProductionOutput_PackageBuild` (335) tạo HU không qua LabelId; `HandlingUnit_ResolveQr` cần thay bằng resolve theo LabelId; chưa có `usp_FVN_Label_Resolve`/API (§10).
+
+C# còn gọi thủ tục sẽ bị 380 xóa: `ComponentDemandRepository`, `FgCartonService`, `FgManualCombineService`, `TachLotPrintService`, `SqlRepository`/`ISqlRepository`, `ComponentTemLabelPrinter`, `MergeLotChainRules`, `HuLabelData`, `FgDeliveryHuPlan`, `FgDeliveryHuMergeService`, `FormTachLotGiaoHang`, `DeliverySessionReadModelRepository`, `ComponentPackSplit`. C# còn đọc/ghi grammar cũ qua `QrKindRegistry` (`FVN1|`, `FVNFG|`, `FVN-HU:`, `FVN2|`, `FVNG|`, `lot|tem`, `GH-`): `ComponentLabelQr`, `ComponentPoLabelPrint`, `FormKiemKeHangVeScan`, `WarehouseVoucherRules`, `ProductionExecutionService`, `DeliveryScanRouter`, `PhieuService`, `MergedTemLabel`, `ComponentPalletLabel`, `ComponentTemSplitCombineRules`. Các nhóm này gắn với nhập hàng theo PO (381) và giao hàng FG, cần làm cùng nhau.

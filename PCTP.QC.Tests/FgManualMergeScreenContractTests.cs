@@ -10,25 +10,12 @@ public sealed class FgManualMergeScreenContractTests
     private static string Form => File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "FormGhepLotThuCong.merge.source.txt"));
 
     [Fact]
-    public void Flag_is_checked_before_any_draft_and_the_commit_button_is_disabled_when_blocked()
+    public void Screen_no_longer_depends_on_a_multi_lot_flag()
     {
         string f = Form;
-        int start = f.IndexOf("private void Commit()", StringComparison.Ordinal);
-        int check = f.IndexOf("HandlingUnitOperationService.IsMultiLotEnabled()", start, StringComparison.Ordinal);
-        int draft = f.IndexOf("HandlingUnitOperationService.DraftMerge(", StringComparison.Ordinal);
-        Assert.True(start > 0 && check > start && draft > check, "Phải kiểm cờ MULTILOT_HU_MODE trước khi lập chứng từ.");
-        Assert.Contains("_commitButton.Enabled = enabled;", f);
-        Assert.Contains("MULTILOT_HU_MODE = BLOCK", f);
-    }
-
-    [Fact]
-    public void A_pending_post_retry_does_not_depend_on_the_flag()
-    {
-        string f = Form;
-        int start = f.IndexOf("private void Commit()", StringComparison.Ordinal);
-        int pending = f.IndexOf("if (_pendingOperationId > 0)", start, StringComparison.Ordinal);
-        int check = f.IndexOf("HandlingUnitOperationService.IsMultiLotEnabled()", start, StringComparison.Ordinal);
-        Assert.True(pending > start && check > pending, "Ghi sổ tiếp chứng từ đã in xong không bị chặn bởi cờ.");
+        Assert.DoesNotContain("IsMultiLotEnabled", f, StringComparison.Ordinal);
+        Assert.DoesNotContain("MULTILOT_HU_MODE", f, StringComparison.Ordinal);
+        Assert.Contains("HandlingUnitOperationService.DraftMerge(", f, StringComparison.Ordinal);
     }
 
     [Fact]

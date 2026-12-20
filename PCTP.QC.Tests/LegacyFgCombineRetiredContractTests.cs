@@ -26,9 +26,8 @@ public sealed class LegacyFgCombineRetiredContractTests
         string s = Read("PCTP", "Presentation", "Presenters", "PhieuPresenter.cs");
         Assert.DoesNotContain("FgCartonService.RecordLotCombine", s, StringComparison.Ordinal);
         Assert.DoesNotContain("FgCartonService.CartonQrs", s, StringComparison.Ordinal);
-        int gate = s.IndexOf("if (!PCTP.Modules.MesPlanning.HandlingUnitOperationService.IsPhase1Active())", StringComparison.Ordinal);
-        int run = s.IndexOf("InGhepLotThroughHuOperations(session, selectedRows);", StringComparison.Ordinal);
-        Assert.True(gate > 0 && run > gate, "Phải dừng khi chưa Phase 1 trước khi chạy đường HU chung.");
+        Assert.DoesNotContain("IsPhase1Active", s, StringComparison.Ordinal);
+        Assert.Contains("InGhepLotThroughHuOperations(session, selectedRows);", s, StringComparison.Ordinal);
     }
 
     [Fact]
