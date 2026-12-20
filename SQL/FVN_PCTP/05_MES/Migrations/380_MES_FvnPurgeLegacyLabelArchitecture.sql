@@ -5,6 +5,7 @@
    Nhóm 2 - workflow riêng: ComponentHU_Split/SplitMulti/Merge, FgHU_SplitMulti, FgManualCombine, FgLotCombine*, ComponentLotCombine*,
             báo cáo/ghép lot in tem cũ (Report_MergeLotLabel/SplitLotLabel, StageGhepLotPrint) và các bảng của chúng (DỮ LIỆU BỊ XÓA).
    Nhóm 3 - công cụ chuyển kiến trúc cũ: Phase1Activate/Phase1Readiness, LockTemNo, vw_ComponentTemStatus, Preflight legacy.
+   GIỮ LẠI MES.vw_FVN_FgLotRegister: đây là view LOT thành phẩm chuẩn, vẫn được báo cáo/tồn kho/giao hàng sử dụng.
    Tem công đoạn và pallet linh kiện FVN2 đã xóa ở migration 379.
    KHÔNG xóa (cần rà riêng, xem docs/LABEL_STANDARD_SQL_AUDIT.md): Delivery_MergeLot / Delivery_TakeLotAndMerge (luồng FIFO giao hàng),
    Delivery_RecordHuMerge, ProductionOutput_PackageBuild, các reader ScanAndAllocate / ScanMultiLotHandlingUnit.
@@ -16,6 +17,7 @@ SET NOCOUNT ON; SET XACT_ABORT ON; SET ANSI_NULLS ON; SET QUOTED_IDENTIFIER ON;
 GO
 IF DB_NAME()<>N'FVN_PCTP' THROW 66780,N'Migration 380 chỉ chạy trong FVN_PCTP.',1;
 IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='379') THROW 66781,N'Cần migration 379 trước 380.',1;
+IF OBJECT_ID(N'MES.vw_FVN_FgLotRegister',N'V') IS NULL THROW 66782,N'View LOT thành phẩm chuẩn MES.vw_FVN_FgLotRegister phải tồn tại trước purge.',1;
 GO
 IF OBJECT_ID(N'MES.FVN_PurgeControl',N'U') IS NULL
     CREATE TABLE MES.FVN_PurgeControl
@@ -74,7 +76,6 @@ BEGIN TRY
         (30,'trigger',N'MES.tr_FVN_DeliveryAllocation_FgManualCombineIssue'),
         (31,'trigger',N'MES.trg_FVN_FgLotCombineLine_LotPlanHold'),
         (32,'trigger',N'MES.tr_FVN_HandlingUnitMaterialEvent_CombineHold'),
-        (33,'view',N'MES.vw_FVN_FgLotRegister'),
         (34,'proc',N'MES.usp_FVN_ComponentHU_Split'),
         (35,'proc',N'MES.usp_FVN_ComponentHU_SplitMulti'),
         (36,'proc',N'MES.usp_FVN_ComponentHU_Merge'),
