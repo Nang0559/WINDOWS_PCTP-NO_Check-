@@ -351,6 +351,8 @@
     <Compile Include="Modules\KhoLinhKien\ComponentPackSpec.cs" />
     <Compile Include="Modules\KhoLinhKien\ComponentPackSplit.cs" />
     <Compile Include="Modules\KhoLinhKien\ComponentPoLabelPrint.cs" />
+    <Compile Include="Modules\KhoLinhKien\ComponentPoLabelIssuePlan.cs" />
+    <Compile Include="Modules\KhoLinhKien\ComponentPoLabelIssueService.cs" />
     <Compile Include="Modules\KhoLinhKien\ComponentPoShortfall.cs" />
     <Compile Include="Modules\KhoLinhKien\ComponentPoShortfallRules.cs" />
     <Compile Include="Modules\KhoLinhKien\ComponentSlipPrinter.cs" />
