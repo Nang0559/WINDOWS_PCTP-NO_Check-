@@ -87,6 +87,15 @@ public sealed class FvnV3WritersAndPurgeMigration378379Tests
         Assert.Contains("N'" + name + "'", Read("380_MES_FvnPurgeLegacyLabelArchitecture.sql"), StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void Purge_380_preserves_the_canonical_fg_lot_register_view()
+    {
+        string s = Read("380_MES_FvnPurgeLegacyLabelArchitecture.sql");
+        Assert.DoesNotContain("N'MES.vw_FVN_FgLotRegister'", s, StringComparison.Ordinal);
+        Assert.Contains("View LOT thành phẩm chuẩn", s, StringComparison.Ordinal);
+        Assert.Contains("OBJECT_ID(N'MES.vw_FVN_FgLotRegister',N'V') IS NULL", s, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData("MES.usp_FVN_Delivery_TakeLotAndMerge")]
     [InlineData("MES.usp_FVN_Delivery_MergeLot")]
