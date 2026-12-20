@@ -1,0 +1,105 @@
+# Rà soát SQL theo chuẩn tem duy nhất (be29fc4 → migration 378/379)
+
+Căn cứ: UNIFIED_LABEL_STANDARD.md §4, §7, §11.3, §14; HANDLING_UNIT_LIFECYCLE.md; quyết định chủ dự án: không ngại dữ liệu, loại bỏ kiến trúc cũ.
+
+Phương pháp: quét 470 file SQL (migrations 001–377), lấy định nghĩa CUỐI của 662 thủ tục/hàm/view/trigger, đối chiếu token QR cũ (`FVN-HU:`, `FVN1|`, `FVNFG|`, `FVNWIP|`, `FVN2|`, `FVNG|`), bộ đếm tem, mã lô ghép, rồi đếm nơi C# còn gọi.
+
+**Giới hạn:** không có SQL Server để chạy; nhiều thủ tục bị vá bằng `OBJECT_DEFINITION`+`REPLACE` qua các migration (350, 353, 370, 377) nên định nghĩa thật phải đối chiếu bằng 378 (kết quả chỉ đọc) trên DB thật.
+
+## 1. Lệch kiến trúc đã sửa trong 378
+
+| Thủ tục | Lệch | Sửa |
+|---|---|---|
+| `MES.usp_FVN_HandlingUnit_Create` | tự dựng `FVN-HU:<GUID>` / QR `lot|tem` bằng `Tem_NextTemNo` + `BuildTemQr` | nhận `@LabelId` + QR v3 từ C#, kiểm `ufn_FVN_QrV3Check`, Site/loại nhãn, một nhãn một HU |
+| `MES.usp_FVN_HandlingUnitOperation_CreateOutput` | tự dựng `FVN-HU:<GUID>`, ghi `MergedLotCode`, `@QrPayload` bị xóa đầu thủ tục | nhận `@LabelId` + QR v3, INSERT kèm `LabelId`; giữ nguyên mọi kiểm tra LOT/ProductionLotCode của 300 |
+
+## 2. Kiến trúc cũ bị xóa trong 379 (fail-closed)
+
+379 dừng (THROW 66790) nếu còn module khác nhắc tới đối tượng sắp xóa; đặt `MES.FVN_PurgeControl.IgnoreDependents=1` để xóa bất chấp. Bảng và dữ liệu bị xóa không khôi phục được; module có backup trong `MES.FVN_Purge379Backup`.
+
+| # | Loại | Đối tượng | C# còn tham chiếu (tên tệp) |
+|---|---|---|---|
+| 1 | trigger | `MES.tr_FVN_MaterialLot_NoMergedPrefix` | — |
+| 2 | trigger | `MES.tr_FVN_MergedLot_NoReLotClash` | — |
+| 3 | view | `MES.vw_FVN_LotTemLedger` | Modules/MesPlanning/LotAllocationService.cs |
+| 4 | view | `MES.vw_FVN_HandlingUnitLegacyEvidence` | — |
+| 5 | proc | `MES.usp_FVN_Tem_NextTemNo` | — |
+| 6 | proc | `MES.usp_FVN_ComponentLot_NextTemNo` | — |
+| 7 | proc | `MES.usp_FVN_HandlingUnit_AllocateQr` | — |
+| 8 | proc | `MES.usp_FVN_MergedLot_Issue` | — |
+| 9 | proc | `dbo.usp_FVN_QrPrefix_SetEmit` | — |
+| 10 | proc | `MES.usp_FVN_ComponentLot_SyncTemHandlingUnit` | — |
+| 11 | proc | `MES.usp_FVN_ComponentLot_BackfillLegacyTemHandlingUnit` | — |
+| 12 | proc | `MES.usp_FVN_HandlingUnit_ReclassifyLegacy` | — |
+| 13 | proc | `MES.usp_FVN_HandlingUnit_SetLegacyTransformMode` | — |
+| 14 | proc | `MES.usp_FVN_LabelPrint_RegisterLegacyComponentCombine` | Shared/Labels/HandlingUnitLabelService.cs |
+| 15 | proc | `MES.usp_FVN_ComponentLot_IssueTem` | — |
+| 16 | function | `MES.ufn_FVN_BuildTemQr` | — |
+| 17 | function | `dbo.ufn_FVN_QrKind` | Shared/QrKindRegistry.cs |
+| 18 | function | `MES.ufn_FVN_HandlingUnitLabelMerge` | Modules/MesPlanning/UI/FormHandlingUnitPacking.cs |
+| 19 | table | `dbo.FVN_QrPrefixChangeLog` | — |
+| 20 | table | `dbo.FVN_QrPrefix` | Modules/MesPlanning/HandlingUnitOperationService.cs, Program.cs, Shared/QrKindRegistry.cs |
+| 21 | table | `MES.FVN_MergedLotSeq` | — |
+| 22 | table | `MES.FVN_MergedLot` | — |
+| 23 | trigger | `MES.tr_FVN_ComponentLotCombine_Retired` | — |
+| 24 | trigger | `MES.tr_FVN_ComponentLotCombine_LegacyGuard` | — |
+| 25 | trigger | `MES.tr_FVN_ComponentLotCombineLine_Immutable` | — |
+| 26 | trigger | `MES.tr_FVN_FgLotCombine_LegacyGuard` | — |
+| 27 | trigger | `MES.tr_FVN_HuSplitMerge_LegacyGuard` | — |
+| 28 | trigger | `MES.tr_FVN_HuFeatureFlag_LegacyModeLocked` | — |
+| 29 | trigger | `MES.tr_FVN_DeliveryAllocation_FgLotCombineIssue` | — |
+| 30 | trigger | `MES.tr_FVN_DeliveryAllocation_FgManualCombineIssue` | — |
+| 31 | trigger | `MES.trg_FVN_FgLotCombineLine_LotPlanHold` | — |
+| 32 | trigger | `MES.tr_FVN_HandlingUnitMaterialEvent_CombineHold` | Modules/MesPlanning/ComponentDemandRepository.cs |
+| 33 | view | `MES.vw_FVN_FgLotRegister` | Infrastructure/Repositories/DocQRRepository.cs, Infrastructure/Stock/StockReceivingRepository.cs, Modules/BaoCao/Infrastructure/Repositories/ComponentBomTraceRe |
+| 34 | proc | `MES.usp_FVN_ComponentHU_Split` | Modules/KhoLinhKien/ComponentPackSplit.cs, Modules/MesPlanning/ComponentDemandRepository.cs, Modules/MesPlanning/ComponentTemSplitCombineRules.cs, Modules/MesPl |
+| 35 | proc | `MES.usp_FVN_ComponentHU_SplitMulti` | Modules/MesPlanning/ComponentDemandRepository.cs, Modules/MesPlanning/ComponentTemSplitCombineRules.cs |
+| 36 | proc | `MES.usp_FVN_ComponentHU_Merge` | Modules/MesPlanning/ComponentDemandRepository.cs |
+| 37 | proc | `MES.usp_FVN_ComponentHU_LabelData` | Modules/MesPlanning/ComponentDemandRepository.cs, Modules/MesPlanning/IComponentDemandService.cs, Modules/MesPlanning/UI/ComponentTemLabelPrinter.cs |
+| 38 | proc | `MES.usp_FVN_ComponentTem_Split` | — |
+| 39 | proc | `MES.usp_FVN_FgHU_SplitMulti` | Modules/GiaoHangKhach/Services/FgCartonService.cs |
+| 40 | proc | `MES.usp_FVN_FgManualCombine` | Modules/GiaoHangKhach/Services/FgManualCombineService.cs |
+| 41 | proc | `MES.usp_FVN_FgManualCombine_List` | Modules/GiaoHangKhach/Services/FgManualCombineService.cs |
+| 42 | proc | `MES.usp_FVN_FgCombine_Pick` | — |
+| 43 | proc | `MES.usp_FVN_FgCombine_Targets` | — |
+| 44 | proc | `MES.usp_FVN_FgLotCombine_Void` | Modules/GiaoHangKhach/Services/FgManualCombineService.cs |
+| 45 | proc | `MES.usp_FVN_FgLotCombine_CartonQrs` | Modules/GiaoHangKhach/Services/FgCartonService.cs |
+| 46 | proc | `MES.usp_FVN_FgLotCombine_MarkPrinted` | Modules/GiaoHangKhach/Services/FgCartonService.cs |
+| 47 | proc | `MES.usp_FVN_FgLotCombine_ReleaseSession` | — |
+| 48 | proc | `MES.usp_FVN_FgLotCombine_SetPrintQr` | Modules/GiaoHangKhach/Services/FgCartonService.cs |
+| 49 | proc | `MES.usp_FVN_Delivery_FgCombinePlan` | Modules/GiaoHangKhach/Services/FgCartonService.cs |
+| 50 | proc | `MES.usp_FVN_Delivery_RecordFgLotCombine` | Modules/GiaoHangKhach/Services/FgCartonService.cs |
+| 51 | proc | `MES.usp_FVN_Delivery_FgCombinePicks` | Modules/GiaoHangKhach/Services/FgDeliveryHuMergeService.cs, Modules/GiaoHangKhach/Services/FgDeliveryHuPlan.cs |
+| 52 | proc | `MES.usp_FVN_ComponentLotCombine_Create` | Modules/MesPlanning/ComponentDemandRepository.cs, Modules/MesPlanning/ComponentTemSplitCombineRules.cs |
+| 53 | proc | `MES.usp_FVN_ComponentLotCombine_Get` | Modules/MesPlanning/ComponentDemandRepository.cs |
+| 54 | proc | `MES.usp_FVN_ComponentLotCombine_MarkIssued` | Modules/MesPlanning/ComponentDemandRepository.cs |
+| 55 | proc | `MES.usp_FVN_ComponentLotCombine_Void` | Modules/MesPlanning/ComponentDemandRepository.cs |
+| 56 | proc | `dbo.usp_FVN_Report_MergeLotLabel` | Domain/Interfaces/ISqlRepository.cs, Infrastructure/Repositories/SqlRepository.cs, Modules/GiaoHangKhach/Repositories/DeliverySessionReadModelRepository.cs, Mod |
+| 57 | proc | `dbo.usp_FVN_Report_SplitLotLabel` | Modules/GiaoHangKhach/Services/TachLotPrintService.cs, Modules/GiaoHangKhach/SubForm/FormTachLotGiaoHang.cs |
+| 58 | proc | `dbo.usp_FVN_Delivery_StageGhepLotPrint` | Domain/Interfaces/ISqlRepository.cs, Infrastructure/Repositories/SqlRepository.cs, Modules/GiaoHangKhach/Repositories/DeliverySessionReadModelRepository.cs, Mod |
+| 59 | table | `MES.FVN_FgLotCombineLine` | — |
+| 60 | table | `MES.FVN_FgLotCombine` | Modules/GiaoHangKhach/Services/FgCartonService.cs, Modules/GiaoHangKhach/Services/FgDeliveryHuMergeService.cs, Modules/GiaoHangKhach/Services/FgManualCombineSer |
+| 61 | table | `MES.FVN_ComponentLotCombineLine` | Modules/MesPlanning/ComponentDemandRepository.cs |
+| 62 | table | `MES.FVN_ComponentLotCombine` | Modules/MesPlanning/ComponentDemandRepository.cs, Modules/MesPlanning/ComponentTemSplitCombineRules.cs |
+| 63 | table | `dbo.FVN_DeliveryGhepLotPrintTmp` | Domain/Interfaces/ISqlRepository.cs |
+
+## 3. Không xóa trong 379 — phải viết lại / quyết định (danh sách việc kế tiếp)
+
+| Đối tượng | Lý do |
+|---|---|
+| `MES.usp_FVN_Delivery_MergeLot` | luồng FIFO giao hàng, gộp LOT (114) |
+| `MES.usp_FVN_Delivery_TakeLotAndMerge` | luồng FIFO giao hàng, lấy LOT và ghép (114) |
+| `MES.usp_FVN_Delivery_RecordHuMerge` | ghi nhận ghép HU khi giao hàng (312) |
+| `MES.usp_FVN_ProductionOutput_PackageBuild` | tạo HU rỗng qua HandlingUnit_Create: phải nhận danh sách LabelId/QR đã phát hành |
+| `MES.usp_FVN_Delivery_ScanAndAllocate` | reader quét: bỏ phân tích FVN-HU:/lot|tem, so khớp QrPayload chính xác |
+| `MES.usp_FVN_Delivery_ScanMultiLotHandlingUnit` | reader quét (312) |
+| `MES.usp_FVN_HandlingUnit_Phase1Activate` | kiểm tra kích hoạt còn dùng literal FVN-HU: |
+| `MES.usp_FVN_HandlingUnit_ResolveQr` | reader HU theo QR (297) |
+| `MES.usp_FVN_ProductionLabel_Prepare` | tem công đoạn/palet FVN2| (35) - cần quyết định riêng |
+| `MES.usp_FVN_ComponentPallet_Lots` | palet linh kiện FVN2| (63) |
+
+## 4. Quy trình cutover SQL
+1. Chạy 378 (tắt cưỡng chế). Đọc result set cuối: module còn gọi writer cũ hoặc còn literal QR cũ.
+2. Viết lại các module ở mục 3 + module do 379 báo (phụ thuộc). C# chuyển sang `FvnLabelIssuer` → `usp_FVN_Label_Allocate` → writer v3 (`@QrPayload` là InputOutput).
+3. Reset dữ liệu test (`SQL/FVN_PCTP/05_MES/FVN_PCTP_RESET_BUSINESS_DATA_DEV.sql`), rồi chạy 379.
+4. `EXEC MES.usp_FVN_QrCutover_Readiness`; khi sạch: `EXEC MES.usp_FVN_QrCutover_SetEnforcement @Enforce=1,@ActorCode=N'...'`.
