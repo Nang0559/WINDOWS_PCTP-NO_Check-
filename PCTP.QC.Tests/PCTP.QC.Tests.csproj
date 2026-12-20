@@ -103,6 +103,7 @@
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/374_MES_FvnLabelIdentityAllocator.sql" Link="374_MES_FvnLabelIdentityAllocator.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/375_MES_FvnQrV3ColumnWidth.sql" Link="375_MES_FvnQrV3ColumnWidth.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/376_MES_FvnQrV3CutoverGate.sql" Link="376_MES_FvnQrV3CutoverGate.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../SQL/FVN_PCTP/05_MES/Migrations/377_MES_FvnQrV3ProcedureParamWidth.sql" Link="377_MES_FvnQrV3ProcedureParamWidth.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/Rollback/376_ROLLBACK.sql" Link="376_ROLLBACK.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/Rollback/372_ROLLBACK.sql" Link="372_ROLLBACK.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/Rollback/314_ROLLBACK.sql" Link="314_ROLLBACK.sql" CopyToOutputDirectory="PreserveNewest" />
