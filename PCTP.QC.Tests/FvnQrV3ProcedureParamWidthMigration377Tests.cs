@@ -58,6 +58,16 @@ public sealed class FvnQrV3ProcedureParamWidthMigration377Tests
     }
 
     [Fact]
+    public void Header_detection_tolerates_whitespace_variants_and_names_the_procedure_on_failure()
+    {
+        string sql = Sql();
+        Assert.Contains("SUBSTRING(@U,@Q,1) IN(N' ',NCHAR(9),NCHAR(10),NCHAR(13))", sql, StringComparison.Ordinal); // CREATE<ws>PROC, ws = space/tab/xuống dòng
+        Assert.DoesNotContain("CHARINDEX(N'CREATE PROCEDURE'", sql, StringComparison.Ordinal);                   // không dò chuỗi cố định
+        Assert.Contains("ALTER", sql, StringComparison.Ordinal);
+        Assert.Contains("Không nhận diện được CREATE/ALTER PROCEDURE của ',@Proc", sql, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Known_writers_and_readers_are_in_the_explicit_target_list()
     {
         string sql = Sql();

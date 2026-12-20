@@ -62,13 +62,37 @@ BEGIN
 
     IF @New=@Def RETURN;                                           /* không có gì để nới (đã nới hoặc không dùng) */
 
-    SET @Pos=CHARINDEX(N'CREATE PROCEDURE',UPPER(@New));
-    IF @Pos>0 SET @New=STUFF(@New,@Pos,6,N'ALTER');
-    ELSE
+    /* Định nghĩa lưu trong DB có thể là CREATE/ALTER, thừa khoảng trắng, tab hoặc xuống dòng giữa hai từ khóa:
+       quét từng "CREATE" (bỏ qua mọi khoảng trắng) đến khi theo sau là PROC; nếu đã là ALTER...PROC thì giữ nguyên. */
+    DECLARE @U nvarchar(max)=UPPER(@New),@From int=1,@Q int,@Found int=0,@IsAlter bit=0;
+    WHILE 1=1
     BEGIN
-        SET @Pos=CHARINDEX(N'CREATE PROC',UPPER(@New));
-        IF @Pos>0 SET @New=STUFF(@New,@Pos,6,N'ALTER');
-        ELSE IF CHARINDEX(N'ALTER PROC',UPPER(@New))=0 THROW 66711,N'Không nhận diện được CREATE/ALTER PROCEDURE.',1;
+        SET @Pos=CHARINDEX(N'CREATE',@U,@From);
+        IF @Pos=0 BREAK;
+        SET @Q=@Pos+6;
+        WHILE SUBSTRING(@U,@Q,1) IN(N' ',NCHAR(9),NCHAR(10),NCHAR(13)) SET @Q+=1;
+        IF SUBSTRING(@U,@Q,4)=N'PROC' BEGIN SET @Found=@Pos; BREAK; END;
+        SET @From=@Pos+6;
+    END;
+    IF @Found=0
+    BEGIN
+        SET @From=1;
+        WHILE 1=1
+        BEGIN
+            SET @Pos=CHARINDEX(N'ALTER',@U,@From);
+            IF @Pos=0 BREAK;
+            SET @Q=@Pos+5;
+            WHILE SUBSTRING(@U,@Q,1) IN(N' ',NCHAR(9),NCHAR(10),NCHAR(13)) SET @Q+=1;
+            IF SUBSTRING(@U,@Q,4)=N'PROC' BEGIN SET @IsAlter=1; BREAK; END;
+            SET @From=@Pos+5;
+        END;
+    END;
+    IF @Found>0 SET @New=STUFF(@New,@Found,6,N'ALTER');
+    ELSE IF @IsAlter=0
+    BEGIN
+        DECLARE @Diag nvarchar(600)=CONCAT(N'Không nhận diện được CREATE/ALTER PROCEDURE của ',@Proc,N'. Đầu định nghĩa: ',
+            REPLACE(REPLACE(REPLACE(LEFT(@Def,160),NCHAR(13),N' '),NCHAR(10),N' '),NCHAR(9),N' '));
+        THROW 66711,@Diag,1;
     END;
 
     INSERT MES.FVN_QrProcWiden377Backup(ObjectName,DefinitionBefore) VALUES(@Proc,@Def);
