@@ -19,9 +19,13 @@ public sealed class FvnQrV3ProcedureParamWidthMigration377Tests
     public void Replacement_width_equals_codec_max_everywhere()
     {
         string exe = Executable(Sql());
-        foreach (Match m in Regex.Matches(exe, @"nvarchar\((\d+)\)'"))
-            Assert.Equal(FvnLabelCodec.MaxQrLength, int.Parse(m.Groups[1].Value));
-        Assert.Contains("nvarchar(850)'", exe, StringComparison.Ordinal);
+        foreach (Match m in Regex.Matches(exe, @"nvarchar\((\d+)\)'+\)?"))
+        {
+            int w = int.Parse(m.Groups[1].Value);
+            if (w == 120 || w == 400) continue; // chuỗi cũ cần thay (vế trái REPLACE)
+            Assert.Equal(FvnLabelCodec.MaxQrLength, w);
+        }
+        Assert.Contains("STUFF(@New,@QS,3,N'850')", exe, StringComparison.Ordinal);
         Assert.Equal(850, FvnLabelCodec.MaxQrLength);
     }
 
@@ -41,20 +45,29 @@ public sealed class FvnQrV3ProcedureParamWidthMigration377Tests
     public void Excludes_non_handling_unit_qr_params_and_checks_nothing_narrow_remains()
     {
         string sql = Sql();
-        foreach (string name in new[] { "@QrStream", "@QrKey", "@CombineQrPayload" })
+        foreach (string name in new[] { "@QRSTREAM", "@QRKEY", "@COMBINEQRPAYLOAD", "@DOCQRTABLE" })
             Assert.Contains("N'" + name + "'", sql, StringComparison.Ordinal);
         Assert.Contains("THROW 66377", sql, StringComparison.Ordinal);
         Assert.Contains("ROLLBACK TRANSACTION", sql, StringComparison.Ordinal); // DDL trong giao dịch: lỗi kiểm cuối hoàn tác tất cả
     }
 
     [Fact]
-    public void Backs_up_definitions_and_never_touches_logic_only_declared_widths()
+    public void Backs_up_definitions_and_only_changes_declared_widths()
     {
         string sql = Sql();
         Assert.Contains("INSERT MES.FVN_QrProcWiden377Backup", sql, StringComparison.Ordinal);
-        // Chỉ REPLACE khai báo "<tên> nvarchar(N)"; không có thao tác nào khác lên thân thủ tục ngoài CREATE->ALTER.
         string exe = Executable(sql);
-        Assert.Equal(1, Regex.Matches(exe, @"SET @New=REPLACE\(").Count);
+        Assert.Contains("@Digits IN(N'120',N'240',N'400',N'500')", exe, StringComparison.Ordinal); // chỉ đổi các độ rộng hẹp đã biết
+        Assert.Contains("PRIMARY KEY',N'QrPayload nvarchar(850) NOT NULL'", exe.Replace("\n", " "), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Scanner_tolerates_aligned_declarations_and_excludes_non_qr_names()
+    {
+        string sql = Sql();
+        Assert.Contains("SUBSTRING(@US,@QS,8)<>N'NVARCHAR'", sql, StringComparison.Ordinal);
+        Assert.Contains("@DOCQRTABLE", sql, StringComparison.Ordinal);
+        Assert.Contains("pa.name LIKE N'%Qr%'", sql, StringComparison.Ordinal); // tên tham số lấy từ sys.parameters của thủ tục, không đoán
     }
 
     [Fact]

@@ -4,7 +4,7 @@
    ví dụ MES.usp_FVN_HandlingUnit_LabelPrintRequest (@QrPayload nvarchar(120)) sẽ ghi yêu cầu in với QR sai.
    CÁCH LÀM (không đổi hành vi, chỉ tăng độ dài kiểu dữ liệu):
    1. Tập thủ tục đích = (a) mọi thủ tục MES/dbo có tham số tên chứa 'Qr' kiểu nvarchar hẹp hơn 850 (đọc từ sys.parameters của DB thật,
-      trừ @QrStream, @QrKey, @CombineQrPayload: không phải chuỗi QR HU), (b) các writer/reader HU đã biết (danh sách tường minh bên dưới).
+      trừ @QrStream, @QrKey, @CombineQrPayload, @DocQrTable: không phải chuỗi QR HU), (b) các writer/reader HU đã biết (danh sách tường minh bên dưới).
    2. Với từng thủ tục: đọc OBJECT_DEFINITION, thay các khai báo "<tên biến QR> nvarchar(120|400|500)" và cột bảng-biến cùng tên
       thành nvarchar(850), CREATE->ALTER, chạy lại bằng sp_executesql. Sao lưu định nghĩa cũ vào MES.FVN_QrProcWiden377Backup
       (Rollback/377_ROLLBACK.sql khôi phục). Không khớp mốc nào = thủ tục đó giữ nguyên (chạy lại an toàn).
@@ -40,25 +40,62 @@ BEGIN
     IF @Def IS NULL THROW 66710,N'Không đọc được định nghĩa thủ tục (mã hóa hoặc thiếu quyền VIEW DEFINITION).',1;
     SET @New=@Def;
 
+    /* Tên (không phân biệt hoa/thường, khớp cả hậu tố) của biến/tham số/cột QR: "QR" bắt mọi tên kết thúc bằng Qr
+       (@SourceQr, @ReceivedQr, @PalletQr, @PQr...), "QRPAYLOAD" bắt @QrPayload/@HandlingUnitQrPayload/@SourceQrPayload/cột QrPayload. */
     DECLARE @Names TABLE(N nvarchar(60) NOT NULL PRIMARY KEY);
-    INSERT @Names(N) VALUES
-     (N'@QrPayload'),(N'@HandlingUnitQrPayload'),(N'@SourceQrPayload'),(N'@SourceQr'),(N'@ReceivedQr'),(N'@AllocatedQr'),(N'@AllocatedQr353'),
-     (N'@Qr'),(N'@Qr353'),(N'@TargetQr'),(N'@PalletQr'),(N'@VoucherQr'),(N'@ResultQr'),(N'@HuQr'),(N'@VoucherOrPalletQr'),(N'@CartonQr'),
-     (N'@PQr'),(N'@NewQr'),(N'@MissingQr'),(N'@LockQr'),(N'@ChildQr'),
-     (N'Qr'),(N'QrPayload'),(N'HandlingUnitQrPayload');       /* cột của bảng-biến / bảng tạm bên trong thủ tục */
-    DECLARE @Widths TABLE(W int NOT NULL PRIMARY KEY);
-    INSERT @Widths(W) VALUES(120),(240),(400),(500);
+    INSERT @Names(N) VALUES(N'QR'),(N'QRPAYLOAD'),(N'QR353');
+    INSERT @Names(N)
+    SELECT DISTINCT UPPER(pa.name) FROM sys.parameters pa
+    WHERE pa.object_id=@Id AND pa.name LIKE N'%Qr%' AND UPPER(pa.name) NOT IN(N'@QRSTREAM',N'@QRKEY',N'@COMBINEQRPAYLOAD',N'@DOCQRTABLE')
+      AND NOT EXISTS(SELECT 1 FROM @Names x WHERE x.N=UPPER(pa.name));
 
-    DECLARE @Old nvarchar(100),@Rep nvarchar(100);
-    DECLARE c CURSOR LOCAL FAST_FORWARD FOR
-        SELECT n.N+N' nvarchar('+CONVERT(nvarchar(10),w.W)+N')',n.N+N' nvarchar(850)' FROM @Names n CROSS JOIN @Widths w;
-    OPEN c; FETCH NEXT FROM c INTO @Old,@Rep;
+    /* Quét "<tên><khoảng trắng>nvarchar(<120|240|400|500>)": chịu căn cột (nhiều dấu cách/tab/xuống dòng); 3 chữ số -> 3 chữ số
+       nên vị trí không lệch khi STUFF. */
+    DECLARE @US nvarchar(max)=UPPER(@New),@NameN nvarchar(60),@FromS int,@PosS int,@QS int,@Digits nvarchar(3);
+    DECLARE nc CURSOR LOCAL FAST_FORWARD FOR SELECT N FROM @Names;
+    OPEN nc; FETCH NEXT FROM nc INTO @NameN;
     WHILE @@FETCH_STATUS=0
     BEGIN
-        SET @New=REPLACE(@New,@Old,@Rep);
-        FETCH NEXT FROM c INTO @Old,@Rep;
+        SET @FromS=1;
+        WHILE 1=1
+        BEGIN
+            SET @PosS=CHARINDEX(@NameN,@US,@FromS);
+            IF @PosS=0 BREAK;
+            SET @FromS=@PosS+LEN(@NameN);
+            SET @QS=@FromS;
+            WHILE SUBSTRING(@US,@QS,1) IN(N' ',NCHAR(9),NCHAR(10),NCHAR(13)) SET @QS+=1;
+            IF @QS=@FromS OR SUBSTRING(@US,@QS,8)<>N'NVARCHAR' CONTINUE;
+            SET @QS+=8;
+            WHILE SUBSTRING(@US,@QS,1) IN(N' ',NCHAR(9),NCHAR(10),NCHAR(13)) SET @QS+=1;
+            IF SUBSTRING(@US,@QS,1)<>N'(' CONTINUE;
+            SET @QS+=1;
+            WHILE SUBSTRING(@US,@QS,1) IN(N' ',NCHAR(9),NCHAR(10),NCHAR(13)) SET @QS+=1;
+            SET @Digits=SUBSTRING(@US,@QS,3);
+            IF @Digits IN(N'120',N'240',N'400',N'500') AND SUBSTRING(@US,@QS+3,1) NOT LIKE N'[0-9]'
+            BEGIN
+                SET @New=STUFF(@New,@QS,3,N'850');
+                SET @US=STUFF(@US,@QS,3,N'850');
+            END;
+        END;
+        FETCH NEXT FROM nc INTO @NameN;
     END;
-    CLOSE c; DEALLOCATE c;
+    CLOSE nc; DEALLOCATE nc;
+
+    /* Khóa chính trên cột QR của bảng biến/bảng tạm: nvarchar(850) = 1700 byte vượt 900 byte của clustered key (cảnh báo,
+       lỗi khi giá trị dài). Chỉ dùng để khử trùng và các nơi dùng đều đã SELECT DISTINCT: bỏ PRIMARY KEY, giữ NOT NULL. */
+    SET @New=REPLACE(@New,N'QrPayload nvarchar(850) NOT NULL PRIMARY KEY',N'QrPayload nvarchar(850) NOT NULL');
+    SET @New=REPLACE(@New,N'Qr nvarchar(850) NOT NULL PRIMARY KEY',N'Qr nvarchar(850) NOT NULL');
+
+    /* Đọc danh sách QR từ XML bằng value(...,'nvarchar(120)') cũng cắt QR dài: chỉ nới ở thủ tục nhận danh sách QR. */
+    IF @Proc IN(N'[MES].[usp_FVN_ComponentHU_Split]',N'[MES].[usp_FVN_ComponentHU_SplitMulti]',N'[MES].[usp_FVN_ComponentHU_Merge]',
+                N'[MES].[usp_FVN_FgManualCombine]',N'[MES].[usp_FVN_ComponentHU_LabelData]')
+    BEGIN
+        SET @New=REPLACE(@New,N'''.'',''nvarchar(120)''',N'''.'',''nvarchar(850)''');
+        SET @New=REPLACE(@New,N'''.'', ''nvarchar(120)''',N'''.'', ''nvarchar(850)''');
+        SET @New=REPLACE(@New,N'''.'',''nvarchar(400)''',N'''.'',''nvarchar(850)''');
+        SET @New=REPLACE(@New,N'''.'', ''nvarchar(400)''',N'''.'', ''nvarchar(850)''');
+        SET @New=REPLACE(@New,N'''@qr'',''nvarchar(120)''',N'''@qr'',''nvarchar(850)''');
+    END;
 
     IF @New=@Def RETURN;                                           /* không có gì để nới (đã nới hoặc không dùng) */
 
@@ -112,7 +149,7 @@ BEGIN TRY
     JOIN sys.parameters pa ON pa.object_id=p.object_id
     JOIN sys.types t ON t.user_type_id=pa.user_type_id
     WHERE SCHEMA_NAME(p.schema_id) IN(N'MES',N'dbo') AND pa.name LIKE N'%Qr%'
-      AND pa.name NOT IN(N'@QrStream',N'@QrKey',N'@CombineQrPayload')
+      AND UPPER(pa.name) NOT IN(N'@QRSTREAM',N'@QRKEY',N'@COMBINEQRPAYLOAD',N'@DOCQRTABLE')
       AND t.name=N'nvarchar' AND pa.max_length>0 AND pa.max_length<1700;
     INSERT @Targets(ProcName)
     SELECT v.ProcName FROM (VALUES
@@ -137,7 +174,7 @@ BEGIN TRY
     SELECT @Left=ISNULL(@Left+N'; ',N'')+SCHEMA_NAME(p.schema_id)+N'.'+p.name+N'('+pa.name+N'='+CONVERT(nvarchar(10),pa.max_length/2)+N')'
     FROM sys.procedures p JOIN sys.parameters pa ON pa.object_id=p.object_id JOIN sys.types t ON t.user_type_id=pa.user_type_id
     WHERE SCHEMA_NAME(p.schema_id) IN(N'MES',N'dbo') AND pa.name LIKE N'%Qr%'
-      AND pa.name NOT IN(N'@QrStream',N'@QrKey',N'@CombineQrPayload')
+      AND UPPER(pa.name) NOT IN(N'@QRSTREAM',N'@QRKEY',N'@COMBINEQRPAYLOAD',N'@DOCQRTABLE')
       AND t.name=N'nvarchar' AND pa.max_length>0 AND pa.max_length<1700;
     IF @Left IS NOT NULL
     BEGIN
