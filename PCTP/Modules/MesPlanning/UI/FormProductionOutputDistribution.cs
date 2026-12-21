@@ -223,6 +223,7 @@ namespace PCTP.Modules.MesPlanning.UI
             _labelKind.Properties.TextEditStyle = TextEditStyles.DisableTextEditor;
             _customer.SelectedIndexChanged += (s, e) => LoadSalesParts();
             _salesPart.SelectedIndexChanged += (s, e) => LoadDestinations();
+            _destination.SelectedIndexChanged += (s, e) => ApplyPalletSpecAvailability();
 
             _addLineButton = new SimpleButton { Text = "THÊM DÒNG PHÂN CHIA", Dock = DockStyle.Right, Width = 190 };
             _addLineButton.Click += (s, e) => AddLine();
@@ -381,6 +382,7 @@ namespace PCTP.Modules.MesPlanning.UI
             var destinations = _service.GetOutputDestinationCandidates(_productionLotId, customerNo, catalogNo);
             foreach (DataRow row in destinations.Rows)
             {
+                int rowPerPallet = row["QtyPerPallet"] == DBNull.Value ? 0 : Convert.ToInt32(row["QtyPerPallet"]);
                 _destination.Properties.Items.Add(new Choice
                 {
                     CustomerNo = customerNo,
@@ -389,16 +391,39 @@ namespace PCTP.Modules.MesPlanning.UI
                     RuleId = Convert.ToInt64(row["RuleId"]),
                     DestinationSlotId = Convert.ToInt32(row["DestinationSlotId"]),
                     QtyPerCarton = row["QtyPerCarton"] == DBNull.Value ? 0 : Convert.ToInt32(row["QtyPerCarton"]),
-                    QtyPerPallet = row["QtyPerPallet"] == DBNull.Value ? 0 : Convert.ToInt32(row["QtyPerPallet"]),
+                    QtyPerPallet = rowPerPallet,
                     Text = Convert.ToString(row["LocationNo"]) + " | Slot " +
                            Convert.ToString(row["DestinationSlotId"]) + " | Carton " +
                            Convert.ToString(row["QtyPerCarton"]) + " / Pallet " +
-                           Convert.ToString(row["QtyPerPallet"])
+                           (OutputLabelModePolicy.HasPalletSpec(rowPerPallet)
+                               ? Convert.ToString(rowPerPallet)
+                               : "— (không có quy cách palet: chỉ tem thùng)")
                 });
             }
             if (_destination.Properties.Items.Count == 1) _destination.SelectedIndex = 0;
             _destination.Properties.ReadOnly = _destination.Properties.Items.Count <= 1;
             if (_destination.Properties.Items.Count == 0) _routingWarning.Text = MissingRuleMessage(customerNo);
+        }
+
+        /// <summary>Đích nhận không có quy cách palet: khóa lựa chọn tem palet, chỉ cho tem thùng; ngược lại mở lại lựa chọn.</summary>
+        private void ApplyPalletSpecAvailability()
+        {
+            var destination = _destination.SelectedItem as Choice;
+            bool noPallet = destination != null && !OutputLabelModePolicy.HasPalletSpec(destination.QtyPerPallet);
+            if (noPallet)
+            {
+                _single.Checked = false;
+                _labelKind.SelectedIndex = 1;
+                _single.Enabled = false;
+                _labelKind.Enabled = false;
+                _routingWarning.Text = OutputLabelModePolicy.NoPalletSpecNotice;
+            }
+            else
+            {
+                _single.Enabled = true;
+                _labelKind.Enabled = !_single.Checked;
+                if (_routingWarning.Text == OutputLabelModePolicy.NoPalletSpecNotice) _routingWarning.Text = string.Empty;
+            }
         }
 
         private static string MissingRuleMessage(string customerNo)
@@ -435,9 +460,13 @@ namespace PCTP.Modules.MesPlanning.UI
                     MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return;
             }
-            if (destination.QtyPerCarton <= 0 || destination.QtyPerPallet <= 0)
+            // Quy tắc tem: có quy cách palet thì được sinh tem palet; không có thì chỉ sinh tem thùng. Quy cách thùng vẫn bắt buộc.
+            string requestedMode = _single.Checked ? OutputLabelModePolicy.Single
+                : _labelKind.SelectedIndex == 1 ? OutputLabelModePolicy.Carton : OutputLabelModePolicy.Full;
+            OutputLabelModeResult modeResult = OutputLabelModePolicy.Resolve(requestedMode, destination.QtyPerCarton, destination.QtyPerPallet);
+            if (modeResult.Error != null)
             {
-                XtraMessageBox.Show(this, "Chưa có pack spec hợp lệ cho đích nhận này.", "Thiếu quy cách đóng gói",
+                XtraMessageBox.Show(this, modeResult.Error, "Thiếu quy cách đóng gói",
                     MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return;
             }
@@ -450,7 +479,7 @@ namespace PCTP.Modules.MesPlanning.UI
                 return;
             }
             int lineNo = _lines.Rows.Count + 1;
-            string mode = _single.Checked ? "SINGLE" : _labelKind.SelectedIndex == 1 ? "CARTON" : "FULL";
+            string mode = modeResult.Mode;
             _lines.Rows.Add(lineNo, destination.RuleId, destination.CustomerNo ?? string.Empty, destination.CatalogNo ?? string.Empty,
                 destination.CustomerPartNo ?? string.Empty, destination.DestinationSlotId, destination.Text,
                 qty, mode == "SINGLE" ? (int)qty : destination.QtyPerCarton,
