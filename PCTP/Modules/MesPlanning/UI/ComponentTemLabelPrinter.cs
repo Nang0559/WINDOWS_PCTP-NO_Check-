@@ -13,7 +13,7 @@ using PCTP.Shared.Labels;
 namespace PCTP.Modules.MesPlanning.UI
 {
     /// <summary>
-    /// In tem cho TÁCH TEM / GHÉP LOT THỦ CÔNG linh kiện bằng đúng mẫu tem thùng linh kiện (ComponentLabelCatalog.Carton),
+    /// In tem cho TÁCH TEM / GHÉP LOT THỦ CÔNG linh kiện bằng đúng mẫu tem thùng linh kiện (FvnLabelCatalog.Carton),
     /// nên bố cục chỉnh ở "Thiết kế layout tem" áp dụng chung cho tem PO, tem con sau tách và tem ghép.
     /// </summary>
     internal static class ComponentTemLabelPrinter
@@ -55,8 +55,8 @@ namespace PCTP.Modules.MesPlanning.UI
                     (!string.Equals(purpose, "ORIGINAL", StringComparison.OrdinalIgnoreCase) &&
                      !string.Equals(purpose, "REPRINT", StringComparison.OrdinalIgnoreCase)) ||
                     !string.Equals(Txt(pending, "QrPayloadSnapshot"), qr, StringComparison.Ordinal) ||
-                    !string.Equals(Txt(pending, "LabelTemplateCode"), ComponentLabelCatalog.CartonCode, StringComparison.OrdinalIgnoreCase) ||
-                    !string.Equals(Txt(pending, "LabelTemplateVersion"), LabelLayoutStore.GetVersion(ComponentLabelCatalog.CartonCode), StringComparison.Ordinal))
+                    !string.Equals(Txt(pending, "LabelTemplateCode"), PCTP.Shared.Labels.FvnLabelCatalog.CartonCode, StringComparison.OrdinalIgnoreCase) ||
+                    !string.Equals(Txt(pending, "LabelTemplateVersion"), LabelLayoutStore.GetVersion(PCTP.Shared.Labels.FvnLabelCatalog.CartonCode), StringComparison.Ordinal))
                     throw new InvalidOperationException("Yêu cầu in ORIGINAL/REPRINT không còn ở trạng thái REQUESTED, không khớp QR hoặc đã đổi phiên bản layout " + qr + ".");
             }
 
@@ -216,8 +216,8 @@ namespace PCTP.Modules.MesPlanning.UI
                     bool reprint = item.Item3;
                     DataTable request = HandlingUnitLabelService.RequestLabelPrint(
                         item.Item1, reprint ? "REPRINT" : "ORIGINAL", reprint ? reason : null,
-                        reprint ? disposition : null, item.Item2, ComponentLabelCatalog.CartonCode,
-                        LabelLayoutStore.GetVersion(ComponentLabelCatalog.CartonCode), 1,
+                        reprint ? disposition : null, item.Item2, PCTP.Shared.Labels.FvnLabelCatalog.CartonCode,
+                        LabelLayoutStore.GetVersion(PCTP.Shared.Labels.FvnLabelCatalog.CartonCode), 1,
                         "COMPONENT-HU-" + Guid.NewGuid().ToString("N"));
                     if (request.Rows.Count != 1) throw new InvalidOperationException("Không tạo được yêu cầu in cho QR " + item.Item1 + ".");
                     printIds.Add(Convert.ToInt64(request.Rows[0]["LabelPrintId"], CultureInfo.InvariantCulture));
@@ -419,7 +419,7 @@ namespace PCTP.Modules.MesPlanning.UI
                         "Xác nhận lịch sử tem cũ", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes)
                         return false;
                     HandlingUnitLabelService.RegisterLegacyPrintedComponentCombine(
-                        id, qr, ComponentLabelCatalog.CartonCode);
+                        id, qr, PCTP.Shared.Labels.FvnLabelCatalog.CartonCode);
                     history = HandlingUnitLabelService.LabelPrintHistoryForSubject("COMPONENT_LOT_COMBINE", id);
                     replaces = LatestPrinted(history);
                 }
@@ -458,7 +458,7 @@ namespace PCTP.Modules.MesPlanning.UI
                         "COMPONENT_LOT_COMBINE", item.Item1, item.Item2,
                         reprint ? "REPRINT" : "ORIGINAL", reprint ? reasonCode : null,
                         reprint ? reasonNote : null, reprint ? disposition : null, item.Item3,
-                        ComponentLabelCatalog.CartonCode, LabelLayoutStore.GetVersion(ComponentLabelCatalog.CartonCode),
+                        PCTP.Shared.Labels.FvnLabelCatalog.CartonCode, LabelLayoutStore.GetVersion(PCTP.Shared.Labels.FvnLabelCatalog.CartonCode),
                         1, "COMPONENT-COMBINE-" + item.Item1.ToString(CultureInfo.InvariantCulture) + "-" + Guid.NewGuid().ToString("N"));
                     if (request.Rows.Count != 1) throw new InvalidOperationException("Không tạo được yêu cầu in tem ghép " + item.Item2 + ".");
                     printIds.Add(Convert.ToInt64(request.Rows[0]["LabelPrintId"], CultureInfo.InvariantCulture));
@@ -506,22 +506,10 @@ namespace PCTP.Modules.MesPlanning.UI
         private static bool Print(IWin32Window owner, DataTable labels, string title)
         {
             // UNIFIED_LABEL_STANDARD §5/#22: tem đã là QR FVN v3 in từ snapshot (từng dòng LOT/Qty/Uom), không qua mẫu cũ.
-            if (FvnLabelPrintRouter.Classify(labels) == FvnPrintRoute.Fvn)
-                return LabelReportService.PreviewAndPrint(owner, FvnLabelCatalog.Carton, FvnLabelPrintRouter.BuildFvnTable(labels), title);
-
-            IList<string> overflow = ComponentPoLabelData.FindOverflow(ComponentPoLabelData.PrepareCarton(labels, DateTime.Now));
-            if (overflow.Count > 0)
-            {
-                string warn = overflow.Count + " tem có chữ không vừa ô, sẽ bị co nhỏ hoặc cắt:\r\n" +
-                              string.Join("\r\n", overflow.Take(8)) + (overflow.Count > 8 ? "\r\n..." : string.Empty) +
-                              "\r\n\r\nVẫn tiếp tục in?";
-                if (XtraMessageBox.Show(owner, warn, "Tem có chữ quá dài", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes)
-                    return false;
-            }
-            return ComponentPoLabelSheet.Print(owner, labels, title);
+            return ComponentPoLabelSheet.Print(owner, labels, title);   // chỉ in QR FVN v3 (mẫu FVN_CARTON); QR cũ bị từ chối
         }
 
-        /// <summary>Cùng cột với MES.usp_FVN_ComponentPO_LabelData / usp_FVN_ComponentHU_LabelData.</summary>
+        /// <summary>Bảng tem tách/ghép thủ công (cột QrPayload là QR FVN v3).</summary>
         private static DataTable CartonTable()
         {
             var t = new DataTable();

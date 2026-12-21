@@ -27,16 +27,19 @@ namespace PCTP.Modules.NhapKho.ComponentReceiving
 
             if (request.SiteCode.Length == 0) throw new ArgumentException("Chưa nhập Site.");
             if (request.ReceiptNo.Length == 0) throw new ArgumentException("Chưa nhập số phiếu nhận.");
-            string qrLot, qrError; int qrTem;
-            if (!ComponentLabelQr.TryParse(request.QrPayload, true, out qrLot, out qrTem, out qrError))
+            // UNIFIED_LABEL_STANDARD §4: tem nhận hàng là QR FVN v3 loại COMPONENT; không còn đọc lot|tem.
+            FvnLabelSnapshot qrSnapshot; string qrError;
+            if (!FvnLabelCodec.TryDecode(request.QrPayload == null ? null : request.QrPayload.Trim(), out qrSnapshot, out qrError))
                 throw new ArgumentException(qrError);
+            if (!string.Equals(qrSnapshot.LabelCategory, FvnLabelCodec.CategoryComponent, StringComparison.Ordinal))
+                throw new ArgumentException("QR không phải tem linh kiện (labelCategory COMPONENT).");
             if (request.Quantity <= 0) throw new ArgumentException("Số lượng nhận phải lớn hơn 0.");
             if (request.TargetSlotId <= 0) throw new ArgumentException("Slot đích không hợp lệ.");
             if (request.ReceivedBy.Length == 0) throw new ArgumentException("Chưa nhập người nhận.");
             if (request.IdempotencyKey.Length == 0) throw new ArgumentException("Thiếu khóa chống ghi nhận trùng.");
 
             if (string.IsNullOrWhiteSpace(request.LabelTemplateCode))
-                request.LabelTemplateCode = "COMPONENT_CARTON";
+                request.LabelTemplateCode = FvnLabelCatalog.CartonCode;
             if (string.IsNullOrWhiteSpace(request.LabelTemplateVersion))
                 request.LabelTemplateVersion = LabelLayoutStore.GetVersion(request.LabelTemplateCode);
 

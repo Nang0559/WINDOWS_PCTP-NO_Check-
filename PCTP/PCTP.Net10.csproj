@@ -357,9 +357,7 @@
     <Compile Include="Modules\KhoLinhKien\ComponentPoShortfallRules.cs" />
     <Compile Include="Modules\KhoLinhKien\ComponentSlipPrinter.cs" />
     <Compile Include="Modules\KhoLinhKien\Reports\ComponentSlipReports.cs" />
-    <Compile Include="Modules\KhoLinhKien\ComponentPalletLabel.cs" />
     <Compile Include="Modules\KhoLinhKien\ComponentLabelPicker.cs" />
-    <Compile Include="Modules\KhoLinhKien\ComponentLabelCatalog.cs" />
     <Compile Include="Modules\MesPlanning\ComponentFlowBadgeCounter.cs" />
     <Compile Include="Modules\MesPlanning\ComponentFlowService.cs" />
     <Compile Include="Modules\MesPlanning\ComponentTemSplitCombineRules.cs" />
@@ -438,18 +436,6 @@
     </Compile>
     <Compile Include="Shared\Labels\FormLabelCenter.cs">
       <SubType>Form</SubType>
-    </Compile>
-    <Compile Include="Modules\KhoLinhKien\Reports\ComponentCartonLabelReport.cs">
-      <SubType>Component</SubType>
-    </Compile>
-    <Compile Include="Modules\KhoLinhKien\Reports\ComponentCartonLabelReport.Designer.cs">
-      <DependentUpon>ComponentCartonLabelReport.cs</DependentUpon>
-    </Compile>
-    <Compile Include="Modules\KhoLinhKien\Reports\ComponentPalletLabelReport.cs">
-      <SubType>Component</SubType>
-    </Compile>
-    <Compile Include="Modules\KhoLinhKien\Reports\ComponentPalletLabelReport.Designer.cs">
-      <DependentUpon>ComponentPalletLabelReport.cs</DependentUpon>
     </Compile>
     <Compile Include="Modules\KhoLinhKien\ExcelNumberParser.cs" />
     <Compile Include="Modules\KhoLinhKien\UI\FormComponentPackSpec.cs">
@@ -1597,12 +1583,6 @@
     </EmbeddedResource>
     <EmbeddedResource Include="Modules\GiaoHangKhach\Reports\GHEPLOT_YMVN.resx">
       <DependentUpon>GHEPLOT_YMVN.cs</DependentUpon>
-    </EmbeddedResource>
-    <EmbeddedResource Include="Modules\KhoLinhKien\Reports\ComponentCartonLabelReport.resx">
-      <DependentUpon>ComponentCartonLabelReport.cs</DependentUpon>
-    </EmbeddedResource>
-    <EmbeddedResource Include="Modules\KhoLinhKien\Reports\ComponentPalletLabelReport.resx">
-      <DependentUpon>ComponentPalletLabelReport.cs</DependentUpon>
     </EmbeddedResource>
     <EmbeddedResource Include="Modules\GiaoHangKhach\Reports\GHEPLOT.resx">
       <DependentUpon>GHEPLOT.cs</DependentUpon>

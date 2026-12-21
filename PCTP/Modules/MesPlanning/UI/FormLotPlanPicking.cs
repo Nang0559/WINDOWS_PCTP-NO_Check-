@@ -100,7 +100,7 @@ namespace PCTP.Modules.MesPlanning.UI
             string qr = (_scan.Text ?? string.Empty).Trim();
             if (qr.Length == 0) return;
             if (_planId <= 0) throw new InvalidOperationException("Chưa lập kế hoạch.");
-            string template = ComponentLabelCatalog.CartonCode;
+            string template = PCTP.Shared.Labels.FvnLabelCatalog.CartonCode;
             string taken = LotAllocationService.ScanStrict(_planId, _planSite, qr, template, LabelLayoutStore.GetVersion(template),
                 draft => ComponentTemLabelPrinter.PrintDraftOnly(this, _service, _planSite, draft, "In tem tách"));
             RefreshLines();
@@ -110,7 +110,7 @@ namespace PCTP.Modules.MesPlanning.UI
         private void Finish()
         {
             if (_planId <= 0) throw new InvalidOperationException("Chưa lập kế hoạch.");
-            string template = ComponentLabelCatalog.CartonCode;
+            string template = PCTP.Shared.Labels.FvnLabelCatalog.CartonCode;
             string result = LotAllocationService.Finish(_planId, _planSite, template, LabelLayoutStore.GetVersion(template),
                 draft => ComponentTemLabelPrinter.PrintDraftOnly(this, _service, _planSite, draft, "In tem ghép"));
             _planId = 0;

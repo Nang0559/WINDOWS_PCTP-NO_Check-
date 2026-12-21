@@ -469,7 +469,7 @@ namespace PCTP.Modules.MesPlanning.UI
                         // Giai đoạn 4: tách qua chứng từ HU chung. Mọi phần đều là thùng MỚI; QR được cấp theo registry và bộ đếm tập trung; thùng gốc chỉ bị
                         // khóa (RETIRED) khi chứng từ được ghi sổ, và chỉ ghi sổ sau khi tem mới đã in xong (PRINTED).
                         List<decimal> parts = Parts(row);
-                        string template = PCTP.Modules.KhoLinhKien.ComponentLabelCatalog.CartonCode;
+                        string template = PCTP.Shared.Labels.FvnLabelCatalog.CartonCode;
                         string layoutVersion = PCTP.Shared.Labels.LabelLayoutStore.GetVersion(template);
                         // Thùng nhiều LOT: chia SL theo từng LOT (DraftSplitByLot); thùng một LOT: DraftSplit như cũ.
                         HandlingUnitOperationDraft draft = Int(row, "LotCount") > 1

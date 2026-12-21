@@ -820,7 +820,7 @@ namespace PCTP.Modules.MesPlanning.UI
                     string reason = "Tách tem để cấp đúng số lượng còn thiếu theo phiếu " + _issueNo.Text + ", dòng " + lineId + ".";
                     // Giai đoạn 4: tách qua chứng từ HU chung. Thùng gốc bị khóa (RETIRED) khi ghi sổ; cả phần xuất lẫn phần
                     // còn lại đều là thùng mới, có tem mới in trước khi ghi sổ. Không còn dùng usp_FVN_ComponentHU_Split (233).
-                    string tplCode = PCTP.Modules.KhoLinhKien.ComponentLabelCatalog.CartonCode;
+                    string tplCode = PCTP.Shared.Labels.FvnLabelCatalog.CartonCode;
                     HandlingUnitOperationDraft draft = HandlingUnitOperationService.DraftSplit(
                         _info.SiteCode, raw, new List<decimal> { planned, partRemaining - planned }, reason, splitKey, tplCode,
                         PCTP.Shared.Labels.LabelLayoutStore.GetVersion(tplCode));
@@ -1436,7 +1436,7 @@ namespace PCTP.Modules.MesPlanning.UI
                     donorQr = form.DonorQr; take = form.TakeQty;
                 }
                 SetPosting(true);
-                string tplCode = PCTP.Modules.KhoLinhKien.ComponentLabelCatalog.CartonCode;
+                string tplCode = PCTP.Shared.Labels.FvnLabelCatalog.CartonCode;
                 HandlingUnitOperationDraft draft = HandlingUnitOperationService.DraftMergeTopUp(
                     _info.SiteCode, baseQr, donorQr, take, "Ghép bù thùng lẻ khác LOT (xuất linh kiện)",
                     "XUAT-TOPUP-" + Guid.NewGuid().ToString("N"), tplCode, PCTP.Shared.Labels.LabelLayoutStore.GetVersion(tplCode));

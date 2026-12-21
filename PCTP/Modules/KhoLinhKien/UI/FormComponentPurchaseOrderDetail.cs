@@ -815,7 +815,7 @@ namespace PCTP.Modules.KhoLinhKien.UI
             if (string.IsNullOrWhiteSpace(reason)) return;
 
             var service = new ComponentDemandService(new ComponentDemandRepository());
-            string template = ComponentLabelCatalog.CartonCode;
+            string template = PCTP.Shared.Labels.FvnLabelCatalog.CartonCode;
             HandlingUnitOperationDraft draft = HandlingUnitOperationService.DraftMerge(
                 _site,qrs,reason.Trim(),"POHU-MERGE-" + Guid.NewGuid().ToString("N"),
                 template,PCTP.Shared.Labels.LabelLayoutStore.GetVersion(template));
