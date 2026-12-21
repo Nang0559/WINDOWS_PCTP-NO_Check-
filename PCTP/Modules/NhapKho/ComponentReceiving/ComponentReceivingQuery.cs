@@ -73,8 +73,9 @@ OUTER APPLY
     ORDER BY CASE WHEN s.SupplierCode=h.SupplierCode THEN 0 ELSE 1 END,s.PackSpecId DESC
 ) ps
 OUTER APPLY (SELECT SUM(y.CopyCount) AS PrintCount
-             FROM MES.FVN_ComponentLotLabelHistory y WHERE y.ComponentLotId = l.ComponentLotId
-               AND y.ActionCode IN ('INITIAL_PRINT','REPRINT')) lb
+             FROM MES.FVN_HandlingUnitLabelPrint y
+             WHERE y.LabelSubjectType = 'HU' AND y.LabelSubjectId = l.HandlingUnitId
+               AND y.PrintStatus = 'PRINTED') lb
 WHERE h.PurchaseOrderId = @PurchaseOrderId
 ORDER BY p.[LineNo], l.ComponentLotId;";
 

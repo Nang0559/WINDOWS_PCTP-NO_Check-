@@ -724,10 +724,13 @@ ORDER BY l.[LineNo];", cn))
                         Convert.ToDecimal(row["Quantity"], CultureInfo.InvariantCulture),
                         Convert.ToString(row["Uom"], CultureInfo.InvariantCulture))
                 };
+                string labelType = plan.Columns.Contains("LabelType")
+                    ? Convert.ToString(row["LabelType"], CultureInfo.InvariantCulture)
+                    : FvnLabelCodec.TypeCarton;
                 FvnIssuedLabel issued = FvnLabelIssuer.Issue(
                     allocator,
                     Convert.ToString(row["SiteCode"], CultureInfo.InvariantCulture),
-                    FvnLabelCodec.CategoryFg, FvnLabelCodec.TypeCarton,
+                    FvnLabelCodec.CategoryFg, labelType,
                     Convert.ToString(row["PartNo"], CultureInfo.InvariantCulture),
                     contents, planKey, _actor);
                 // Cùng PlanKey phải ra đúng LabelId SQL đã cấp ở PackagePlan; lệch nghĩa là kế hoạch đã đổi.

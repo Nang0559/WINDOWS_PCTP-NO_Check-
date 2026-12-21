@@ -118,8 +118,44 @@ namespace PCTP.Modules.MesPlanning.UI
         private void CreateContainer()
         {
             if (!CanEdit) { XtraMessageBox.Show("Bạn không có quyền EDIT đóng gói.", "Phân quyền"); return; }
+            string partNo = _partNo.Text.Trim();
+            string lotNo = _internalLotNo.Text.Trim();
+            decimal qty;
+            if (partNo.Length == 0 || lotNo.Length == 0)
+            { XtraMessageBox.Show("Theo chuẩn tem FVN v3, hãy nhập PartNo và LotNo trước khi tạo thùng (QR chứa snapshot LOT).", "Đóng gói"); return; }
+            if (!decimal.TryParse(_qty.Text, NumberStyles.Number, CultureInfo.CurrentCulture, out qty) || qty <= 0)
+            { XtraMessageBox.Show("Số lượng đóng thùng phải lớn hơn 0.", "Đóng gói"); return; }
             try
             {
+                long lotId;
+                string lotType;
+                string uom = "PCS";
+                using (var cn = new SqlConnection(_connectionString))
+                using (var cmd = new SqlCommand(@"SELECT ml.MaterialLotId, ml.LotType,
+                        LEFT(COALESCE(NULLIF(LTRIM(RTRIM(ip.UnitMeas)), N''), N'PCS'), 20) AS Uom
+                    FROM MES.FVN_MaterialLot ml
+                    LEFT JOIN IFS.FVN_InventoryPart ip ON ip.SiteCode = ml.SiteCode AND ip.PartNo = ml.PartNo
+                    WHERE ml.SiteCode=@SiteCode AND ml.PartNo=@PartNo AND ml.LotNo=@LotNo;", cn))
+                {
+                    cmd.Parameters.Add("@SiteCode", SqlDbType.NVarChar, 30).Value = _site;
+                    cmd.Parameters.Add("@PartNo", SqlDbType.NVarChar, 100).Value = partNo;
+                    cmd.Parameters.Add("@LotNo", SqlDbType.NVarChar, 120).Value = lotNo;
+                    cn.Open();
+                    using (var rd = cmd.ExecuteReader())
+                    {
+                        if (!rd.Read()) throw new InvalidOperationException("Không tìm thấy LOT theo Site + PartNo + LotNo nội bộ.");
+                        lotId = Convert.ToInt64(rd["MaterialLotId"], CultureInfo.InvariantCulture);
+                        lotType = Convert.ToString(rd["LotType"], CultureInfo.InvariantCulture);
+                        uom = Convert.ToString(rd["Uom"], CultureInfo.InvariantCulture);
+                    }
+                }
+                string category = string.Equals(lotType, "RAW", StringComparison.OrdinalIgnoreCase)
+                    ? FvnLabelCodec.CategoryComponent
+                    : (string.Equals(lotType, "WIP", StringComparison.OrdinalIgnoreCase) ? FvnLabelCodec.CategoryWip : FvnLabelCodec.CategoryFg);
+                string idemKey = "HU-PACK|" + _site + "|" + lotId.ToString(CultureInfo.InvariantCulture) + "|" + Guid.NewGuid().ToString("N");
+                FvnIssuedLabel issued = FvnLabelIssuer.Issue(
+                    new SqlLabelIdAllocator(), _site, category, FvnLabelCodec.TypeCarton, partNo,
+                    new[] { new FvnLabelContent(lotNo, qty, uom) }, idemKey, Actor);
                 using (var cn = new SqlConnection(_connectionString))
                 using (var cmd = new SqlCommand("MES.usp_FVN_HandlingUnit_Create", cn))
                 {
@@ -127,12 +163,26 @@ namespace PCTP.Modules.MesPlanning.UI
                     cmd.Parameters.Add("@SiteCode", SqlDbType.NVarChar, 30).Value = _site;
                     cmd.Parameters.Add("@HandlingUnitType", SqlDbType.VarChar, 16).Value = "BOX";
                     cmd.Parameters.Add("@CreatedBy", SqlDbType.NVarChar, 128).Value = Actor;
+                    cmd.Parameters.Add("@LabelId", SqlDbType.VarChar, 36).Value = issued.Snapshot.LabelId;
                     var id = cmd.Parameters.Add("@HandlingUnitId", SqlDbType.BigInt); id.Direction = ParameterDirection.Output;
-                    var qr = cmd.Parameters.Add("@QrPayload", SqlDbType.NVarChar, PCTP.Shared.Labels.FvnLabelCodec.MaxQrLength); qr.Direction = ParameterDirection.Output;
+                    var qr = cmd.Parameters.Add("@QrPayload", SqlDbType.NVarChar, FvnLabelCodec.MaxQrLength);
+                    qr.Direction = ParameterDirection.InputOutput;
+                    qr.Value = issued.QrText;
                     cn.Open(); cmd.ExecuteNonQuery();
                     _activeHandlingUnitId = Convert.ToInt64(id.Value, CultureInfo.InvariantCulture);
-                    _status.Text = "Thùng mới: " + Convert.ToString(qr.Value, CultureInfo.InvariantCulture) + " — nhập PartNo + LotNo rồi chọn THÊM LOT VÀO THÙNG.";
                 }
+                using (var cn = new SqlConnection(_connectionString))
+                using (var cmd = new SqlCommand("MES.usp_FVN_HandlingUnit_AddLot", cn))
+                {
+                    cmd.CommandType = CommandType.StoredProcedure;
+                    cmd.Parameters.Add("@HandlingUnitId", SqlDbType.BigInt).Value = _activeHandlingUnitId.Value;
+                    cmd.Parameters.Add("@MaterialLotId", SqlDbType.BigInt).Value = lotId;
+                    cmd.Parameters.Add("@PackedQty", SqlDbType.Decimal).Value = qty;
+                    cmd.Parameters["@PackedQty"].Precision = 19; cmd.Parameters["@PackedQty"].Scale = 6;
+                    cmd.Parameters.Add("@Actor", SqlDbType.NVarChar, 128).Value = Actor;
+                    cn.Open(); cmd.ExecuteNonQuery();
+                }
+                _status.Text = "Thùng mới (FVN v3): " + issued.Snapshot.LabelId + " — đã thêm " + qty.ToString("#,##0.###", CultureInfo.CurrentCulture) + " " + uom + " LOT " + lotNo + ".";
                 Reload();
             }
             catch (Exception ex) { ShowError(ex); }

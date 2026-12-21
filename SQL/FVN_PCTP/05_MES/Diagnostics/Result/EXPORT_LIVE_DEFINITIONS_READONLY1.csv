@@ -1,0 +1,19 @@
+﻿dbo.usp_FVN_Delivery_MergeLot,SQL_STORED_PROCEDURE,"EXPLICIT; ",4884
+dbo.usp_FVN_Delivery_TakeLotAndMerge,SQL_STORED_PROCEDURE,"EXPLICIT; ",938
+dbo.usp_FVN_Report_CurrentStock,SQL_STORED_PROCEDURE,"REFS: vw_FVN_FgLotRegister; ",5709
+dbo.Usp_Qrcode_Update_Stock2405,SQL_STORED_PROCEDURE,"REFS: vw_FVN_FgLotRegister; ",40155
+dbo.vFVN_NhapTP,VIEW,"REFS: vw_FVN_FgLotRegister; ",3282
+MES.tr_FVN_DeliveryAllocation_HULifecycle,SQL_TRIGGER,LITERAL_OLD_QR,4700
+MES.tr_FVN_HandlingUnitMaterialEvent_Lifecycle,SQL_TRIGGER,LITERAL_OLD_QR,6532
+MES.tr_FVN_ProductionOutputReceipt_HULifecycle,SQL_TRIGGER,LITERAL_OLD_QR,3696
+MES.usp_FVN_ComponentLot_ReceiveHandlingUnit,SQL_STORED_PROCEDURE,"REFS: usp_FVN_ComponentLot_SyncTemHandlingUnit; ",12837
+MES.usp_FVN_Delivery_CancelSession,SQL_STORED_PROCEDURE,"REFS: FVN_FgLotCombine,usp_FVN_FgLotCombine_ReleaseSession; ",4663
+MES.usp_FVN_Delivery_RecordHuMerge,SQL_STORED_PROCEDURE,"EXPLICIT; ",2158
+MES.usp_FVN_Delivery_ScanAndAllocate,SQL_STORED_PROCEDURE,"EXPLICIT; REFS: FVN_FgLotCombine,FVN_FgLotCombineLine; LITERAL_OLD_QR",23328
+MES.usp_FVN_Delivery_ScanMultiLotHandlingUnit,SQL_STORED_PROCEDURE,EXPLICIT; LITERAL_OLD_QR,12529
+MES.usp_FVN_DeliveryPartKey_ResolveFromLots,SQL_STORED_PROCEDURE,"REFS: vw_FVN_FgLotRegister; ",6330
+MES.usp_FVN_HandlingUnit_ResolveQr,SQL_STORED_PROCEDURE,"EXPLICIT; ",2260
+MES.usp_FVN_LabelPrint_Request,SQL_STORED_PROCEDURE,"REFS: FVN_ComponentLotCombine,FVN_FgLotCombine; ",10093
+MES.usp_FVN_ProductionOutput_PackageBuild,SQL_STORED_PROCEDURE,"EXPLICIT; ",8110
+MES.vw_FVN_ProductionLotItemIdStatus,VIEW,"REFS: vw_FVN_FgLotRegister; ",2679
+MES.vw_FVN_StockPartVariants,VIEW,"REFS: vw_FVN_FgLotRegister; ",981

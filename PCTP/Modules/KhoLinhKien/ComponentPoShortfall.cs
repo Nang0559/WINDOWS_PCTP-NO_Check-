@@ -58,8 +58,9 @@ ORDER BY l.[LineNo];";
         private const string LotSql = @"
 SELECT c.ComponentLotId, c.PurchaseOrderLineId, l.[LineNo], c.PartNo, c.LotNo, c.TemNo,
        c.IssuedQty, c.ReceivedQty, c.IssuedQty - c.ReceivedQty AS DiffQty, c.Status AS LotStatus, c.OriginalIssuedQty,
-       CONVERT(bit, CASE WHEN EXISTS (SELECT 1 FROM MES.FVN_ComponentLotLabelHistory y
-                                       WHERE y.ComponentLotId = c.ComponentLotId AND y.ActionCode = 'INITIAL_PRINT') THEN 1 ELSE 0 END) AS IsPrinted
+       CONVERT(bit, CASE WHEN EXISTS (SELECT 1 FROM MES.FVN_HandlingUnitLabelPrint p
+                                       WHERE p.LabelSubjectType = 'HU' AND p.LabelSubjectId = c.HandlingUnitId
+                                         AND p.PrintStatus = 'PRINTED') THEN 1 ELSE 0 END) AS IsPrinted
 FROM MES.FVN_ComponentLot c
 JOIN MES.FVN_ComponentPurchaseOrderLine l ON l.PurchaseOrderLineId = c.PurchaseOrderLineId
 WHERE l.PurchaseOrderId = @PurchaseOrderId
@@ -120,21 +121,25 @@ ORDER BY l.[LineNo], c.ComponentLotId;";
         public DataTable ReissueRemaining(long purchaseOrderLineId, string actor, string reason, decimal? packQty,
             bool replaceUnreceived, bool reopenShortClosed, decimal extraQty, Guid correlationId)
         {
-            return Exec("MES.usp_FVN_ComponentPoLine_ReissueRemaining", c =>
+            if (replaceUnreceived || reopenShortClosed || extraQty > 0 || packQty.HasValue)
+                throw new InvalidOperationException(
+                    "Thủ tục legacy ReissueRemaining đã bị loại bỏ ở migration 383. " +
+                    "Để cấp tem bù theo chuẩn FVN v3, hãy thu hồi tem chưa nhận (nếu cần), cập nhật PackSpec/SL dòng PO, rồi dùng PlanLabels + IssueLabels.");
+
+            long poId = 0;
+            using (var cn = new SqlConnection(_connectionString))
+            using (var cmd = new SqlCommand("SELECT PurchaseOrderId FROM MES.FVN_ComponentPurchaseOrderLine WHERE PurchaseOrderLineId=@Id", cn))
             {
-                c.Parameters.Add("@PurchaseOrderLineId", SqlDbType.BigInt).Value = purchaseOrderLineId;
-                c.Parameters.Add("@ActorCode", SqlDbType.NVarChar, 100).Value = actor;
-                c.Parameters.Add("@Reason", SqlDbType.NVarChar, 500).Value = reason;
-                var pack = c.Parameters.Add("@PackQty", SqlDbType.Decimal);
-                pack.Precision = 18; pack.Scale = 3;
-                pack.Value = packQty.HasValue ? (object)packQty.Value : DBNull.Value;
-                c.Parameters.Add("@ReplaceUnreceived", SqlDbType.Bit).Value = replaceUnreceived;
-                c.Parameters.Add("@ReopenShortClosed", SqlDbType.Bit).Value = reopenShortClosed;
-                var extra = c.Parameters.Add("@ExtraQty", SqlDbType.Decimal);
-                extra.Precision = 18; extra.Scale = 3;
-                extra.Value = extraQty;
-                c.Parameters.Add("@CorrelationId", SqlDbType.UniqueIdentifier).Value = correlationId;
-            });
+                cmd.Parameters.Add("@Id", SqlDbType.BigInt).Value = purchaseOrderLineId;
+                cn.Open();
+                object value = cmd.ExecuteScalar();
+                if (value == null || value == DBNull.Value)
+                    throw new InvalidOperationException("Không tìm thấy dòng PO " + purchaseOrderLineId + ".");
+                poId = Convert.ToInt64(value);
+            }
+
+            System.Collections.Generic.IList<PCTP.Shared.Labels.FvnIssuedLabel> issuedLabels;
+            return ComponentPoLabelIssueService.IssueAll(poId, null, out issuedLabels);
         }
 
         private string Scalar(string sql, long id)

@@ -260,7 +260,7 @@ SELECT c.ComponentLotId,c.LotNo AS InternalLotNo,c.QrPayload AS ReceiptQr,
             CASE WHEN rsm.LocationNo IS NULL THEN N'' ELSE N' / '+rsm.LocationNo END) END AS TargetSlotDisplay,
        rsm.LocationNo AS TargetLocationNo,
        h.ContainerCode,h.QrPayload AS ReceivedHuQr,h.HandlingUnitStatus,
-       life.LifecycleState,COALESCE(lp.PrintStatus,CASE WHEN lh.LabelHistoryId IS NOT NULL THEN 'LEGACY_PRINTED' END) AS PrintStatus,lp.PrintedAtUtc
+       life.LifecycleState,COALESCE(lp.PrintStatus,plannedPrint.PrintStatus) AS PrintStatus,COALESCE(lp.PrintedAtUtc,plannedPrint.PrintedAtUtc) AS PrintedAtUtc
 FROM MES.FVN_ComponentLot c
 JOIN MES.FVN_ComponentPurchaseOrderLine l ON l.PurchaseOrderLineId=c.PurchaseOrderLineId
 JOIN MES.FVN_ComponentPurchaseOrder po ON po.PurchaseOrderId=l.PurchaseOrderId
@@ -292,8 +292,6 @@ OUTER APPLY
       AND s.SupplierCode IN (po.SupplierCode,N'')
     ORDER BY CASE WHEN s.SupplierCode=po.SupplierCode THEN 0 ELSE 1 END,s.PackSpecId DESC
 ) ps
-OUTER APPLY (SELECT TOP (1) x.LabelHistoryId FROM MES.FVN_ComponentLotLabelHistory x
-             WHERE x.ComponentLotId=c.ComponentLotId AND x.ActionCode='INITIAL_PRINT') lh
 WHERE l.PurchaseOrderId=@PurchaseOrderId
 ORDER BY c.LotNo,rl.ReceivedAtUtc,rl.ComponentReceiptLineId;";
 
