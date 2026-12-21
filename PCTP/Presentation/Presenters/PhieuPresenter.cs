@@ -479,7 +479,8 @@ namespace PCTP.Presentation.Presenters
             var problems = new List<string>();
             foreach (PCTP.Modules.GiaoHangKhach.Services.FgDeliveryLinePlan plan in plans)
             {
-                string problem = PCTP.Modules.GiaoHangKhach.Services.FgDeliveryHuPlanner.Problem(plan);
+                string problem = PCTP.Modules.GiaoHangKhach.Services.FgDeliveryHuPlanner.Problem(plan,
+                    PCTP.Modules.GiaoHangKhach.Services.FgDeliveryHuMergeService.IsMultiLotAllowedForFg());
                 if (problem == null) runnable.Add(plan); else problems.Add(problem);
             }
             if (problems.Count > 0)

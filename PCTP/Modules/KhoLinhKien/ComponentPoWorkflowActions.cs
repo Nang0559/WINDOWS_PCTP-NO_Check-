@@ -123,8 +123,8 @@ namespace PCTP.Modules.KhoLinhKien
             DataTable result = service.Transition(id, from, toStatus, reason);
 
             string text = "PO " + poNo + " → " + ComponentPoStatus.Text(toStatus) + ".";
-            if (toStatus == ComponentPoStatus.Released && result.Rows.Count > 0 && result.Columns.Contains("LotsIssued"))
-                text += " Đã tạo " + result.Rows[0]["LotsIssued"] + " HU/tem theo quy cách đóng gói. Mở hồ sơ PO → tab 4 để in bộ tem 16 tem/A4 gửi nhà cung cấp.";
+            if (toStatus == ComponentPoStatus.Released)
+                text += ComponentPoLabelFlow.AfterRelease(owner, id, poNo);
             return text;
         }
 

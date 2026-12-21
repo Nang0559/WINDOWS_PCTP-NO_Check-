@@ -125,6 +125,42 @@ namespace PCTP.Modules.KhoLinhKien
                    status == ComponentPoStatus.Received;
         }
 
+        /// <summary>
+        /// Ngay sau khi PO chuyển RELEASED: phát hành HU chờ nhận (LabelId + QR v3) theo quy cách đóng gói, rồi hỏi có in ngay bộ tem
+        /// 16 tem/A4 gửi nhà cung cấp không. PO đã phát hành thành công từ trước nên lỗi ở đây KHÔNG hoàn tác PO: trả thông báo
+        /// hướng dẫn làm lại ở hồ sơ PO → tab 4 (nút PHÁT HÀNH TEM HU / IN BỘ TEM HU). Phát hành lặp là an toàn (chỉ tạo phần còn thiếu).
+        /// </summary>
+        public static string AfterRelease(IWin32Window owner, long purchaseOrderId, string poNo)
+        {
+            int created;
+            try
+            {
+                created = new ComponentPoLabelService(new ComponentPoLabelRepository()).IssueMissing(purchaseOrderId);
+            }
+            catch (Exception ex)
+            {
+                return " PO đã phát hành nhưng CHƯA phát hành được tem HU: " + ex.Message
+                    + " Mở hồ sơ PO → tab 4 → bấm PHÁT HÀNH TEM HU để làm lại.";
+            }
+
+            string text = created > 0
+                ? " Đã phát hành " + created + " tem HU (QR v3) theo quy cách đóng gói."
+                : " Tem HU của PO đã được phát hành đủ.";
+            if (XtraMessageBox.Show(owner,
+                    "PO " + poNo + " đã phát hành." + text + "\r\n\r\nIn ngay bộ tem HU gửi nhà cung cấp (A4, " + ComponentPoLabelSheet.PerPage + " tem/trang)?",
+                    "In tem HU gửi nhà cung cấp", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
+                return text + " Chưa in: mở hồ sơ PO → tab 4 → IN BỘ TEM HU GỬI NHÀ CUNG CẤP (16 TEM/A4).";
+            try
+            {
+                string printed = PrintSupplierSet(owner, purchaseOrderId, poNo);
+                return text + (string.IsNullOrWhiteSpace(printed) ? " Chưa in." : " " + printed);
+            }
+            catch (Exception ex)
+            {
+                return text + " In tem chưa hoàn tất: " + ex.Message + " Mở hồ sơ PO → tab 4 để in lại.";
+            }
+        }
+
         /// <summary>Phát hành tem HU còn thiếu của PO rồi in bộ tem ORIGINAL (mẫu COMPONENT_CARTON, A4 16 tem/trang) để gửi nhà cung cấp.</summary>
         public static string PrintSupplierSet(IWin32Window owner, long purchaseOrderId, string poNo, long? selectedComponentLotId = null)
         {
@@ -202,7 +238,7 @@ namespace PCTP.Modules.KhoLinhKien
                 CompleteRequests(printIds, "PRINTED", HandlingUnitLabelService.GetDefaultPrinterName(),
                     Environment.MachineName, null);
                 return "Đã in và ghi nhận " + labels.Rows.Count + " tem HU (" +
-                    ComponentPoLabelSheet.PageCount(labels.Rows.Count) + " trang A5) cho nhà cung cấp PO " + poNo + ".";
+                    ComponentPoLabelSheet.PageCount(labels.Rows.Count) + " trang A4) cho nhà cung cấp PO " + poNo + ".";
             }
             catch (Exception ex)
             {

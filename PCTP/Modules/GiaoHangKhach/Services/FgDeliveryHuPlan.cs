@@ -94,6 +94,14 @@ namespace PCTP.Modules.GiaoHangKhach.Services
         /// <summary>Lý do dòng này KHÔNG thể ghép bằng chứng từ HU chung (null = làm được). Kiểm trước khi tách bất kỳ thùng nào.</summary>
         public static string Problem(FgDeliveryLinePlan plan)
         {
+            // Không biết cờ MULTILOT_HU_MODE (ví dụ unit test thuần): coi như đã bật; SQL vẫn là chốt chặn cuối khi DraftMerge.
+            return Problem(plan, true);
+        }
+
+        /// <param name="multiLotEnabled">MULTILOT_HU_MODE cho phép HU nhiều LOT với thành phẩm (ALLOW_FG hoặc ALLOW). Lấy bằng
+        /// <c>FgDeliveryHuMergeService.IsMultiLotAllowedForFg()</c> để chặn TRƯỚC khi tách bất kỳ thùng nào.</param>
+        public static string Problem(FgDeliveryLinePlan plan, bool multiLotEnabled)
+        {
             if (plan == null) throw new ArgumentNullException("plan");
             if (plan.ShortQty > 0m)
                 return plan.Mh + ": thiếu " + plan.ShortQty.ToString("N0", CultureInfo.CurrentCulture) + " (kho cần tạo thùng HU cho LOT còn thiếu).";

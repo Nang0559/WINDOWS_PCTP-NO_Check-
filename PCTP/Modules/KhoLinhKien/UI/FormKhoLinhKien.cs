@@ -432,7 +432,7 @@ namespace PCTP.Modules.KhoLinhKien.UI
                 Tip("validate", "Kiểm tra PO ở trạng thái Nháp. Chọn PO ở tab 0 trước."));
             _flowMap.SetNode("release", live && status >= ComponentPoStatus.Released ? FlowNodeVisual.Done
                 : _btnRelease.Enabled ? FlowNodeVisual.Ready : FlowNodeVisual.Disabled, hasPo,
-                Tip("release", "Phát hành PO và tạo mã LOT nội bộ để theo dõi nhận hàng; không phát hành tem thùng vật lý. Chọn PO ở tab 0 trước."));
+                Tip("release", "Phát hành PO, cấp sẵn tem HU (QR v3) theo quy cách đóng gói và in bộ tem 16 tem/A4 gửi nhà cung cấp. Chọn PO ở tab 0 trước."));
 
             bool hasReceipt = _tabReceipt != null;
             _flowMap.SetNode("receive", !hasReceipt ? FlowNodeVisual.Disabled
@@ -724,7 +724,7 @@ namespace PCTP.Modules.KhoLinhKien.UI
             SetupButton(_btnOpenPoDetail, "Mở hồ sơ PO (8 khu vực)…", 190, OpenSelectedPoDetail, false);
             bar.Controls.Add(_btnOpenPoDetail);
             ConfigureAction(_btnValidate, "Kiểm tra PO", 110, ComponentPoStatus.Validated);
-            ConfigureAction(_btnRelease, "Phát hành PO (tạo LOT nội bộ)", 205, ComponentPoStatus.Released);
+            ConfigureAction(_btnRelease, "Phát hành PO + tem HU", 205, ComponentPoStatus.Released);
             ConfigureAction(_btnClose, "Đóng PO", 90, ComponentPoStatus.Closed);
             ConfigureAction(_btnCancel, "Hủy PO", 90, ComponentPoStatus.Cancelled);
             bar.Controls.AddRange(new Control[] { _btnValidate, _btnRelease, _btnClose, _btnCancel });
@@ -1258,7 +1258,7 @@ namespace PCTP.Modules.KhoLinhKien.UI
                 else
                 {
                     string ask = toStatus == ComponentPoStatus.Released
-                        ? "Phát hành PO " + poNo + " và tạo mã LOT nội bộ để theo dõi nhận hàng? Chưa tạo/in tem thùng vật lý."
+                        ? "Phát hành PO " + poNo + ", cấp sẵn tem HU theo quy cách đóng gói và chuẩn bị bộ tem 16 tem/A4 gửi nhà cung cấp?"
                         : button.Text + " cho PO " + poNo + "?";
                     if (XtraMessageBox.Show(this, ask, "Workflow PO", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
                         return;
@@ -1266,8 +1266,8 @@ namespace PCTP.Modules.KhoLinhKien.UI
 
                 DataTable result = _po.Transition(id, from, toStatus, reason);
                 string text = "PO " + poNo + " → " + ComponentPoStatus.Text(toStatus) + ".";
-                if (toStatus == ComponentPoStatus.Released && result.Rows.Count > 0 && result.Columns.Contains("LotsIssued"))
-                    text += " Đã tạo " + result.Rows[0]["LotsIssued"] + " mã LOT nội bộ; tem thùng HU chỉ phát hành khi xác nhận nhận hàng.";
+                if (toStatus == ComponentPoStatus.Released)
+                    text += PCTP.Modules.KhoLinhKien.ComponentPoLabelFlow.AfterRelease(this, id, poNo);
                 LoadPoOrders();
                 FocusPo(id);
                 SetStatus(text);

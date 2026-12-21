@@ -28,7 +28,7 @@ namespace PCTP.Modules.GiaoHangKhach.Services
         public static string ExecuteLine(string site, Guid deliverySessionId, FgDeliveryLinePlan plan)
         {
             if (plan == null) throw new ArgumentNullException("plan");
-            string problem = FgDeliveryHuPlanner.Problem(plan);
+            string problem = FgDeliveryHuPlanner.Problem(plan, IsMultiLotAllowedForFg());
             if (problem != null) throw new InvalidOperationException(problem);
 
             string template = TachLotPrintService.IsYmvnPart(site, plan.PartNo) ? "GHEPLOT_YMVN" : "GHEPLOT";
@@ -109,6 +109,20 @@ WHERE SiteCode=@Site AND QrPayload=@Qr AND IsFree=1", cn))
             FgDeliveryHuPlanner.Replace(plan, missingQr, newQr,
                 Convert.ToInt64(table.Rows[0]["MaterialLotId"], CultureInfo.InvariantCulture),
                 Convert.ToDecimal(table.Rows[0]["EffectiveQty"], CultureInfo.InvariantCulture));
+        }
+
+        /// <summary>HU nhiều LOT dùng được cho thành phẩm khi MES.FVN_HandlingUnitFeatureFlag.MULTILOT_HU_MODE là ALLOW_FG hoặc ALLOW.</summary>
+        public static bool IsMultiLotAllowedForFg()
+        {
+            using (var cn = new SqlConnection(SQLPROVIDER.GetConfiguredConnection()))
+            using (var cmd = new SqlCommand(
+                "SELECT TOP (1) FlagValue FROM MES.FVN_HandlingUnitFeatureFlag WHERE FlagCode = N'MULTILOT_HU_MODE'", cn))
+            {
+                cn.Open();
+                string value = Convert.ToString(cmd.ExecuteScalar(), CultureInfo.InvariantCulture);
+                return string.Equals(value, "ALLOW_FG", StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(value, "ALLOW", StringComparison.OrdinalIgnoreCase);
+            }
         }
 
         private static DataTable Query(string procedure, Action<SqlCommand> bind)
