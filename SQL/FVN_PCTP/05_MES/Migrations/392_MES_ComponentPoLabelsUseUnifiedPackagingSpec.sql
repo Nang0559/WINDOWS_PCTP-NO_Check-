@@ -43,6 +43,9 @@ IF EXISTS
             AND p.SupplierCode=ISNULL(c.SupplierCode,N'')
             AND p.IsActive=1
             AND p.UnitsPerCarton>0
+            AND p.UnitsPerCarton=ROUND(p.UnitsPerCarton,3)
+            AND p.EffectiveFromUtc<=SYSUTCDATETIME()
+            AND (p.EffectiveToUtc IS NULL OR p.EffectiveToUtc>SYSUTCDATETIME())
       )
 )
     THROW 67405,N'Có quy cách linh kiện active chưa được backfill vào MES.FVN_PackagingSpec. Chạy đối soát migration 385 trước; không được fallback sang bảng cũ.',1;
