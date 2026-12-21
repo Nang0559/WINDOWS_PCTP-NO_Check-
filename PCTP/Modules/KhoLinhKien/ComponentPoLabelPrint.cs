@@ -100,7 +100,7 @@ namespace PCTP.Modules.KhoLinhKien
         public const int Rows = 4;
         public const int PerPage = Columns * Rows;
 
-        public static int PageCount(int labels) { return (labels + PerPage - 1) / PerPage; }
+        public static int PageCount(int labels) { return LabelSheetPagination.PageCount(labels, PerPage); }
 
         public static bool Print(IWin32Window owner, DataTable labels, string title)
         {

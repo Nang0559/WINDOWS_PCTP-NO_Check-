@@ -50,7 +50,7 @@ namespace PCTP.Modules.MesPlanning
                     Text(r, "InternalLotNo"), Text(r, "ContainerCode"), CustomerText(r),
                     catalog.Length == 0 ? string.Empty : catalog + " / " + customerPart,
                     Text(r, "DestinationLocation"),
-                    Text(r, "VoucherNo") + " - Pallet " + Text(r, "PalletNo") + " - Thùng " + Text(r, "CartonNo"),
+                    CartonSequenceText(r),
                     Text(r, "CartonQrPayload"));
             }
             return table;
@@ -75,6 +75,18 @@ namespace PCTP.Modules.MesPlanning
                 parts.Insert(0, item.Value.ToString("N0", Inv) + " thùng x " + item.Key.ToString("N0", Inv));
             decimal pallets = fullPallets + (lastPallet > 0 ? 1 : 0);
             return string.Join(" + ", parts) + " (" + pallets.ToString("N0", Inv) + " pallet)";
+        }
+
+        /// <summary>Carton-only distribution has no pallet count or pallet grouping.</summary>
+        public static string DescribeCartons(decimal quantity, int qtyPerCarton)
+        {
+            if (quantity <= 0 || qtyPerCarton <= 0) return string.Empty;
+            decimal full = decimal.Floor(quantity / qtyPerCarton);
+            decimal remainder = quantity - full * qtyPerCarton;
+            var parts = new List<string>();
+            if (full > 0) parts.Add(full.ToString("N0", Inv) + " thùng x " + qtyPerCarton.ToString("N0", Inv));
+            if (remainder > 0) parts.Add("1 thùng x " + remainder.ToString("N0", Inv));
+            return string.Join(" + ", parts);
         }
 
         private static void AddCartons(IDictionary<decimal, decimal> cartons, decimal palletQty, int perCarton, decimal pallets)
@@ -105,6 +117,14 @@ namespace PCTP.Modules.MesPlanning
         {
             string code = Text(r, "ProductionLotCode");
             return code.Length == 0 ? Text(r, "InternalLotNo") : code;
+        }
+
+        private static string CartonSequenceText(DataRow r)
+        {
+            string voucher = Text(r, "VoucherNo");
+            string pallet = Text(r, "PalletNo");
+            string carton = Text(r, "CartonNo");
+            return voucher + (pallet.Length == 0 ? string.Empty : " - Pallet " + pallet) + " - Thùng " + carton;
         }
 
         private static string Quantity(DataRow r, string column)

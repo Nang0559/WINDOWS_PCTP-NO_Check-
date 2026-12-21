@@ -365,3 +365,5 @@ FodyWeavers.xsd
 
 # Large local PCTP runtime export
 /SQL/FVN_PCTP/00_Governance/00H_Export_PCTP_RuntimeObjectDefinitions_result.csv
+# Local .NET CLI telemetry / cache
+.dotnet-cli/

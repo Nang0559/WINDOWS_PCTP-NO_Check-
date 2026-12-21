@@ -40,8 +40,8 @@ namespace PCTP.Modules.MesPlanning
         }
 
         /// <summary>
-        /// Resolve a single Pallet QR to all carton HU labels. This is display-only; receipt posting
-        /// re-queries the pallet inside its own transaction to avoid using a stale client list.
+        /// Resolve a Pallet QR to all carton HUs, or a standalone Carton QR to that one HU.
+        /// This is display-only; receipt posting re-queries the package inside its transaction.
         /// </summary>
         public DataTable GetPalletCartonsForReceiving(string palletQr)
         {
@@ -72,7 +72,7 @@ namespace PCTP.Modules.MesPlanning
 
         /// <summary>
         /// Active A0 and Rack-Slot candidates inside the exact FG warehouse assigned at production handover.
-        /// A different warehouse can never be selected during receipt.
+        /// The QR may identify either a pallet or a standalone carton-only package.
         /// </summary>
         public DataTable GetPalletReceivingSlots(string palletQr)
         {
@@ -104,7 +104,7 @@ namespace PCTP.Modules.MesPlanning
         }
 
         /// <summary>
-        /// Receive every not-yet-received carton HU belonging to one Pallet QR.
+        /// Receive every pending carton HU belonging to a Pallet QR, or one carton HU by its own QR.
         /// All carton MOVE entries, receipt completion records and HU lifecycle transitions
         /// execute under one UnitOfWork transaction; one failure rolls back the whole Pallet.
         /// </summary>
@@ -157,15 +157,27 @@ namespace PCTP.Modules.MesPlanning
                         if (cartonKey.Length > 180)
                             cartonKey = cartonKey.Substring(0, 180);
 
-                        DataTable claim = _db.ExecuteStoredProcedure(_uow.Connection, _uow.Transaction,
-                            "MES.usp_FVN_ProductionOutput_ReceiptClaim",
-                            new SqlParameter("@SiteCode", SqlDbType.NVarChar, 30) { Value = _siteCode },
-                            new SqlParameter("@VoucherOrPalletQr", SqlDbType.NVarChar, PCTP.Shared.Labels.FvnLabelCodec.MaxQrLength) { Value = palletQr.Trim() },
-                            new SqlParameter("@CartonQr", SqlDbType.NVarChar, PCTP.Shared.Labels.FvnLabelCodec.MaxQrLength) { Value = cartonQr },
-                            new SqlParameter("@ReceiveQty", SqlDbType.Decimal) { Precision = 19, Scale = 6, Value = remaining },
-                            new SqlParameter("@ActorCode", SqlDbType.NVarChar, 100) { Value = actorCode.Trim() },
-                            new SqlParameter("@IdempotencyKey", SqlDbType.NVarChar, 180) { Value = cartonKey },
-                            new SqlParameter("@TargetSlotId", SqlDbType.Int) { Value = targetSlotId });
+                        bool cartonOnly = cartons.Columns.Contains("PackageMode")
+                            && string.Equals(Convert.ToString(carton["PackageMode"]), "CARTON", StringComparison.OrdinalIgnoreCase);
+                        string claimProcedure = cartonOnly
+                            ? "MES.usp_FVN_ProductionOutput_ReceiptClaimCartonOnly"
+                            : "MES.usp_FVN_ProductionOutput_ReceiptClaim";
+                        DataTable claim = cartonOnly
+                            ? _db.ExecuteStoredProcedure(_uow.Connection, _uow.Transaction, claimProcedure,
+                                new SqlParameter("@SiteCode", SqlDbType.NVarChar, 30) { Value = _siteCode },
+                                new SqlParameter("@CartonQr", SqlDbType.NVarChar, PCTP.Shared.Labels.FvnLabelCodec.MaxQrLength) { Value = cartonQr },
+                                new SqlParameter("@ReceiveQty", SqlDbType.Decimal) { Precision = 19, Scale = 6, Value = remaining },
+                                new SqlParameter("@ActorCode", SqlDbType.NVarChar, 100) { Value = actorCode.Trim() },
+                                new SqlParameter("@IdempotencyKey", SqlDbType.NVarChar, 180) { Value = cartonKey },
+                                new SqlParameter("@TargetSlotId", SqlDbType.Int) { Value = targetSlotId })
+                            : _db.ExecuteStoredProcedure(_uow.Connection, _uow.Transaction, claimProcedure,
+                                new SqlParameter("@SiteCode", SqlDbType.NVarChar, 30) { Value = _siteCode },
+                                new SqlParameter("@VoucherOrPalletQr", SqlDbType.NVarChar, PCTP.Shared.Labels.FvnLabelCodec.MaxQrLength) { Value = palletQr.Trim() },
+                                new SqlParameter("@CartonQr", SqlDbType.NVarChar, PCTP.Shared.Labels.FvnLabelCodec.MaxQrLength) { Value = cartonQr },
+                                new SqlParameter("@ReceiveQty", SqlDbType.Decimal) { Precision = 19, Scale = 6, Value = remaining },
+                                new SqlParameter("@ActorCode", SqlDbType.NVarChar, 100) { Value = actorCode.Trim() },
+                                new SqlParameter("@IdempotencyKey", SqlDbType.NVarChar, 180) { Value = cartonKey },
+                                new SqlParameter("@TargetSlotId", SqlDbType.Int) { Value = targetSlotId });
 
                         if (claim.Rows.Count == 0)
                             throw new InvalidOperationException("Không claim được HU " + Convert.ToString(carton["Mã HU"]) + ".");

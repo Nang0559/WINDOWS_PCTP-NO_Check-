@@ -483,7 +483,7 @@ namespace PCTP.Modules.MesPlanning.UI
             _lines.Rows.Add(lineNo, destination.RuleId, destination.CustomerNo ?? string.Empty, destination.CatalogNo ?? string.Empty,
                 destination.CustomerPartNo ?? string.Empty, destination.DestinationSlotId, destination.Text,
                 qty, mode == "SINGLE" ? (int)qty : destination.QtyPerCarton,
-                mode == "FULL" ? destination.QtyPerPallet : (int)qty, mode);
+                mode == "CARTON" ? DBNull.Value : (object)(mode == "FULL" ? destination.QtyPerPallet : (int)qty), mode);
             UpdateSummary();
         }
 
@@ -503,8 +503,10 @@ namespace PCTP.Modules.MesPlanning.UI
             foreach (DataRow row in _lines.Rows)
                 _view.Rows.Add(Convert.ToString(row["LineNo"]), row["CustomerNo"], row["CatalogNo"], row["DestinationText"],
                     row["Qty"], Convert.ToString(row["LabelMode"]) == "SINGLE" ? "1 tem Pallet" :
-                    (Convert.ToString(row["LabelMode"]) == "CARTON" ? "Chỉ tem thùng: " : "") + ProductionOutputPrintData.DescribePacking(Convert.ToDecimal(row["Qty"]),
-                        Convert.ToInt32(row["QtyPerCarton"]), Convert.ToInt32(row["QtyPerPallet"])));
+                    Convert.ToString(row["LabelMode"]) == "CARTON"
+                        ? "Chỉ tem thùng: " + ProductionOutputPrintData.DescribeCartons(Convert.ToDecimal(row["Qty"]), Convert.ToInt32(row["QtyPerCarton"]))
+                        : ProductionOutputPrintData.DescribePacking(Convert.ToDecimal(row["Qty"]),
+                            Convert.ToInt32(row["QtyPerCarton"]), Convert.ToInt32(row["QtyPerPallet"])));
             _view.Rows.Add("WIP (tự động)", string.Empty, string.Empty, "Giữ tại WIP", _goodQty - allocated, string.Empty);
         }
 
@@ -616,7 +618,7 @@ ORDER BY l.[LineNo];", cn))
                             location + " | Slot " + Convert.ToString(reader["DestinationSlotId"]),
                             Convert.ToDecimal(reader["Qty"]),
                             Convert.ToInt32(reader["QtyPerCarton"]),
-                            Convert.ToInt32(reader["QtyPerPallet"]),
+                            reader["QtyPerPallet"] == DBNull.Value ? (object)DBNull.Value : Convert.ToInt32(reader["QtyPerPallet"]),
                             Convert.ToString(reader["LabelMode"]));
                     }
                     if (found)

@@ -27,7 +27,7 @@ namespace PCTP.Modules.KhoLinhKien
             DataTable t = source.Copy();
             foreach (string c in new[] { "DateText", "SeqText", "TimeText", "QtyText", "LotDisplayText", "LotListMultiline" })
                 if (!t.Columns.Contains(c)) t.Columns.Add(c, typeof(string));
-            foreach (string c in new[] { "PartDescription", "SupplierCode", "SupplierName", "LotNo" })
+            foreach (string c in new[] { "PartDescription", "SupplierCode", "SupplierName", "LotNo", "LabelId", "SiteCode" })
                 if (!t.Columns.Contains(c)) t.Columns.Add(c, typeof(string));
             if (!t.Columns.Contains("LineNo")) t.Columns.Add("LineNo", typeof(string));
 
@@ -54,6 +54,8 @@ namespace PCTP.Modules.KhoLinhKien
                     throw new InvalidOperationException("Tem #" + index + ": LOT trên dữ liệu (" + rowLot + ") khác QR (" + s.Contents[0].LotNo + "); không in.");
 
                 r["PartNo"] = s.PartNo;
+                r["LabelId"] = s.LabelId;
+                r["SiteCode"] = s.Site;
                 r["SupplierCode"] = Str(r, "SupplierCode");
                 r["SupplierName"] = Str(r, "SupplierName");
                 r["PartDescription"] = Str(r, "PartDescription");
@@ -73,9 +75,11 @@ namespace PCTP.Modules.KhoLinhKien
                     // HU nhiều LOT: không in một LOT đại diện (§5.1); liệt kê từng dòng LOT: SL.
                     r["LotNo"] = s.Contents[0].LotNo;
                     r["LotDisplayText"] = "NHIỀU LOT (" + s.Contents.Count + ")";
-                    r["LotListMultiline"] = string.Join("\n", s.Contents.Select(c => c.LotNo + ": " + QtyText(c.Quantity)));
+                    r["LotListMultiline"] = string.Join("\n", s.Contents.Select(c => c.LotNo + ": " + QtyText(c.Quantity) + " " + c.Uom));
                 }
-                r["QtyText"] = total.HasValue ? QtyText(total.Value) : string.Join(" + ", s.Contents.Select(c => QtyText(c.Quantity) + " " + c.Uom));
+                r["QtyText"] = total.HasValue
+                    ? QtyText(total.Value) + " " + s.Contents[0].Uom
+                    : string.Join(" + ", s.Contents.Select(c => QtyText(c.Quantity) + " " + c.Uom));
             }
             return t;
         }
