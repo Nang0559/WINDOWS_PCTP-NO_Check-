@@ -1,11 +1,11 @@
-/* 372: sửa 3 lỗi HU nhiều LOT tìm thấy khi review reader FG (ALLOW_FG đang bật). Sau 371. Chạy lại được.
+/* 389 (trước đây đặt nhầm số 372): sửa 3 lỗi HU nhiều LOT tìm thấy khi review reader FG (ALLOW_FG đang bật). Sau 371. Chạy lại được.
    1. vw_FVN_FgCartonBalance: SPLIT_OUT/MERGE_OUT trừ theo HU nên thùng nhiều LOT bị trừ lặp ở mọi dòng LOT -> trừ theo (HU, LOT).
    2. vw_FVN_HandlingUnitLabel: join 1-n làm 1 tem ra N dòng -> 1 dòng/HU, SL cộng, chuỗi LOT khi >1 LOT.
    3. usp_FVN_Delivery_Confirm: so ScanQty (tổng HU) với PackedQty từng dòng LOT nên HU nhiều LOT luôn lỗi 60074 -> so với tổng HU.
    Chỉ đổi trạng thái reader đã đọc và có bằng chứng; reader chưa review giữ REVIEW. Không đổi cờ MULTILOT_HU_MODE. */
 SET NOCOUNT ON; SET XACT_ABORT ON; SET ANSI_NULLS ON; SET QUOTED_IDENTIFIER ON;
 GO
-IF DB_NAME()<>N'FVN_PCTP' THROW 65200,N'Migration 372 chỉ chạy trên FVN_PCTP.',1;
+IF DB_NAME()<>N'FVN_PCTP' THROW 65200,N'Migration 389 chỉ chạy trên FVN_PCTP.',1;
 IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='316') THROW 65201,N'Cần migration 316 trước 372.',1;
 IF OBJECT_ID(N'MES.FVN_HandlingUnitMaterialEvent',N'U') IS NULL OR COL_LENGTH(N'MES.FVN_HandlingUnitMaterialEvent',N'MaterialLotId') IS NULL
     THROW 65202,N'Thiếu MES.FVN_HandlingUnitMaterialEvent.MaterialLotId.',1;
@@ -55,9 +55,9 @@ OUTER APPLY (SELECT LEFT(STUFF((SELECT N','+c2.InternalLotNo+N'-'+CONVERT(nvarch
                                 ORDER BY c2.MaterialLotId
                                 FOR XML PATH(N''),TYPE).value('.','nvarchar(max)'),1,1,N''),600) AS LotChain) ch;
 GO
-IF OBJECT_ID(N'dbo.usp_FVN_372_PatchProc',N'P') IS NULL EXEC(N'CREATE PROCEDURE dbo.usp_FVN_372_PatchProc AS RETURN;');
+IF OBJECT_ID(N'dbo.usp_FVN_389_PatchProc',N'P') IS NULL EXEC(N'CREATE PROCEDURE dbo.usp_FVN_389_PatchProc AS RETURN;');
 GO
-ALTER PROCEDURE dbo.usp_FVN_372_PatchProc
+ALTER PROCEDURE dbo.usp_FVN_389_PatchProc
  @Proc sysname,@Old nvarchar(max),@New nvarchar(max),@Marker nvarchar(80)
 AS
 BEGIN
@@ -118,7 +118,7 @@ BEGIN TRY
  DECLARE @Old nvarchar(max),@New nvarchar(max);
  SET @Old=N'JOIN MES.FVN_HandlingUnitContent c ON c.HandlingUnitId=s.HandlingUnitId';
  SET @New=N'JOIN (SELECT HandlingUnitId,SUM(PackedQty) AS PackedQty FROM MES.FVN_HandlingUnitContent GROUP BY HandlingUnitId) c ON c.HandlingUnitId=s.HandlingUnitId /* 372_CONFIRM_HU_SUM */';
- EXEC dbo.usp_FVN_372_PatchProc N'MES.usp_FVN_Delivery_Confirm',@Old,@New,N'/* 372_CONFIRM_HU_SUM */';
+ EXEC dbo.usp_FVN_389_PatchProc N'MES.usp_FVN_Delivery_Confirm',@Old,@New,N'/* 372_CONFIRM_HU_SUM */';
 
  /* Sổ reader: chỉ reader đã đọc code + đã có sửa ở trên. Chưa có test tích hợp trên DB -> ghi rõ trong Evidence. */
  DECLARE @Ev nvarchar(400)=N'372 (2026-12-19): đọc code nhiều LOT, đã sửa lỗi nếu có; CHƯA kiểm thử tích hợp trên DB.';
@@ -142,8 +142,8 @@ BEGIN TRY
  UPDATE MES.FVN_HandlingUnitMultiLotReader SET Evidence=N'372: nhánh "thùng giữ bởi chứng từ OPEN của chính dòng" không kiểm số dòng nội dung; thùng nhiều LOT có thể bị lấy theo từng LOT.'
  WHERE ReaderName=N'MES.usp_FVN_FgCombine_Pick' AND Status='REVIEW';
 
- IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='372')
-    INSERT MES.FVN_SchemaMigration(MigrationVersion,MigrationName) VALUES('372',N'Multi-LOT HU fixes: FG carton balance, HU label, delivery confirm');
+ IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='389')
+    INSERT MES.FVN_SchemaMigration(MigrationVersion,MigrationName) VALUES('389',N'Multi-LOT HU fixes: FG carton balance, HU label, delivery confirm');
  COMMIT TRANSACTION;
 END TRY
 BEGIN CATCH
@@ -151,7 +151,7 @@ BEGIN CATCH
  THROW;
 END CATCH;
 GO
-DROP PROCEDURE dbo.usp_FVN_372_PatchProc;
+DROP PROCEDURE dbo.usp_FVN_389_PatchProc;
 GO
 SELECT ReaderScope,Status,COUNT(*) AS ReaderCount FROM MES.FVN_HandlingUnitMultiLotReader WHERE ReaderScope='FG' GROUP BY ReaderScope,Status;
 SELECT ReaderName,Status FROM MES.FVN_HandlingUnitMultiLotReader WHERE ReaderScope='FG' AND Status IN('GUARDED','REVIEW') ORDER BY ReaderName;
