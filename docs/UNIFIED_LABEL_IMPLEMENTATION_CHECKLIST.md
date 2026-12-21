@@ -164,3 +164,21 @@ Chỉ đánh dấu hoàn thành toàn bộ khi:
 - Source 383 tự ghi nhận chưa hoàn thiện Delivery_ScanAndAllocate, Delivery_ScanMultiLotHandlingUnit và ProductionOutput_PackageBuild.
 - Chưa có bằng chứng build/test SQL Server integration trong lần rà soát này.
 - Checklist này là kế hoạch triển khai và kiểm thử; các ô chỉ được đánh dấu sau khi có bằng chứng.
+
+
+## 12. Cập nhật cutover PO linh kiện / PackagingSpec (migration 392)
+
+Ngày cập nhật source: 21/12/2026. Đây là thay đổi mới hơn baseline ở đầu tài liệu.
+
+- [ ] Chạy đối soát migration 384/385 trước khi triển khai 392.
+- [ ] Xác nhận tất cả quy cách COMPONENT đang active đã được backfill vào `MES.FVN_PackagingSpec`; migration 392 sẽ dừng nếu còn cấu hình active chưa chuyển.
+- [ ] Chạy migration `392_MES_ComponentPoLabelsUseUnifiedPackagingSpec.sql` trên DEV/TEST trước.
+- [ ] Từ migration 392, `usp_FVN_ComponentPoLine_LabelPlanCore` chỉ đọc `MES.FVN_PackagingSpec`; không fallback sang `MES.FVN_ComponentPackSpec`.
+- [ ] `UnitsPerCarton` bắt buộc; `CartonsPerPallet` / `MaxCloseQty` NULL là hợp lệ và PO vẫn phát hành tem CARTON.
+- [ ] QR snapshot của tem PO ghi `PackageSpecCode` và `PackageSpecVersion`.
+- [ ] Nút quản lý quy cách PO mở `FormFvnPackagingSpec` (master chung COMPONENT/WIP/FG), không mở form cũ `FormComponentPackSpec`.
+- [ ] Component PO label repository dùng `SQLPROVIDER.GetConfiguredConnection()` đồng nhất với issuer/repository khác.
+- [ ] Test: có pallet spec / không có pallet spec; supplier-specific / generic; thiếu UnitsPerCarton; retry cùng PlanKey; in 16 tem/A4.
+- [ ] Chưa đánh dấu hoàn tất cho đến khi build và SQL integration test chạy thành công trên DB test.
+
+**Lưu ý:** 392 chưa được xác nhận chạy trên bất kỳ database nào. Không chạy trên PROD trước backup, ledger check và test migration trên bản restore.
