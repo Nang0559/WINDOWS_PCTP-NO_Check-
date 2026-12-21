@@ -114,7 +114,7 @@ BEGIN
     IF @PlanSite IS NULL THROW 65715,N'Không tìm thấy kế hoạch.',1;
     IF @PlanStatus<>'COMPLETE' THROW 65722,N'Chỉ gắn kết quả cho kế hoạch đã COMPLETE.',1;
 
-    DECLARE @HuId bigint,@Label varchar(36) COLLATE Latin1_General_100_BIN2,@HuSite nvarchar(30),@HuLife varchar(24);
+    DECLARE @HuId bigint,@Label varchar(36),@HuSite nvarchar(30),@HuLife varchar(24);
     SELECT @HuId=h.HandlingUnitId,@Label=h.LabelId,@HuSite=h.SiteCode,@HuLife=lc.LifecycleState
     FROM MES.FVN_HandlingUnit h
     LEFT JOIN MES.FVN_HandlingUnitLifecycle lc ON lc.HandlingUnitId=h.HandlingUnitId

@@ -34,20 +34,22 @@ namespace PCTP.Shared.Labels
         private readonly SimpleButton _preview = new SimpleButton { Text = "Xem trước / In thử" };
         private readonly SimpleButton _reset = new SimpleButton { Text = "Khôi phục layout gốc" };
         private readonly SimpleButton _folder = new SimpleButton { Text = "Mở thư mục layout" };
+        private readonly SimpleButton _inspector = new SimpleButton { Text = "Kiểm tra QR v3…" };
+        private readonly SimpleButton _packSpec = new SimpleButton { Text = "Quy cách v3…" };
 
         public FormLabelCenter()
         {
             Text = "Thiết kế layout tem";
             StartPosition = FormStartPosition.CenterScreen;
-            Size = new System.Drawing.Size(960, 520);
+            Size = new System.Drawing.Size(1080, 540);
 
             var bar = new PanelControl { Dock = DockStyle.Top, Height = 48 };
             int x = 8;
-            foreach (SimpleButton b in new[] { _design, _preview, _reset, _folder })
+            foreach (SimpleButton b in new[] { _design, _preview, _reset, _folder, _inspector, _packSpec })
             {
-                b.SetBounds(x, 8, 170, 32);
+                b.SetBounds(x, 8, 166, 32);
                 bar.Controls.Add(b);
-                x += 178;
+                x += 174;
             }
             _status.Dock = DockStyle.Bottom;
             _status.Padding = new Padding(8, 4, 8, 4);
@@ -68,6 +70,8 @@ namespace PCTP.Shared.Labels
             _preview.Click += (s, e) => Run(() => LabelReportService.PreviewSample(this, Selected().Definition));
             _reset.Click += (s, e) => Run(ResetSelected);
             _folder.Click += (s, e) => Run(OpenFolder);
+            _inspector.Click += (s, e) => Run(() => { using (var f = new FormFvnLabelInspector()) f.ShowDialog(this); });
+            _packSpec.Click += (s, e) => Run(() => { using (var f = new FormFvnPackagingSpec()) f.ShowDialog(this); });
             _view.DoubleClick += (s, e) => _preview.PerformClick();
 
             bool canEdit = LabelReportService.CanEdit();

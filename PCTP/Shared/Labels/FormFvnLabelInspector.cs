@@ -1,0 +1,306 @@
+using System;
+using System.Data;
+using System.Data.SqlClient;
+using System.Drawing;
+using System.Text;
+using System.Windows.Forms;
+using DevExpress.XtraEditors;
+using DevExpress.XtraGrid;
+using DevExpress.XtraGrid.Views.Grid;
+using DevExpress.XtraTab;
+using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
+using PCTP.ClassSQL;
+using PCTP.Shared.MesControls;
+
+namespace PCTP.Shared.Labels
+{
+    /// <summary>
+    /// Công cụ kiểm tra &amp; giải mã QR FVN v3 (UNIFIED_LABEL_STANDARD.md §4, §10.2-10.4):
+    /// - Giải mã OFFLINE (FvnLabelCodec.TryDecode): hiển thị JSON định dạng đẹp, các trường header và bảng contents[].
+    /// - Resolve ONLINE (MES.usp_FVN_Label_ResolveV1 + MES.usp_FVN_Label_History): trạng thái lifecycle, cha/con, lineage và timeline.
+    /// - Xem trước tem in dựng trực tiếp từ snapshot trong QR (FvnLabelPrintTable.BuildFromQr).
+    /// </summary>
+    public sealed class FormFvnLabelInspector : XtraForm
+    {
+        private readonly TextEdit _txtInput = new TextEdit();
+        private readonly LabelControl _lblStatus = new LabelControl { Dock = DockStyle.Bottom, Height = 26, AutoSizeMode = LabelAutoSizeMode.None };
+        private readonly MemoEdit _txtJson = new MemoEdit { Dock = DockStyle.Fill };
+        private readonly MemoEdit _txtOfflineSummary = new MemoEdit { Dock = DockStyle.Fill };
+        private readonly GridControl _gridContents = new GridControl { Dock = DockStyle.Fill };
+        private readonly GridView _viewContents;
+        private readonly MemoEdit _txtOnlineHeader = new MemoEdit { Dock = DockStyle.Fill };
+        private readonly GridControl _gridOnlineContents = new GridControl { Dock = DockStyle.Fill };
+        private readonly GridView _viewOnlineContents;
+        private readonly GridControl _gridChildren = new GridControl { Dock = DockStyle.Fill };
+        private readonly GridView _viewChildren;
+        private readonly GridControl _gridReplaced = new GridControl { Dock = DockStyle.Fill };
+        private readonly GridView _viewReplaced;
+        private readonly GridControl _gridHistory = new GridControl { Dock = DockStyle.Fill };
+        private readonly GridView _viewHistory;
+        private string _lastValidLabelId;
+        private string _lastValidQr;
+
+        public FormFvnLabelInspector(string initialQr = null)
+        {
+            _viewContents = FvnGridLocalizer.Attach(new GridView(_gridContents));
+            _viewOnlineContents = FvnGridLocalizer.Attach(new GridView(_gridOnlineContents));
+            _viewChildren = FvnGridLocalizer.Attach(new GridView(_gridChildren));
+            _viewReplaced = FvnGridLocalizer.Attach(new GridView(_gridReplaced));
+            _viewHistory = FvnGridLocalizer.Attach(new GridView(_gridHistory));
+
+            Text = "Kiểm tra & giải mã QR FVN v3 (Offline + Online Resolve)";
+            StartPosition = FormStartPosition.CenterParent;
+            Size = new Size(1120, 740);
+            MinimumSize = new Size(900, 560);
+
+            BuildUi();
+            if (!string.IsNullOrWhiteSpace(initialQr))
+            {
+                _txtInput.Text = initialQr.Trim();
+                Shown += (s, e) => DecodeOffline();
+            }
+        }
+
+        private void BuildUi()
+        {
+            var top = new TableLayoutPanel { Dock = DockStyle.Top, Height = 72, Padding = new Padding(10, 8, 10, 4), ColumnCount = 1, RowCount = 2 };
+            top.RowStyles.Add(new RowStyle(SizeType.Absolute, 28));
+            top.RowStyles.Add(new RowStyle(SizeType.Absolute, 34));
+
+            var lbl = new LabelControl { Text = "Dán / quét QR FVN v3 (FVN|<Base64URL JSON>) hoặc nhập LabelId (UUID chữ thường 36 ký tự):", Dock = DockStyle.Fill };
+            lbl.Appearance.Font = new Font("Tahoma", 9F, FontStyle.Bold);
+            top.Controls.Add(lbl, 0, 0);
+
+            var row = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = false, Margin = new Padding(0) };
+            _txtInput.Width = 560;
+            _txtInput.Properties.NullValuePrompt = "FVN|eyJzY2hlbWEiOiJGVk4iLCJ2ZXJzaW9uIjozLC... hoặc UUID LabelId";
+            _txtInput.Properties.NullValuePromptShowForEmptyValue = true;
+            _txtInput.KeyDown += (s, e) => { if (e.KeyCode == Keys.Enter) { e.Handled = true; e.SuppressKeyPress = true; DecodeOffline(); } };
+
+            var btnDecode = new SimpleButton { Text = "Giải mã Offline", Width = 120, Height = 28 };
+            var btnResolve = new SimpleButton { Text = "Resolve Online", Width = 120, Height = 28 };
+            var btnPreview = new SimpleButton { Text = "Xem trước tem", Width = 120, Height = 28 };
+            var btnSample = new SimpleButton { Text = "QR mẫu v3", Width = 100, Height = 28 };
+            btnDecode.Click += (s, e) => DecodeOffline();
+            btnResolve.Click += (s, e) => ResolveOnline();
+            btnPreview.Click += (s, e) => PreviewLabel();
+            btnSample.Click += (s, e) =>
+            {
+                _txtInput.Text = FvnLabelSampleQr.Build(FvnLabelCodec.CategoryComponent, FvnLabelCodec.TypeCarton, "PART-SAMPLE-01", "LOT-DEMO-001", 100m, "PCS", 1);
+                DecodeOffline();
+            };
+
+            row.Controls.AddRange(new Control[] { _txtInput, btnDecode, btnResolve, btnPreview, btnSample });
+            top.Controls.Add(row, 0, 1);
+
+            var tabs = new XtraTabControl { Dock = DockStyle.Fill };
+
+            // Tab 1: Offline decode + JSON
+            var tabOffline = new XtraTabPage { Text = "Giải mã Offline (JSON v3)" };
+            var splitOff = new SplitContainerControl { Dock = DockStyle.Fill, Horizontal = false, SplitterPosition = 260 };
+            var splitTop = new SplitContainerControl { Dock = DockStyle.Fill, Horizontal = true, SplitterPosition = 430 };
+            _txtOfflineSummary.Properties.ReadOnly = true;
+            _txtOfflineSummary.Properties.ScrollBars = ScrollBars.Vertical;
+            _txtJson.Properties.ReadOnly = true;
+            _txtJson.Properties.ScrollBars = ScrollBars.Both;
+            _txtJson.Properties.WordWrap = false;
+            _txtJson.Font = new Font("Consolas", 9.5F);
+            splitTop.Panel1.Controls.Add(_txtOfflineSummary);
+            splitTop.Panel2.Controls.Add(_txtJson);
+            ConfigureGrid(_gridContents, _viewContents);
+            splitOff.Panel1.Controls.Add(splitTop);
+            splitOff.Panel2.Controls.Add(_gridContents);
+            tabOffline.Controls.Add(splitOff);
+
+            // Tab 2: Online ResolveV1
+            var tabOnline = new XtraTabPage { Text = "Resolve Online (v1)" };
+            var onlineLayout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 3 };
+            onlineLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 150));
+            onlineLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 55));
+            onlineLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 45));
+            _txtOnlineHeader.Properties.ReadOnly = true;
+            _txtOnlineHeader.Properties.ScrollBars = ScrollBars.Vertical;
+            onlineLayout.Controls.Add(_txtOnlineHeader, 0, 0);
+            ConfigureGrid(_gridOnlineContents, _viewOnlineContents);
+            var gContents = new GroupControl { Text = "contents[] (từ DB)", Dock = DockStyle.Fill };
+            gContents.Controls.Add(_gridOnlineContents);
+            onlineLayout.Controls.Add(gContents, 0, 1);
+
+            var relSplit = new SplitContainerControl { Dock = DockStyle.Fill, Horizontal = true, SplitterPosition = 520 };
+            ConfigureGrid(_gridChildren, _viewChildren);
+            ConfigureGrid(_gridReplaced, _viewReplaced);
+            var gChild = new GroupControl { Text = "childLabelIds[] (carton trong pallet)", Dock = DockStyle.Fill };
+            gChild.Controls.Add(_gridChildren);
+            var gRepl = new GroupControl { Text = "replacedByLabelIds[] (thay thế / lineage)", Dock = DockStyle.Fill };
+            gRepl.Controls.Add(_gridReplaced);
+            relSplit.Panel1.Controls.Add(gChild);
+            relSplit.Panel2.Controls.Add(gRepl);
+            onlineLayout.Controls.Add(relSplit, 0, 2);
+            tabOnline.Controls.Add(onlineLayout);
+
+            // Tab 3: History
+            var tabHist = new XtraTabPage { Text = "Lịch sử (Label History)" };
+            ConfigureGrid(_gridHistory, _viewHistory);
+            tabHist.Controls.Add(_gridHistory);
+
+            tabs.TabPages.AddRange(new[] { tabOffline, tabOnline, tabHist });
+
+            _lblStatus.Padding = new Padding(10, 4, 10, 4);
+            _lblStatus.Appearance.TextOptions.VAlignment = DevExpress.Utils.VertAlignment.Center;
+            _lblStatus.Appearance.Options.UseTextOptions = true;
+
+            Controls.Add(tabs);
+            Controls.Add(top);
+            Controls.Add(_lblStatus);
+        }
+
+        private static void ConfigureGrid(GridControl grid, GridView view)
+        {
+            grid.MainView = view;
+            grid.ViewCollection.Add(view);
+            view.OptionsBehavior.Editable = false;
+            view.OptionsView.ShowGroupPanel = false;
+            view.OptionsView.ColumnAutoWidth = false;
+            view.OptionsView.EnableAppearanceEvenRow = true;
+            view.OptionsSelection.EnableAppearanceFocusedCell = false;
+        }
+
+        private void DecodeOffline()
+        {
+            string raw = (_txtInput.Text ?? string.Empty).Trim();
+            _lastValidLabelId = null;
+            _lastValidQr = null;
+            if (raw.Length == 0) { SetStatus("Chưa nhập QR hoặc LabelId.", true); return; }
+
+            if (FvnLabelCodec.IsValidLabelId(raw) && !raw.StartsWith(FvnLabelCodec.Prefix, StringComparison.Ordinal))
+            {
+                _lastValidLabelId = raw;
+                _txtOfflineSummary.Text = "Đầu vào là LabelId UUID hợp lệ (không có snapshot QR offline).\r\nBấm \"Resolve Online\" để tra DB.";
+                _txtJson.Text = string.Empty;
+                _gridContents.DataSource = null;
+                SetStatus("LabelId hợp lệ: " + raw + " — bấm Resolve Online để kiểm tra trạng thái.", false);
+                return;
+            }
+
+            FvnLabelSnapshot snap;
+            string error;
+            if (!FvnLabelCodec.TryDecode(raw, out snap, out error))
+            {
+                _txtOfflineSummary.Text = "TỪ CHỐI (fail-closed):\r\n" + error + "\r\n\r\nLưu ý: QR cũ (ví dụ FVN|<lot>|<STT>, FVN1|, FVNFG|, FVN-HU:) không thuộc chuẩn v3.";
+                _txtJson.Text = string.Empty;
+                _gridContents.DataSource = null;
+                SetStatus("QR không hợp lệ theo chuẩn FVN v3: " + error, true);
+                return;
+            }
+
+            _lastValidLabelId = snap.LabelId;
+            _lastValidQr = raw;
+
+            byte[] bytes;
+            FvnLabelCodec.TryBase64UrlDecode(raw.Substring(FvnLabelCodec.Prefix.Length), out bytes);
+            string jsonRaw = Encoding.UTF8.GetString(bytes);
+            _txtJson.Text = JObject.Parse(jsonRaw).ToString(Formatting.Indented);
+
+            var sb = new StringBuilder();
+            sb.AppendLine("TRẠNG THÁI OFFLINE: HỢP LỆ (CHƯA XÁC MINH ONLINE)");
+            sb.AppendLine("LabelId      : " + snap.LabelId);
+            sb.AppendLine("Category     : " + snap.LabelCategory);
+            sb.AppendLine("LabelType    : " + snap.LabelType);
+            sb.AppendLine("PartNo       : " + snap.PartNo);
+            sb.AppendLine("Site         : " + snap.Site);
+            sb.AppendLine("TotalQty     : " + (snap.TotalQuantity.HasValue ? snap.TotalQuantity.Value.ToString("#,0.####") : "(nhiều Uom — không cộng gộp)"));
+            sb.AppendLine("PackageSpec  : " + (snap.PackageSpecCode == null ? "(không có)" : snap.PackageSpecCode + " @ " + snap.PackageSpecVersion));
+            sb.AppendLine("IssuedAtUtc  : " + (snap.IssuedAtUtc.HasValue ? snap.IssuedAtUtc.Value.ToString("yyyy-MM-ddTHH:mm:ssZ") : "(không có)"));
+            sb.AppendLine("Độ dài QR    : " + raw.Length + " / " + FvnLabelCodec.MaxQrLength + " ký tự");
+            _txtOfflineSummary.Text = sb.ToString();
+
+            var dt = new DataTable();
+            dt.Columns.Add("LotNo", typeof(string));
+            dt.Columns.Add("Quantity", typeof(decimal));
+            dt.Columns.Add("Uom", typeof(string));
+            foreach (var c in snap.Contents) dt.Rows.Add(c.LotNo, c.Quantity, c.Uom);
+            _gridContents.DataSource = dt;
+            _viewContents.BestFitColumns();
+            SetStatus("Giải mã Offline OK (" + snap.Contents.Count + " dòng LOT). Bấm Resolve Online để xác minh lifecycle.", false);
+        }
+
+        private void ResolveOnline()
+        {
+            if (string.IsNullOrEmpty(_lastValidLabelId)) DecodeOffline();
+            if (string.IsNullOrEmpty(_lastValidLabelId)) return;
+
+            try
+            {
+                var dsResolve = new DataSet();
+                var dtHistory = new DataTable();
+                using (var cn = new SqlConnection(SQLPROVIDER.GetConfiguredConnection()))
+                {
+                    using (var cmd = new SqlCommand("MES.usp_FVN_Label_ResolveV1", cn) { CommandType = CommandType.StoredProcedure })
+                    {
+                        cmd.Parameters.Add("@LabelId", SqlDbType.VarChar, 36).Value = _lastValidLabelId;
+                        using (var da = new SqlDataAdapter(cmd)) da.Fill(dsResolve);
+                    }
+                    using (var cmd = new SqlCommand("MES.usp_FVN_Label_History", cn) { CommandType = CommandType.StoredProcedure })
+                    {
+                        cmd.Parameters.Add("@LabelId", SqlDbType.VarChar, 36).Value = _lastValidLabelId;
+                        using (var da = new SqlDataAdapter(cmd)) da.Fill(dtHistory);
+                    }
+                }
+
+                if (dsResolve.Tables.Count > 0 && dsResolve.Tables[0].Rows.Count > 0)
+                {
+                    DataRow h = dsResolve.Tables[0].Rows[0];
+                    var sb = new StringBuilder();
+                    foreach (DataColumn col in dsResolve.Tables[0].Columns)
+                        sb.AppendLine(col.ColumnName + ": " + (h.IsNull(col) ? "(null)" : Convert.ToString(h[col])));
+                    _txtOnlineHeader.Text = sb.ToString();
+                }
+                else _txtOnlineHeader.Text = "(không có bản ghi header)";
+
+                _gridOnlineContents.DataSource = dsResolve.Tables.Count > 1 ? dsResolve.Tables[1] : null;
+                _gridChildren.DataSource = dsResolve.Tables.Count > 2 ? dsResolve.Tables[2] : null;
+                _gridReplaced.DataSource = dsResolve.Tables.Count > 3 ? dsResolve.Tables[3] : null;
+                _gridHistory.DataSource = dtHistory;
+
+                _viewOnlineContents.BestFitColumns();
+                _viewChildren.BestFitColumns();
+                _viewReplaced.BestFitColumns();
+                _viewHistory.BestFitColumns();
+
+                SetStatus("Resolve Online OK cho LabelId " + _lastValidLabelId + " (" + dtHistory.Rows.Count + " sự kiện lịch sử).", false);
+            }
+            catch (Exception ex)
+            {
+                _txtOnlineHeader.Text = "Lỗi Resolve Online:\r\n" + ex.GetBaseException().Message;
+                SetStatus("Resolve Online thất bại: " + ex.GetBaseException().Message, true);
+            }
+        }
+
+        private void PreviewLabel()
+        {
+            if (string.IsNullOrEmpty(_lastValidQr)) DecodeOffline();
+            if (string.IsNullOrEmpty(_lastValidQr)) return;
+            try
+            {
+                DataTable table = FvnLabelPrintTable.BuildFromQr(new[] { _lastValidQr });
+                FvnLabelSnapshot snap; string err;
+                FvnLabelCodec.TryDecode(_lastValidQr, out snap, out err);
+                LabelDefinition def = snap != null && snap.LabelType == FvnLabelCodec.TypePallet
+                    ? FvnLabelCatalog.Pallet : FvnLabelCatalog.Carton;
+                LabelReportService.PreviewAndPrint(this, def, table, "Xem trước tem " + (snap == null ? string.Empty : snap.LabelId));
+            }
+            catch (Exception ex)
+            {
+                XtraMessageBox.Show(this, ex.GetBaseException().Message, Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
+        }
+
+        private void SetStatus(string text, bool isError)
+        {
+            _lblStatus.Text = text;
+            _lblStatus.Appearance.ForeColor = isError ? Color.DarkRed : Color.FromArgb(40, 40, 40);
+            _lblStatus.Appearance.Options.UseForeColor = true;
+        }
+    }
+}

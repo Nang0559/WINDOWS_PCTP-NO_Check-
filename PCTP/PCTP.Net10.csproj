@@ -437,6 +437,12 @@
     <Compile Include="Shared\Labels\FormLabelCenter.cs">
       <SubType>Form</SubType>
     </Compile>
+    <Compile Include="Shared\Labels\FormFvnPackagingSpec.cs">
+      <SubType>Form</SubType>
+    </Compile>
+    <Compile Include="Shared\Labels\FormFvnLabelInspector.cs">
+      <SubType>Form</SubType>
+    </Compile>
     <Compile Include="Modules\KhoLinhKien\ExcelNumberParser.cs" />
     <Compile Include="Modules\KhoLinhKien\UI\FormComponentPackSpec.cs">
       <SubType>Form</SubType>

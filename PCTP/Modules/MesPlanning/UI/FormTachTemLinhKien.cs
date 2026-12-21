@@ -94,7 +94,7 @@ namespace PCTP.Modules.MesPlanning.UI
             root.RowStyles.Add(new RowStyle(SizeType.Absolute, 62));
             Controls.Add(root);
 
-            var scanGroup = Group("QUÉT QR THÙNG CẦN TÁCH (" + WarehouseVoucherRules.QrFormatHint + ") — CHỈ THÙNG CÒN NGUYÊN TẠI 20-PART (THÙNG NHIỀU LOT: TÁCH THEO TỪNG LOT)");
+            var scanGroup = Group("QUÉT QR THÙNG CẦN TÁCH (QR FVN v3: FVN|<Base64URL JSON>, labelCategory COMPONENT) — CHỈ THÙNG CÒN NGUYÊN TẠI 20-PART (THÙNG NHIỀU LOT: TÁCH THEO TỪNG LOT)");
             var scan = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1, Padding = new Padding(8, 4, 8, 4) };
             scan.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
             scan.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 120));
@@ -137,7 +137,7 @@ namespace PCTP.Modules.MesPlanning.UI
             AddColumn("PartDescription", "Mô tả", 180);
             AddColumn("Total", "SL thùng", 90);
             AddColumn("Parts", "Số phần", 80, partsEdit);
-            AddColumn("Qty1", "SL phần 1 (giữ tem gốc)", 150, qtyEdit);
+            AddColumn("Qty1", "SL phần 1 (tem mới)", 150, qtyEdit);
             AddColumn("Qty2", "SL phần 2", 100, qtyEdit);
             AddColumn("Qty3", "SL phần 3", 100);
             AddColumn("Message", "Trạng thái", 360);
@@ -171,7 +171,7 @@ namespace PCTP.Modules.MesPlanning.UI
 
             var footer = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1 };
             footer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-            footer.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 700));
+            footer.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 810));
             _lblStatus = new LabelControl
             {
                 Dock = DockStyle.Fill,
@@ -179,14 +179,17 @@ namespace PCTP.Modules.MesPlanning.UI
                 Text = "Quét QR thùng; chỉnh số lượng; bấm TÁCH & IN TEM."
             };
             _lblStatus.Appearance.Font = new Font("Tahoma", 9F, FontStyle.Bold);
+            _lblStatus.Appearance.TextOptions.VAlignment = DevExpress.Utils.VertAlignment.Center;
+            _lblStatus.Appearance.TextOptions.WordWrap = DevExpress.Utils.WordWrap.Wrap;
+            _lblStatus.Appearance.Options.UseTextOptions = true;
             footer.Controls.Add(_lblStatus, 0, 0);
             var actions = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.RightToLeft, WrapContents = false, Padding = new Padding(0, 6, 0, 6) };
-            var btnClose = new SimpleButton { Text = "ĐÓNG", Width = 90, Height = 36 };
-            _btnSplit = new SimpleButton { Text = "TÁCH & IN TEM", Width = 150, Height = 36 };
-            var btnReprintNew = new SimpleButton { Text = "IN LẠI TEM ĐÃ TÁCH", Width = 160, Height = 36 };
-            var btnReprint = new SimpleButton { Text = "IN LẠI TEM GỐC", Width = 130, Height = 36 };
-            var btnRemove = new SimpleButton { Text = "XÓA DÒNG", Width = 100, Height = 36 };
-            var btnByLot = new SimpleButton { Text = "CHIA THEO LOT", Width = 130, Height = 36 };
+            var btnClose = new SimpleButton { Text = "ĐÓNG", Width = 86, Height = 36, Margin = new Padding(3, 0, 0, 0) };
+            _btnSplit = new SimpleButton { Text = "TÁCH & IN TEM", Width = 142, Height = 36, Margin = new Padding(3, 0, 3, 0) };
+            var btnReprintNew = new SimpleButton { Text = "IN LẠI TEM ĐÃ TÁCH", Width = 156, Height = 36, Margin = new Padding(3, 0, 3, 0) };
+            var btnReprint = new SimpleButton { Text = "IN LẠI TEM GỐC", Width = 128, Height = 36, Margin = new Padding(3, 0, 3, 0) };
+            var btnRemove = new SimpleButton { Text = "XÓA DÒNG", Width = 96, Height = 36, Margin = new Padding(3, 0, 3, 0) };
+            var btnByLot = new SimpleButton { Text = "CHIA THEO LOT", Width = 126, Height = 36, Margin = new Padding(3, 0, 3, 0) };
             btnByLot.Click += (s, e) => PlanMultiLotSplit();
             btnClose.Click += (s, e) => Close();
             _btnSplit.Click += (s, e) => SplitAll();
