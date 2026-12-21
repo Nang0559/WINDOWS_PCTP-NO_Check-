@@ -18,6 +18,10 @@ IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='385'
     THROW 67403,N'Cần migration 385 backfill PackagingSpec trước 392.',1;
 IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='391')
     THROW 67406,N'Cần migration 391 trước 392 để đồng bộ chính sách pallet tùy chọn.',1;
+IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='387')
+    THROW 67407,N'Cần migration 387 để truy vấn danh sách tem PO phục vụ in.',1;
+IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='388')
+    THROW 67408,N'Cần migration 388 để in đủ Maker và ngày phát hành LOT trên tem PO.',1;
 IF OBJECT_ID(N'MES.FVN_PackagingSpec',N'U') IS NULL
     THROW 67404,N'Thiếu MES.FVN_PackagingSpec.',1;
 GO
