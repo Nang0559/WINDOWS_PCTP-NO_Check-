@@ -68,7 +68,11 @@ BEGIN
          @Idx int,@StartO int,@EndO int;
  DECLARE @Map TABLE(K int NOT NULL PRIMARY KEY,P int NOT NULL);
  SET @Def=OBJECT_DEFINITION(OBJECT_ID(@Proc,N'P'));
- IF @Def IS NULL THROW 65210,N'Không đọc được procedure cần vá.',1;
+ IF @Def IS NULL
+ BEGIN
+  DECLARE @NoDef nvarchar(400)=CONCAT(N'Không đọc được procedure cần vá: ',@Proc,N' (không tồn tại, hoặc không phải procedure).');
+  THROW 65210,@NoDef,1;
+ END;
  IF CHARINDEX(@Marker,@Def)>0 RETURN;
 
  SET @Len=LEN(@Def+N'x')-1;

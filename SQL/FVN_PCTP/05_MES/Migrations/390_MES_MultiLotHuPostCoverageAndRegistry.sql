@@ -2,7 +2,7 @@
    1. HandlingUnitOperation_Post: bắt buộc có dòng cho TẤT CẢ LOT của mọi HU trong chứng từ. Trước đây HU nguồn nhiều LOT chỉ cần
       1 dòng LOT là bị RETIRED, các LOT còn lại biến mất khỏi sổ HU (vi phạm Q_LOT = tổng Q_HU hiệu lực).
    2. Post: lấy @@ROWCOUNT ngay sau UPDATE (trước đây EXEC sp_set_session_context nằm giữa UPDATE và kiểm tra).
-   3. FgCombine_Pick: nhánh giữ chỗ chỉ nhận thùng đúng một dòng nội dung.
+   3. (đã bỏ) vá FgCombine_Pick: migration 380 đã xóa proc này; sổ reader ghi NOT_USED cho Pick/Targets/LegacyEvidence.
    Post VẪN ở REVIEW: 316 yêu cầu kiểm thử tích hợp trên DB (SPLIT/MERGE nhiều LOT, gọi lại cùng khóa, hai người ghi sổ). Không đổi cờ. */
 SET NOCOUNT ON; SET XACT_ABORT ON; SET ANSI_NULLS ON; SET QUOTED_IDENTIFIER ON;
 GO
@@ -22,7 +22,11 @@ BEGIN
          @Idx int,@StartO int,@EndO int;
  DECLARE @Map TABLE(K int NOT NULL PRIMARY KEY,P int NOT NULL);
  SET @Def=OBJECT_DEFINITION(OBJECT_ID(@Proc,N'P'));
- IF @Def IS NULL THROW 65310,N'Không đọc được procedure cần vá.',1;
+ IF @Def IS NULL
+ BEGIN
+  DECLARE @NoDef nvarchar(400)=CONCAT(N'Không đọc được procedure cần vá: ',@Proc,N' (không tồn tại, hoặc không phải procedure).');
+  THROW 65310,@NoDef,1;
+ END;
  IF CHARINDEX(@Marker,@Def)>0 RETURN;
 
  SET @Len=LEN(@Def+N'x')-1;
@@ -86,24 +90,24 @@ BEGIN TRY
         EXEC sys.sp_set_session_context @key=N''FVN_HU_OPERATION_POST'',@value=0;
         IF @Rc373<>1 THROW 59930,N''Chứng từ đã được người khác ghi sổ hoặc thay đổi.'',1;';
  EXEC dbo.usp_FVN_390_PatchProc N'MES.usp_FVN_HandlingUnitOperation_Post',@Old,@New,N'373_POST_ROWCOUNT';
- SET @Old=N'(b.HandlingUnitStatus=''SEALED'' AND b.EffectiveQty>0';
- SET @New=N'(b.HandlingUnitStatus=''SEALED'' AND b.EffectiveQty>0 AND (SELECT COUNT(*) FROM MES.FVN_HandlingUnitContent n373 WHERE n373.HandlingUnitId=b.HandlingUnitId)=1 /* 373_PICK_SINGLE_LOT */';
- EXEC dbo.usp_FVN_390_PatchProc N'MES.usp_FVN_FgCombine_Pick',@Old,@New,N'373_PICK_SINGLE_LOT';
-
- DECLARE @Ev nvarchar(120)=N'373 (2026-12-19): đọc code; CHƯA kiểm thử tích hợp trên DB.';
- UPDATE MES.FVN_HandlingUnitMultiLotReader SET Status='MULTILOT_READY',UpdatedBy=N'MIGRATION-373',
+ 
+ DECLARE @Ev nvarchar(120)=N'390 (2026-12-21): đọc code; CHƯA kiểm thử tích hợp trên DB.';
+ UPDATE MES.FVN_HandlingUnitMultiLotReader SET Status='MULTILOT_READY',UpdatedBy=N'MIGRATION-390',
         Evidence=LEFT(CASE ReaderName
           WHEN N'MES.usp_FVN_Delivery_ScanAndAllocate' THEN N'312 vá chuyển HU nhiều LOT sang ScanMultiLotHandlingUnit (marker /* 312 */); nhánh một LOT giữ nguyên. '
-          WHEN N'MES.usp_FVN_Delivery_ScanMultiLotHandlingUnit' THEN N'312/317: khóa phiên và dòng, giữ chỗ đúng từng LOT, idempotent theo QrHash, cổng FIFO 317; HU nhiều LOT không vào phiếu ghép (IsFree=0). '
-          WHEN N'MES.usp_FVN_FgCombine_Pick' THEN N'373: nhánh giữ chỗ chỉ nhận thùng đúng 1 dòng nội dung; nhánh IsFree đã loại thùng nhiều LOT từ 312. '
-          WHEN N'MES.usp_FVN_FgCombine_Targets' THEN N'Chỉ đếm thùng IsFree=1 (1 LOT) gom theo LOT; thùng nhiều LOT không vào kế hoạch ghép. '
-          WHEN N'MES.vw_FVN_HandlingUnitLegacyEvidence' THEN N'Gộp theo HU bằng SUM(PackedQty) và sự kiện cấp HU; không giả định 1 LOT. '
-          WHEN N'PCTP.Modules.MesPlanning.UI.FormHandlingUnitPacking (C#)' THEN N'Lưới và in tem đọc vw_FVN_HandlingUnitLabel (1 dòng/HU từ 372) + ufn_FVN_HandlingUnitLabelMerge; chỉ hiển thị. '
+          WHEN N'MES.usp_FVN_Delivery_ScanMultiLotHandlingUnit' THEN N'312/317: khóa phiên và dòng, giữ chỗ đúng từng LOT, idempotent theo QrHash, cổng FIFO 317. '
+          WHEN N'PCTP.Modules.MesPlanning.UI.FormHandlingUnitPacking (C#)' THEN N'Lưới và in tem đọc vw_FVN_HandlingUnitLabel (1 dòng/HU từ 389) + ufn_FVN_HandlingUnitLabelMerge; chỉ hiển thị. '
           END+@Ev,400)
- WHERE ReaderName IN(N'MES.usp_FVN_Delivery_ScanAndAllocate',N'MES.usp_FVN_Delivery_ScanMultiLotHandlingUnit',N'MES.usp_FVN_FgCombine_Pick',N'MES.usp_FVN_FgCombine_Targets',N'MES.vw_FVN_HandlingUnitLegacyEvidence',N'PCTP.Modules.MesPlanning.UI.FormHandlingUnitPacking (C#)');
- IF @@ROWCOUNT<>6 THROW 65303,N'Không cập nhật đủ reader trong sổ.',1;
- UPDATE MES.FVN_HandlingUnitMultiLotReader SET UpdatedBy=N'MIGRATION-373',
-        Evidence=N'373: đã thêm kiểm tra phủ đủ LOT và sửa @@ROWCOUNT; chờ kiểm thử tích hợp (SPLIT/MERGE nhiều LOT, gọi lại cùng khóa, hai người ghi sổ).'
+ WHERE ReaderName IN(N'MES.usp_FVN_Delivery_ScanAndAllocate',N'MES.usp_FVN_Delivery_ScanMultiLotHandlingUnit',
+                     N'PCTP.Modules.MesPlanning.UI.FormHandlingUnitPacking (C#)');
+ IF @@ROWCOUNT<>3 THROW 65303,N'Không cập nhật đủ 3 reader trong sổ.',1;
+ /* Migration 380 đã XÓA các đối tượng này (ghép LOT FG cũ / bằng chứng legacy): không còn là reader, ghi NOT_USED để cổng không chờ chúng. */
+ UPDATE MES.FVN_HandlingUnitMultiLotReader SET Status='NOT_USED',UpdatedBy=N'MIGRATION-390',
+        Evidence=N'390: migration 380 đã xóa đối tượng này khỏi DB (purge kiến trúc tem cũ); không còn đọc HU.'
+ WHERE ReaderName IN(N'MES.usp_FVN_FgCombine_Pick',N'MES.usp_FVN_FgCombine_Targets',N'MES.vw_FVN_HandlingUnitLegacyEvidence')
+   AND Status IN('REVIEW','GUARDED');
+ UPDATE MES.FVN_HandlingUnitMultiLotReader SET UpdatedBy=N'MIGRATION-390',
+        Evidence=N'390: đã thêm kiểm tra phủ đủ LOT (65301) và sửa @@ROWCOUNT; chờ kiểm thử tích hợp (SPLIT/MERGE nhiều LOT, gọi lại cùng khóa, hai người ghi sổ).'
  WHERE ReaderName=N'MES.usp_FVN_HandlingUnitOperation_Post' AND Status='REVIEW';
 
  IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='390')
