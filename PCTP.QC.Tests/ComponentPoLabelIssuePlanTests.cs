@@ -26,7 +26,7 @@ public sealed class ComponentPoLabelIssuePlanTests
     private static ComponentPoLabelPlanRow Row(int ordinal, string labelId, decimal qty = 600m) => new ComponentPoLabelPlanRow
     {
         PurchaseOrderLineId = 7, LineNo = 1, Seq = ordinal, TemNo = ordinal, PlanKey = "COMPPO-LINE:7:" + ordinal, LabelId = labelId,
-        SiteCode = "HN", PartNo = "23123-KPH-9002", LotNo = "26122000001" + "00001", Qty = qty, Uom = "PCS", LotIssueDate = new DateTime(2026, 12, 20)
+        SiteCode = "HN", PartNo = "23123-KPH-9002", LotNo = "26122000001" + "00001", Qty = qty, Uom = "PCS", LotIssueDate = new DateTime(2026, 12, 20), PackageSpecCode = "COMP-SUP-PART", PackageSpecVersion = "1.0"
     };
 
     [Fact]
@@ -46,6 +46,8 @@ public sealed class ComponentPoLabelIssuePlanTests
             Assert.StartsWith(FvnLabelCodec.Prefix, l.QrText, StringComparison.Ordinal);
             Assert.DoesNotContain("FVN1|", l.QrText, StringComparison.Ordinal);
             Assert.Equal(FvnLabelCodec.CategoryComponent, l.Snapshot.LabelCategory);
+            Assert.Equal("COMP-SUP-PART", l.Snapshot.PackageSpecCode);
+            Assert.Equal("1.0", l.Snapshot.PackageSpecVersion);
             Assert.Single(l.Snapshot.Contents);
         }
         Assert.Equal(300m, labels[1].Snapshot.Contents[0].Quantity);
@@ -75,10 +77,11 @@ public sealed class ComponentPoLabelIssuePlanTests
     public void Reads_plan_result_set_of_migration_381()
     {
         var t = new DataTable();
-        foreach (string c in new[] { "PurchaseOrderLineId", "LineNo", "Seq", "TemNo", "PlanKey", "LabelId", "SiteCode", "PartNo", "LotNo", "Qty", "Uom", "SupplierCode", "LotIssueDate" })
+        foreach (string c in new[] { "PurchaseOrderLineId", "LineNo", "Seq", "TemNo", "PlanKey", "LabelId", "SiteCode", "PartNo", "LotNo", "Qty", "Uom", "SupplierCode", "LotIssueDate", "PackageSpecCode", "PackageSpecVersion" })
             t.Columns.Add(c, typeof(object));
-        t.Rows.Add(7L, 1, 1, 1, "COMPPO-LINE:7:1", "00000000-0000-0000-0000-000000000001", "HN", "P-1", "L-1", 120m, "PCS", "SUP", new DateTime(2026, 12, 20));
+        t.Rows.Add(7L, 1, 1, 1, "COMPPO-LINE:7:1", "00000000-0000-0000-0000-000000000001", "HN", "P-1", "L-1", 120m, "PCS", "SUP", new DateTime(2026, 12, 20), "COMP-SUP-PART", "1.0");
         var plan = ComponentPoLabelIssuePlan.ReadPlan(t);
-        Assert.Equal(("COMPPO-LINE:7:1", 120m, "PCS"), (plan[0].PlanKey, plan[0].Qty, plan[0].Uom));
+        Assert.Equal(("COMPPO-LINE:7:1", 120m, "PCS", "COMP-SUP-PART", "1.0"),
+            (plan[0].PlanKey, plan[0].Qty, plan[0].Uom, plan[0].PackageSpecCode, plan[0].PackageSpecVersion));
     }
 }
