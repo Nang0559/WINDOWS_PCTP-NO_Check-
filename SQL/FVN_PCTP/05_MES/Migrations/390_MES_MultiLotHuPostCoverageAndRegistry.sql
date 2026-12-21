@@ -1,4 +1,4 @@
-/* 390 (trước đây đặt nhầm số 373): hoàn tất review reader FG HU nhiều LOT sau 372. Sau 389. Chạy lại được.
+/* 390 (trước đây đặt nhầm số 373; marker truyền cho helper là TOKEN không kèm /* */ để kiểm tra 'đã vá' đúng khi chạy lại): hoàn tất review reader FG HU nhiều LOT sau 372. Sau 389. Chạy lại được.
    1. HandlingUnitOperation_Post: bắt buộc có dòng cho TẤT CẢ LOT của mọi HU trong chứng từ. Trước đây HU nguồn nhiều LOT chỉ cần
       1 dòng LOT là bị RETIRED, các LOT còn lại biến mất khỏi sổ HU (vi phạm Q_LOT = tổng Q_HU hiệu lực).
    2. Post: lấy @@ROWCOUNT ngay sau UPDATE (trước đây EXEC sp_set_session_context nằm giữa UPDATE và kiểm tra).
@@ -77,7 +77,7 @@ BEGIN TRY
                     AND NOT EXISTS(SELECT 1 FROM MES.FVN_HandlingUnitOperationLine l
                                    WHERE l.OperationId=@OperationId AND l.HandlingUnitId=c.HandlingUnitId AND l.MaterialLotId=c.MaterialLotId))
             THROW 65301,N''HU nhiều LOT: chứng từ phải có dòng cho TẤT CẢ LOT của mỗi HU (nguồn và đầu ra); thiếu dòng sẽ làm mất số lượng LOT.'',1; /* 373_POST_COVERAGE */';
- EXEC dbo.usp_FVN_390_PatchProc N'MES.usp_FVN_HandlingUnitOperation_Post',@Old,@New,N'/* 373_POST_COVERAGE */';
+ EXEC dbo.usp_FVN_390_PatchProc N'MES.usp_FVN_HandlingUnitOperation_Post',@Old,@New,N'373_POST_COVERAGE';
  SET @Old=N'UPDATE MES.FVN_HandlingUnitOperation SET OperationStatus=''POSTED'',PostedBy=@ActorCode,PostedAtUtc=SYSUTCDATETIME() WHERE OperationId=@OperationId AND OperationStatus=''DRAFT''; EXEC sys.sp_set_session_context @key=N''FVN_HU_OPERATION_POST'',@value=0; IF @@ROWCOUNT<>1 THROW 59930,N''Chứng từ đã được người khác ghi sổ hoặc thay đổi.'',1;';
  SET @New=N'DECLARE @Rc373 int;
         UPDATE MES.FVN_HandlingUnitOperation SET OperationStatus=''POSTED'',PostedBy=@ActorCode,PostedAtUtc=SYSUTCDATETIME()
@@ -85,10 +85,10 @@ BEGIN TRY
         SET @Rc373=@@ROWCOUNT; /* 373_POST_ROWCOUNT: lấy ngay sau UPDATE, trước EXEC làm đổi @@ROWCOUNT */
         EXEC sys.sp_set_session_context @key=N''FVN_HU_OPERATION_POST'',@value=0;
         IF @Rc373<>1 THROW 59930,N''Chứng từ đã được người khác ghi sổ hoặc thay đổi.'',1;';
- EXEC dbo.usp_FVN_390_PatchProc N'MES.usp_FVN_HandlingUnitOperation_Post',@Old,@New,N'/* 373_POST_ROWCOUNT */';
+ EXEC dbo.usp_FVN_390_PatchProc N'MES.usp_FVN_HandlingUnitOperation_Post',@Old,@New,N'373_POST_ROWCOUNT';
  SET @Old=N'(b.HandlingUnitStatus=''SEALED'' AND b.EffectiveQty>0';
  SET @New=N'(b.HandlingUnitStatus=''SEALED'' AND b.EffectiveQty>0 AND (SELECT COUNT(*) FROM MES.FVN_HandlingUnitContent n373 WHERE n373.HandlingUnitId=b.HandlingUnitId)=1 /* 373_PICK_SINGLE_LOT */';
- EXEC dbo.usp_FVN_390_PatchProc N'MES.usp_FVN_FgCombine_Pick',@Old,@New,N'/* 373_PICK_SINGLE_LOT */';
+ EXEC dbo.usp_FVN_390_PatchProc N'MES.usp_FVN_FgCombine_Pick',@Old,@New,N'373_PICK_SINGLE_LOT';
 
  DECLARE @Ev nvarchar(120)=N'373 (2026-12-19): đọc code; CHƯA kiểm thử tích hợp trên DB.';
  UPDATE MES.FVN_HandlingUnitMultiLotReader SET Status='MULTILOT_READY',UpdatedBy=N'MIGRATION-373',
