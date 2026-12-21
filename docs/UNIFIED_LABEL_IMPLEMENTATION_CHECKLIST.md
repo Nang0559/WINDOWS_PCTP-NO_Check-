@@ -170,7 +170,7 @@ Chỉ đánh dấu hoàn thành toàn bộ khi:
 
 Ngày cập nhật source: 21/12/2026. Đây là thay đổi mới hơn baseline ở đầu tài liệu.
 
-- [ ] Chạy đối soát migration 384/385 trước khi triển khai 392.
+- [ ] Chạy đối soát migration 384/385/387/388/391 trước khi triển khai 392; migration 392 fail-closed nếu thiếu bất kỳ dependency nào.
 - [ ] Xác nhận tất cả quy cách COMPONENT đang active đã được backfill vào `MES.FVN_PackagingSpec`; migration 392 sẽ dừng nếu còn cấu hình active chưa chuyển.
 - [ ] Chạy migration `392_MES_ComponentPoLabelsUseUnifiedPackagingSpec.sql` trên DEV/TEST trước.
 - [ ] Từ migration 392, `usp_FVN_ComponentPoLine_LabelPlanCore` chỉ đọc `MES.FVN_PackagingSpec`; không fallback sang `MES.FVN_ComponentPackSpec`.
