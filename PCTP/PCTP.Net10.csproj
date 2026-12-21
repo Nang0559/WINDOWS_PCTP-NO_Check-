@@ -431,6 +431,7 @@
     <Compile Include="Shared\Labels\SqlLabelIdAllocator.cs" />
     <Compile Include="Shared\Labels\FvnLabelReport.cs" />
     <Compile Include="Shared\Labels\FvnLabelCatalog.cs" />
+    <Compile Include="Shared\Labels\FvnLabelSampleQr.cs" />
     <Compile Include="Shared\Labels\GhepLotLabelCatalog.cs" />
     <Compile Include="Shared\Labels\FormHandlingUnitLabelHistory.cs">
       <SubType>Form</SubType>

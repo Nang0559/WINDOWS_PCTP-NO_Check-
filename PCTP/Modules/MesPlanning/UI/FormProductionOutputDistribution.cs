@@ -646,6 +646,8 @@ ORDER BY l.[LineNo];", cn))
             {
                 long lineId = Convert.ToInt64(line["DistributionLineId"], CultureInfo.InvariantCulture);
                 var resultSets = new DataSet();
+                // Tem thùng FG theo chuẩn FVN v3: SQL cấp LabelId (PackagePlan), C# dựng QR (FvnLabelIssuer), SQL đối chiếu và tạo HU (PackageBuild).
+                DataTable cartonLabels = IssueCartonLabels(connectionString, lineId);
                 using (var cn = new SqlConnection(connectionString))
                 using (var cmd = new SqlCommand("MES.usp_FVN_ProductionOutput_PackageBuild", cn))
                 {
@@ -654,6 +656,9 @@ ORDER BY l.[LineNo];", cn))
                     cmd.Parameters.Add("@ActorCode", SqlDbType.NVarChar, 100).Value = _actor;
                     cmd.Parameters.Add("@IdempotencyKey", SqlDbType.NVarChar, 180).Value =
                         "OUTPKG-LINE-" + lineId.ToString(CultureInfo.InvariantCulture);
+                    SqlParameter labelsParam = cmd.Parameters.Add("@Labels", SqlDbType.Structured);
+                    labelsParam.TypeName = "MES.tt_FVN_LabelQr";
+                    labelsParam.Value = cartonLabels;
                     // Các proc HandlingUnit lồng bên trong cũng trả result set; dữ liệu in là result set cuối.
                     using (var adapter = new SqlDataAdapter(cmd)) adapter.Fill(resultSets);
                 }
@@ -685,6 +690,52 @@ ORDER BY l.[LineNo];", cn))
                 XtraMessageBox.Show(this,
                     "Chưa xác nhận in đủ phiếu và tem thùng. Trạng thái package vẫn chưa chuyển PRINTED; có thể mở lại và in tiếp.",
                     "Chưa hoàn tất in", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
+
+        /// <summary>
+        /// Lấy kế hoạch tem thùng của một dòng phân chia (MES.usp_FVN_ProductionOutput_PackagePlan, đã cấp LabelId idempotent theo PlanKey)
+        /// rồi dựng QR v3 cho từng thùng bằng <see cref="FvnLabelIssuer"/>. Package đã tạo trước đó: kế hoạch rỗng, trả bảng rỗng
+        /// (PackageBuild trả lại dữ liệu in đã có).
+        /// </summary>
+        private DataTable IssueCartonLabels(string connectionString, long distributionLineId)
+        {
+            var plan = new DataTable();
+            using (var cn = new SqlConnection(connectionString))
+            using (var cmd = new SqlCommand("MES.usp_FVN_ProductionOutput_PackagePlan", cn))
+            {
+                cmd.CommandType = CommandType.StoredProcedure;
+                cmd.Parameters.Add("@DistributionLineId", SqlDbType.BigInt).Value = distributionLineId;
+                cmd.Parameters.Add("@ActorCode", SqlDbType.NVarChar, 100).Value = _actor;
+                using (var adapter = new SqlDataAdapter(cmd)) adapter.Fill(plan);
+            }
+
+            var labels = new DataTable();
+            labels.Columns.Add("LabelId", typeof(string));
+            labels.Columns.Add("QrPayload", typeof(string));
+            var allocator = new SqlLabelIdAllocator();
+            foreach (DataRow row in plan.Rows)
+            {
+                string planKey = Convert.ToString(row["PlanKey"], CultureInfo.InvariantCulture);
+                string expectedLabelId = Convert.ToString(row["LabelId"], CultureInfo.InvariantCulture);
+                var contents = new List<FvnLabelContent>
+                {
+                    new FvnLabelContent(
+                        Convert.ToString(row["LotNo"], CultureInfo.InvariantCulture),
+                        Convert.ToDecimal(row["Quantity"], CultureInfo.InvariantCulture),
+                        Convert.ToString(row["Uom"], CultureInfo.InvariantCulture))
+                };
+                FvnIssuedLabel issued = FvnLabelIssuer.Issue(
+                    allocator,
+                    Convert.ToString(row["SiteCode"], CultureInfo.InvariantCulture),
+                    FvnLabelCodec.CategoryFg, FvnLabelCodec.TypeCarton,
+                    Convert.ToString(row["PartNo"], CultureInfo.InvariantCulture),
+                    contents, planKey, _actor);
+                // Cùng PlanKey phải ra đúng LabelId SQL đã cấp ở PackagePlan; lệch nghĩa là kế hoạch đã đổi.
+                if (!string.Equals(issued.Snapshot.LabelId, expectedLabelId, StringComparison.Ordinal))
+                    throw new InvalidOperationException("LabelId của tem thùng " + planKey + " không khớp kế hoạch; mở lại màn hình và thử lại.");
+                labels.Rows.Add(issued.Snapshot.LabelId, issued.QrText);
+            }
+            return labels;
         }
 
         private bool PreviewAndAuditPalletVouchers(DataTable palletRows)
