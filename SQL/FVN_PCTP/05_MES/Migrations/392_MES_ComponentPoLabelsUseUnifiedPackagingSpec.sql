@@ -51,7 +51,8 @@ AS
 BEGIN
     SET NOCOUNT ON;
     DECLARE @Site nvarchar(30),@Part nvarchar(100),@Supplier nvarchar(60),
-            @OrderQty decimal(18,3),@Short decimal(18,3),@Pack decimal(18,3);
+            @OrderQty decimal(18,3),@Short decimal(18,3),@Pack decimal(18,3),
+            @PackageSpecCode nvarchar(40),@PackageSpecVersion nvarchar(40);
 
     SELECT @Site=l.SiteCode,@Part=l.PartNo,@OrderQty=l.OrderQty,
            @Short=ISNULL(l.ShortClosedQty,0),@Supplier=po.SupplierCode
@@ -69,7 +70,8 @@ BEGIN
     );
     IF @Remaining<=0 RETURN;
 
-    SELECT TOP(1) @Pack=CONVERT(decimal(18,3),s.UnitsPerCarton)
+    SELECT TOP(1) @Pack=CONVERT(decimal(18,3),s.UnitsPerCarton),
+                   @PackageSpecCode=s.SpecCode,@PackageSpecVersion=s.SpecVersion
     FROM MES.FVN_PackagingSpec s
     WHERE s.SiteCode=@Site
       AND s.PartNo=@Part
@@ -82,7 +84,7 @@ BEGIN
              s.EffectiveFromUtc DESC,s.PackagingSpecId DESC;
 
     IF @Pack IS NULL OR @Pack<=0
-        THROW 67410,N'Không tìm thấy MES.FVN_PackagingSpec hiệu lực cho Site/PartNo/Supplier. UnitsPerCarton bắt buộc; CartonsPerPallet không bắt buộc.',1;
+        THROW 67410,N'Không tìm thấy MES.FVN_PackagingSpec hiệu lực/hợp lệ cho Site/PartNo/Supplier. UnitsPerCarton bắt buộc và tối đa 3 chữ số thập phân; CartonsPerPallet không bắt buộc.',1;
 
     DECLARE @Count int=CONVERT(int,CEILING(@Remaining/@Pack));
     IF @Count>5000 THROW 66512,N'Quy cách đóng gói quá nhỏ so với số lượng cần in: vượt 5000 tem cho một dòng.',1;
@@ -94,9 +96,10 @@ BEGIN
     DECLARE @K int=1;
     WHILE @K<=@Count
     BEGIN
-        INSERT #Plan(PurchaseOrderLineId,Seq,TemOrdinal,LotNo,Qty)
+        INSERT #Plan(PurchaseOrderLineId,Seq,TemOrdinal,LotNo,Qty,PackageSpecCode,PackageSpecVersion)
         VALUES(@PurchaseOrderLineId,@K,@Used+@K,@BaseLot,
-               CASE WHEN @K<@Count THEN @Pack ELSE @Remaining-@Pack*(@Count-1) END);
+               CASE WHEN @K<@Count THEN @Pack ELSE @Remaining-@Pack*(@Count-1) END,
+               @PackageSpecCode,@PackageSpecVersion);
         SET @K+=1;
     END;
 END;
@@ -128,7 +131,9 @@ BEGIN
         Seq int NOT NULL,
         TemOrdinal int NOT NULL,
         LotNo nvarchar(120) NOT NULL,
-        Qty decimal(18,3) NOT NULL
+        Qty decimal(18,3) NOT NULL,
+        PackageSpecCode nvarchar(40) NOT NULL,
+        PackageSpecVersion nvarchar(40) NOT NULL
     );
     BEGIN TRY
         IF @own=1 BEGIN TRANSACTION;
@@ -171,21 +176,10 @@ BEGIN
                o.PlanKey,o.LabelId,@Site AS SiteCode,l.PartNo,p.LotNo,p.Qty,
                ISNULL(NULLIF(LTRIM(RTRIM(l.UnitCode)),N''),N'PCS') AS Uom,
                @Supplier AS SupplierCode,@LotIssueDate AS LotIssueDate,
-               ps.SpecCode AS PackageSpecCode,ps.SpecVersion AS PackageSpecVersion
+               p.PackageSpecCode,p.PackageSpecVersion
         FROM #Plan p
         JOIN #Out o ON o.PurchaseOrderLineId=p.PurchaseOrderLineId AND o.Seq=p.Seq
         JOIN MES.FVN_ComponentPurchaseOrderLine l ON l.PurchaseOrderLineId=p.PurchaseOrderLineId
-        OUTER APPLY
-        (
-            SELECT TOP(1) s.SpecCode,s.SpecVersion
-            FROM MES.FVN_PackagingSpec s
-            WHERE s.SiteCode=@Site AND s.PartNo=l.PartNo AND s.LabelCategory='COMPONENT'
-              AND s.IsActive=1 AND s.SupplierCode IN(ISNULL(@Supplier,N''),N'')
-              AND s.EffectiveFromUtc<=SYSUTCDATETIME()
-              AND (s.EffectiveToUtc IS NULL OR s.EffectiveToUtc>SYSUTCDATETIME())
-            ORDER BY CASE WHEN s.SupplierCode=ISNULL(@Supplier,N'') AND s.SupplierCode<>N'' THEN 2 ELSE 0 END DESC,
-                     s.EffectiveFromUtc DESC,s.PackagingSpecId DESC
-        ) ps
         ORDER BY l.[LineNo],p.Seq;
     END TRY
     BEGIN CATCH
