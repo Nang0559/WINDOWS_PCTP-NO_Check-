@@ -5,7 +5,7 @@ using PCTP.Shared.Labels;
 
 namespace PCTP.Modules.KhoLinhKien
 {
-    /// <summary>Một tem trong kế hoạch của PO (MES.usp_FVN_ComponentPO_PlanLabels, migration 381).</summary>
+    /// <summary>Một tem trong kế hoạch của PO (MES.usp_FVN_ComponentPO_PlanLabels, migration 392).</summary>
     public sealed class ComponentPoLabelPlanRow
     {
         public long PurchaseOrderLineId { get; set; }
@@ -20,6 +20,8 @@ namespace PCTP.Modules.KhoLinhKien
         public decimal Qty { get; set; }
         public string Uom { get; set; }
         public DateTime LotIssueDate { get; set; }
+        public string PackageSpecCode { get; set; }
+        public string PackageSpecVersion { get; set; }
     }
 
     /// <summary>Phần thuần (không chạm DB) của phát hành tem PO: dựng QR v3 từ kế hoạch và bảng MES.tt_FVN_LabelQr. Xem <see cref="ComponentPoLabelIssueService"/>.</summary>
@@ -39,7 +41,7 @@ namespace PCTP.Modules.KhoLinhKien
                 FvnIssuedLabel label = FvnLabelIssuer.Issue(
                     allocator, row.SiteCode, LabelCategory, LabelType, row.PartNo,
                     new[] { new FvnLabelContent(row.LotNo, row.Qty, row.Uom) },
-                    row.PlanKey, actorCode);
+                    row.PlanKey, actorCode, row.PackageSpecCode, row.PackageSpecVersion);
                 if (!string.Equals(label.Snapshot.LabelId, row.LabelId, StringComparison.Ordinal))
                     throw new InvalidOperationException("LabelId của allocator (" + label.Snapshot.LabelId + ") khác LabelId của kế hoạch tem "
                         + row.PlanKey + " (" + row.LabelId + "). Không phát hành.");
@@ -76,7 +78,9 @@ namespace PCTP.Modules.KhoLinhKien
                     LotNo = Convert.ToString(r["LotNo"]),
                     Qty = Convert.ToDecimal(r["Qty"]),
                     Uom = Convert.ToString(r["Uom"]),
-                    LotIssueDate = Convert.ToDateTime(r["LotIssueDate"])
+                    LotIssueDate = Convert.ToDateTime(r["LotIssueDate"]),
+                    PackageSpecCode = table.Columns.Contains("PackageSpecCode") ? Convert.ToString(r["PackageSpecCode"]) : null,
+                    PackageSpecVersion = table.Columns.Contains("PackageSpecVersion") ? Convert.ToString(r["PackageSpecVersion"]) : null
                 });
             return rows;
         }
