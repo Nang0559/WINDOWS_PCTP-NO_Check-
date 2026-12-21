@@ -57,6 +57,13 @@ namespace PCTP.Modules.MesPlanning
                 }
             }
 
+            // Số trong thùng nguồn = TỔNG mọi dòng LOT của QR đó. HU nhiều LOT (A20+B30=50) là thùng nguyên: không được coi là
+            // "thùng lẻ" chỉ vì dòng LOT A có 20 (nếu không, "không lấy thùng nguyên để bù" bị lách qua HU nhiều LOT).
+            var cartonTotal = new Dictionary<string, decimal>(StringComparer.OrdinalIgnoreCase);
+            foreach (var source in pieces.GroupBy(p => p.Qr.Trim(), StringComparer.OrdinalIgnoreCase))
+                cartonTotal[source.Key] = source.GroupBy(p => p.LotId > 0 ? "ID:" + p.LotId : "NOID:" + p.LotNo.Trim(), StringComparer.OrdinalIgnoreCase)
+                    .Sum(g => g.First().OnHand);
+
             var boxes = new List<List<CartonPiece>>();
             var open = new List<CartonPiece>();
             decimal room = pack;
@@ -115,7 +122,8 @@ namespace PCTP.Modules.MesPlanning
                 foreach (var sameLot in box.GroupBy(p => p.LotNo, StringComparer.OrdinalIgnoreCase))
                 {
                     if (sameLot.Select(p => p.Qr).Distinct(StringComparer.OrdinalIgnoreCase).Count() < 2) continue;
-                    string problem = CartonMergeRules.CheckSameLot(sameLot.Key, pack, sameLot.Select(p => p.OnHand));
+                    string problem = CartonMergeRules.CheckSameLot(sameLot.Key, pack,
+                        sameLot.Select(p => p.Qr.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).Select(qr => cartonTotal[qr]));
                     if (problem != null) throw new InvalidOperationException(problem);
                 }
             }

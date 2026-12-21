@@ -63,6 +63,7 @@ namespace PCTP.Modules.MesPlanning
             Func<HandlingUnitOperationDraft, bool> printAndConfirm)
         {
             if (printAndConfirm == null) throw new ArgumentNullException("printAndConfirm");
+            RejectMultiLotHu(site, qr);
             DataRow check = CheckScan(planId, qr);
             LotScanDecision decision = LotPlanRules.Parse(Convert.ToString(check["Decision"], CultureInfo.InvariantCulture));
             if (decision == LotScanDecision.Reject)
@@ -92,6 +93,21 @@ namespace PCTP.Modules.MesPlanning
             string takeQr = draft.Outputs[0].QrPayload;   // phần lấy luôn là đầu ra đầu tiên
             RecordScan(planId, takeQr);
             return takeQr;
+        }
+
+        /// <summary>
+        /// Kế hoạch cấp phát LOT làm việc theo từng dòng LOT, mỗi lần quét ghi MỘT LOT của thùng. HU nhiều LOT (A20+B30) có nhiều dòng LOT
+        /// cho cùng một QR nên quét thẳng vào kế hoạch sẽ ghi sai (chỉ một LOT được tính, LOT còn lại đi theo thùng khi tách/ghép mà không
+        /// nằm trong kế hoạch). Chặn tại đây cho tới khi CheckScan/RecordScan hỗ trợ theo từng dòng LOT; hướng dùng: tách HU theo LOT trước.
+        /// </summary>
+        private static void RejectMultiLotHu(string site, string qr)
+        {
+            DataTable lots;
+            try { lots = HandlingUnitOperationService.LoadLotContents(site, qr); }
+            catch (InvalidOperationException) { return; }   // QR không phải HU hợp lệ: để CheckScan trả lý do REJECT chuẩn
+            if (lots != null && lots.Rows.Count > 1)
+                throw new InvalidOperationException("Thùng " + qr + " chứa " + lots.Rows.Count + " LOT. Kế hoạch cấp phát LOT chưa nhận thùng nhiều LOT; "
+                    + "hãy tách thùng theo từng LOT (màn hình tách tem) rồi quét tem mới. Chưa ghi nhận gì vào kế hoạch.");
         }
 
         /// <summary>

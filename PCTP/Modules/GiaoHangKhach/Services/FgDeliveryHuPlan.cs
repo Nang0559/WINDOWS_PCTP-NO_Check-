@@ -102,8 +102,12 @@ namespace PCTP.Modules.GiaoHangKhach.Services
                     + "; ghép bằng chứng từ HU chỉ làm được khi dòng chưa quét tem nào (làm ở bước chuẩn bị hàng).";
             if (plan.Picks.Count < 2)
                 return plan.Mh + ": cần ít nhất hai thùng nguồn để thực hiện tách/ghép.";
-            if (plan.Splits.Count() > MaxSplitsPerLine)
-                return plan.Mh + ": cần tách " + plan.Splits.Count() + " thùng (tối đa " + MaxSplitsPerLine + " mỗi dòng); chia nhỏ dòng giao.";
+            if (plan.LotCount > 1 && !multiLotEnabled)
+                return plan.Mh + ": ghép các LOT khác nhau thành 1 HU cần chế độ HU nhiều LOT (MULTILOT_HU_MODE=ALLOW_FG), hiện chưa được bật. Chưa tách / ghép gì.";
+            // Đếm theo HU (QR), không theo dòng LOT: HU nhiều LOT có nhiều dòng SPLIT nhưng chỉ là một lần tách.
+            int splitCartons = plan.Splits.Select(x => x.Qr).Distinct(StringComparer.Ordinal).Count();
+            if (splitCartons > MaxSplitsPerLine)
+                return plan.Mh + ": cần tách " + splitCartons + " thùng (tối đa " + MaxSplitsPerLine + " mỗi dòng); chia nhỏ dòng giao.";
             if (!plan.PackQty.HasValue || plan.PackQty.Value <= 0m)
                 return plan.Mh + ": mã hàng chưa khai báo quy cách đóng gói nên không chia thùng được.";
 
@@ -149,8 +153,15 @@ namespace PCTP.Modules.GiaoHangKhach.Services
         /// </summary>
         public static void Replace(FgDeliveryLinePlan plan, string missingQr, string newQr, long newLotId, decimal onHand)
         {
-            int at = plan.Picks.FindIndex(p => string.Equals(p.Qr, (missingQr ?? string.Empty).Trim(), StringComparison.Ordinal));
-            if (at < 0) throw new InvalidOperationException("Tem cần thay không nằm trong kế hoạch.");
+            string missing = (missingQr ?? string.Empty).Trim();
+            if (!plan.Picks.Any(p => string.Equals(p.Qr, missing, StringComparison.Ordinal)))
+                throw new InvalidOperationException("Tem cần thay không nằm trong kế hoạch.");
+            // HU nhiều LOT là nhiều dòng cùng QR: thay đúng dòng của LOT mà thùng thay mang; các dòng LOT khác của thùng thiếu phải
+            // được thay riêng (mỗi LOT một thùng cùng LOT), nếu không kế hoạch vẫn trỏ vào thùng không lấy được.
+            int at = plan.Picks.FindIndex(p => string.Equals(p.Qr, missing, StringComparison.Ordinal) && p.LotId == newLotId);
+            if (at < 0)
+                throw new InvalidOperationException("Thùng thay phải cùng LOT với dòng cần thay của " + missing + " (LOT: "
+                    + string.Join(", ", plan.Picks.Where(p => string.Equals(p.Qr, missing, StringComparison.Ordinal)).Select(p => p.LotNo)) + ").");
             FgDeliveryPick old = plan.Picks[at];
             newQr = (newQr ?? string.Empty).Trim();
             if (newLotId != old.LotId) throw new InvalidOperationException("Thùng thay phải cùng LOT " + old.LotNo + " (giữ FIFO).");

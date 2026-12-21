@@ -21,13 +21,8 @@ namespace PCTP.Modules.MesPlanning
         /// <summary>Dữ liệu tem HU theo danh sách QR (đọc từ MES.vw_FVN_HandlingUnitWipBalance), đúng thứ tự QR truyền vào.</summary>
         DataTable GetHandlingUnitLabels(string site,System.Collections.Generic.IList<string> qrPayloads);
         /// <summary>Tách một thùng nguyên vẹn tại PART thành N phần (phần 1 = thùng gốc giữ lại). Trả mỗi phần một dòng (Seq, QrPayload, Quantity...).</summary>
-        DataTable SplitHandlingUnitMulti(string site,string sourceQr,System.Collections.Generic.IList<decimal> parts,string reason,string user,string idempotencyKey);
         /// <summary>Lập tem ghép LOT thủ công: danh sách (QR thùng, SL lấy) theo đúng thứ tự quét. Trả dữ liệu tem ghép (usp_..._Get).</summary>
-        DataTable CreateLotCombine(string site,System.Collections.Generic.IList<System.Collections.Generic.KeyValuePair<string,decimal>> lines,string user,string idempotencyKey);
-        DataTable GetLotCombine(string site,string combineQr);
-        DataTable VoidLotCombine(string site,string combineQr,string reason,string user);
-        void MarkLotCombineIssued(string site,string combineQr,string issueNo,string user);
-        DataTable PostIssueHandlingUnit(string site,string issueNo,long demandLineId,string qrPayload,int fromSlot,int toSlot,decimal qty,string user,string idempotencyKey,string combineQr=null);
+        DataTable PostIssueHandlingUnit(string site,string issueNo,long demandLineId,string qrPayload,int fromSlot,int toSlot,decimal qty,string user,string idempotencyKey);
         [System.Obsolete("Use PostIssueHandlingUnit; component issue must be recorded by carton QR.")]
         DataTable PostIssue(string site,string issueNo,long demandLineId,long lotId,int fromSlot,int toSlot,decimal qty,string user);
         /// <summary>Legacy LOT-only overload; retained only for binary compatibility and rejected by service.</summary>

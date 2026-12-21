@@ -351,6 +351,8 @@
     <Compile Include="Modules\KhoLinhKien\ComponentPackSpec.cs" />
     <Compile Include="Modules\KhoLinhKien\ComponentPackSplit.cs" />
     <Compile Include="Modules\KhoLinhKien\ComponentPoLabelPrint.cs" />
+    <Compile Include="Modules\KhoLinhKien\ComponentPoLabelData.cs" />
+    <Compile Include="Modules\KhoLinhKien\ComponentLabelCatalog.cs" />
     <Compile Include="Modules\KhoLinhKien\ComponentPoLabelIssuePlan.cs" />
     <Compile Include="Modules\KhoLinhKien\ComponentPoLabelIssueService.cs" />
     <Compile Include="Modules\KhoLinhKien\ComponentPoShortfall.cs" />
@@ -436,6 +438,12 @@
     </Compile>
     <Compile Include="Shared\Labels\FormLabelCenter.cs">
       <SubType>Form</SubType>
+    </Compile>
+    <Compile Include="Modules\KhoLinhKien\Reports\ComponentCartonLabelReport.cs">
+      <SubType>Component</SubType>
+    </Compile>
+    <Compile Include="Modules\KhoLinhKien\Reports\ComponentCartonLabelReport.Designer.cs">
+      <DependentUpon>ComponentCartonLabelReport.cs</DependentUpon>
     </Compile>
     <Compile Include="Shared\Labels\FormFvnPackagingSpec.cs">
       <SubType>Form</SubType>
@@ -1589,6 +1597,9 @@
     </EmbeddedResource>
     <EmbeddedResource Include="Modules\GiaoHangKhach\Reports\GHEPLOT_YMVN.resx">
       <DependentUpon>GHEPLOT_YMVN.cs</DependentUpon>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Modules\KhoLinhKien\Reports\ComponentCartonLabelReport.resx">
+      <DependentUpon>ComponentCartonLabelReport.cs</DependentUpon>
     </EmbeddedResource>
     <EmbeddedResource Include="Modules\GiaoHangKhach\Reports\GHEPLOT.resx">
       <DependentUpon>GHEPLOT.cs</DependentUpon>

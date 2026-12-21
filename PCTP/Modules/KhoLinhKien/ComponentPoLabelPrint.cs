@@ -90,18 +90,25 @@ namespace PCTP.Modules.KhoLinhKien
         }
     }
 
-    /// <summary>Tem thùng linh kiện in bằng mẫu FVN_CARTON (A5 dọc, 1 tem/trang) từ chính snapshot trong QR v3; không còn mẫu COMPONENT_CARTON.</summary>
+    /// <summary>
+    /// Tem HU linh kiện gửi nhà cung cấp: ComponentCartonLabelReport (A4 ngang, 4 cột x 4 hàng = 16 tem/trang, mỗi ô khoảng 72 x 47 mm) có
+    /// Date | Stt | Time, PartNo, PartName, Maker, Quantity, QR v3. PartNo / LOT / số lượng lấy từ snapshot trong QR (xem <see cref="ComponentPoLabelData"/>).
+    /// Tem in lại từng thùng ở nơi khác (FVN_CARTON, A5) không đổi.
+    /// </summary>
     public static class ComponentPoLabelSheet
     {
-        public const int PerPage = 1;
+        public const int Columns = 4;
+        public const int Rows = 4;
+        public const int PerPage = Columns * Rows;
 
-        public static int PageCount(int labels) { return labels; }
+        public static int PageCount(int labels) { return (labels + PerPage - 1) / PerPage; }
 
         public static bool Print(IWin32Window owner, DataTable labels, string title)
         {
             if (FvnLabelPrintRouter.Classify(labels) != FvnPrintRoute.Fvn)
                 throw new InvalidOperationException("Chỉ in được tem QR FVN v3. Tem PO phải được phát hành qua PlanLabels/IssueLabels.");
-            return LabelReportService.PreviewAndPrint(owner, FvnLabelCatalog.Carton, FvnLabelPrintRouter.BuildFvnTable(labels), title);
+            // PrepareData của định nghĩa dựng cột chữ và kiểm chữ in khớp QR; xem trước, chỉ trả true khi người dùng thật sự bấm In.
+            return LabelReportService.PreviewAndPrint(owner, ComponentLabelCatalog.Carton, labels, title);
         }
     }
 
@@ -118,7 +125,7 @@ namespace PCTP.Modules.KhoLinhKien
                    status == ComponentPoStatus.Received;
         }
 
-        /// <summary>In bộ tem HU ORIGINAL (mẫu FVN_CARTON) sau khi phát hành tem còn thiếu của PO để gửi nhà cung cấp.</summary>
+        /// <summary>Phát hành tem HU còn thiếu của PO rồi in bộ tem ORIGINAL (mẫu COMPONENT_CARTON, A4 16 tem/trang) để gửi nhà cung cấp.</summary>
         public static string PrintSupplierSet(IWin32Window owner, long purchaseOrderId, string poNo, long? selectedComponentLotId = null)
         {
             if (purchaseOrderId <= 0) throw new ArgumentOutOfRangeException(nameof(purchaseOrderId));
@@ -140,7 +147,7 @@ namespace PCTP.Modules.KhoLinhKien
 
             string ask = "In " + labels.Rows.Count + " tem HU" +
                 (selectedComponentLotId.HasValue ? " đang chọn" : " của PO " + poNo) + " (" +
-                ComponentPoLabelSheet.PageCount(labels.Rows.Count) + " trang A5, " + ComponentPoLabelSheet.PerPage + " tem/trang) để gửi nhà cung cấp?";
+                ComponentPoLabelSheet.PageCount(labels.Rows.Count) + " trang A4, " + ComponentPoLabelSheet.PerPage + " tem/trang) để gửi nhà cung cấp?";
             if (XtraMessageBox.Show(owner, ask, "In tem HU gửi nhà cung cấp",
                 MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return null;
 
@@ -158,7 +165,7 @@ namespace PCTP.Modules.KhoLinhKien
                     if (string.IsNullOrWhiteSpace(retryDisposition)) return null;
                 }
 
-                string template = FvnLabelCatalog.CartonCode;
+                string template = ComponentLabelCatalog.CartonCode;
                 foreach (DataRow row in labels.Rows)
                 {
                     string qr = Convert.ToString(row["QrPayload"], CultureInfo.InvariantCulture);
@@ -238,7 +245,7 @@ namespace PCTP.Modules.KhoLinhKien
 
         private static UiScreenAction SupplierSetStep()
         {
-            return new UiScreenAction("In bộ tem thùng gửi nhà cung cấp (mẫu FVN_CARTON)", 300, "PurchaseOrderId",
+            return new UiScreenAction("In bộ tem thùng gửi nhà cung cấp (16 tem/A4)", 300, "PurchaseOrderId",
                 () =>
                 {
                     var session = UserSession.Current;

@@ -340,7 +340,6 @@ namespace PCTP.Modules.MesPlanning.UI
             t.Columns.Add("MaterialLotId", typeof(long));
             t.Columns.Add("FromSlotId", typeof(int));
             t.Columns.Add("IdempotencyKey", typeof(string));
-            t.Columns.Add("CombineQr", typeof(string));      // dòng thuộc tem ghép LOT thủ công FVNG|id (migration 233)
             return t;
         }
 
@@ -566,7 +565,7 @@ namespace PCTP.Modules.MesPlanning.UI
             };
             for (int i = 0; i < captions.GetLength(0); i++)
                 if (v.Columns[captions[i, 0]] != null) v.Columns[captions[i, 0]].Caption = captions[i, 1];
-            foreach (string hidden in new[] { "Status", "AvailableQty", "PlanQty", "DemandLineId", "MaterialLotId", "FromSlotId", "IdempotencyKey", "HandlingUnitId", "HandlingUnitQrPayload", "PartRemainingQty", "WipRemainingQty", "FromSlotDisplay", "CartonMaterialState", "CombineQr" })
+            foreach (string hidden in new[] { "Status", "AvailableQty", "PlanQty", "DemandLineId", "MaterialLotId", "FromSlotId", "IdempotencyKey", "HandlingUnitId", "HandlingUnitQrPayload", "PartRemainingQty", "WipRemainingQty", "FromSlotDisplay", "CartonMaterialState" })
                 if (v.Columns[hidden] != null) v.Columns[hidden].Visible = false;
             v.OptionsView.ColumnAutoWidth = false;
             if (v.Columns["Message"] != null) v.Columns["Message"].Width = 640;
@@ -735,7 +734,6 @@ namespace PCTP.Modules.MesPlanning.UI
             {
                 if (_posting) { ScanFail("Đang xuất hàng chờ, chờ xong rồi quét tiếp."); return; }
                 if (_planning) { ScanFail("Đang lập kế hoạch ghép LOT, chờ xong rồi quét tiếp."); return; }
-                if (ComponentTemSplitCombineRules.IsCombineQr(raw)) { await ScanCombineAsync(raw); return; }
                 if (!WarehouseVoucherRules.IsHandlingUnitQr(raw))
                     throw new InvalidOperationException("QR không hợp lệ. Kho phải quét QR thùng (" + WarehouseVoucherRules.QrFormatHint + "), không quét LOT rời.");
 
@@ -753,10 +751,6 @@ namespace PCTP.Modules.MesPlanning.UI
                 string partNo = Txt(carton, "PartNo");
                 string lotNo = Txt(carton, "LotNo");
                 string containerCode = Txt(carton, "ContainerCode");
-                // 234: thùng đã được giữ chỗ cho tem ghép LOT (FVNG) chưa xuất thì không xuất lẻ; phải quét tem ghép để không vỡ tem đã in.
-                if (carton.Table.Columns.Contains("OpenCombineNo") && Txt(carton, "OpenCombineNo").Length > 0)
-                    throw new InvalidOperationException("Thùng " + containerCode + " thuộc tem ghép " + Txt(carton, "OpenCombineNo") +
-                        " (QR " + Txt(carton, "OpenCombineQr") + "). Hãy quét tem ghép; nếu không dùng nữa, hủy tem ghép trước khi xuất lẻ thùng này.");
                 DataRow demand = planRow == null ? FindDemandLine(partNo)
                     : _lines.Rows.Cast<DataRow>().FirstOrDefault(x => Lng(x, "ComponentDemandLineId") == Lng(planRow, "DemandLineId"));
                 if (demand == null)
@@ -893,142 +887,6 @@ namespace PCTP.Modules.MesPlanning.UI
             }
         }
 
-        // ------------------------------------------------------------------ tem ghép LOT thủ công (FVNG|id, migration 233)
-
-        /// <summary>
-        /// Quét một tem ghép = đưa tất cả thùng của tem vào hàng chờ cùng lúc, mỗi thùng đúng SL đã ghép.
-        /// Tất cả hoặc không: một thùng lỗi thì không thùng nào được thêm.
-        /// </summary>
-        private async Task ScanCombineAsync(string raw)
-        {
-            string combineQr = ComponentTemSplitCombineRules.NormalizeCombineQr(raw);
-            if (_queue.Rows.Cast<DataRow>().Any(q => IsReserved(Txt(q, "Status")) &&
-                    string.Equals(Txt(q, "CombineQr"), combineQr, StringComparison.OrdinalIgnoreCase)))
-                throw new InvalidOperationException("Tem ghép " + combineQr + " đã nằm trong hàng chờ.");
-
-            string siteCode = _info.SiteCode;
-            DataTable data = await Task.Run(() => _service.GetLotCombine(siteCode, combineQr));
-            if (IsDisposed) return;
-            if (data == null || data.Rows.Count == 0) throw new InvalidOperationException("Không tìm thấy tem ghép " + combineQr + ".");
-            DataRow head = data.Rows[0];
-            string combineNo = Txt(head, "CombineNo");
-            string status = Txt(head, "Status");
-            if (status == "VOID") throw new InvalidOperationException("Tem ghép " + combineNo + " đã bị hủy.");
-            if (status == "ISSUED") throw new InvalidOperationException("Tem ghép " + combineNo + " đã xuất ở phiếu " + Txt(head, "IssueNo") + ".");
-            DataRow badLine = data.Rows.Cast<DataRow>().FirstOrDefault(r => Txt(r, "LineState") != "OK");
-            if (badLine != null)
-                throw new InvalidOperationException("Tem ghép " + combineNo + ": thùng " + Txt(badLine, "ContainerCode") + " (LOT " + Txt(badLine, "LotNo") +
-                    ") không còn hợp lệ (" + Txt(badLine, "LineState") + "). Hủy tem ghép và lập lại.");
-
-            string partNo = Txt(head, "PartNo");
-            DataRow demand = FindDemandLine(partNo);
-            if (demand == null)
-                throw new InvalidOperationException("Linh kiện " + partNo + " của tem ghép " + combineNo + " không thuộc phiếu yêu cầu " + _info.RequestNo + ".");
-            long lineId = Lng(demand, "ComponentDemandLineId");
-            decimal remaining = Dec(demand, "RequestedQty") - Dec(demand, "IssuedQty") - QueuedQty(lineId);
-            decimal total = Dec(head, "TotalQty");
-            if (total > remaining)
-                throw new InvalidOperationException("Tem ghép " + combineNo + " có " + total.ToString("N3") + " nhưng dòng " + partNo +
-                    " chỉ còn phải cấp " + Math.Max(0M, remaining).ToString("N3") + " (đã trừ hàng chờ).");
-
-            foreach (DataRow line in data.Rows)
-            {
-                int dup = QueuedSeqOfHandlingUnit(Txt(line, "HandlingUnitQrPayload"));
-                if (dup > 0) throw new InvalidOperationException("Thùng " + Txt(line, "ContainerCode") + " của tem ghép đã nằm trong hàng chờ tại dòng #" + dup + ".");
-            }
-
-            // FIFO theo LOT: không được bỏ qua LOT cũ hơn không có trong tem ghép (mã tắt FIFO thì bỏ qua).
-            DataTable fifo = await Task.Run(() => _service.GetHandlingUnitIssueCandidates(siteCode, partNo));
-            if (IsDisposed) return;
-            if (fifo != null && EnforcesFifo(fifo, data.Rows.Cast<DataRow>().Select(r => Txt(r, "HandlingUnitQrPayload"))))
-            {
-                var ordered = fifo.Rows.Cast<DataRow>().Select(r => new ComponentTemRef
-                { QrPayload = Txt(r, "QrPayload"), LotNo = Txt(r, "LotNo"), ContainerCode = Txt(r, "ContainerCode") }).ToList();
-                var cartons = data.Rows.Cast<DataRow>().Select(r => new ComponentTemRef
-                { QrPayload = Txt(r, "HandlingUnitQrPayload"), LotNo = Txt(r, "LotNo"), ContainerCode = Txt(r, "ContainerCode") }).ToList();
-                var queued = _queue.Rows.Cast<DataRow>().Where(q => IsReserved(Txt(q, "Status"))).Select(q => Txt(q, "HandlingUnitQrPayload"));
-                ComponentTemRef violation = ComponentTemSplitCombineRules.FindFifoViolation(ordered, cartons, queued);
-                if (violation != null)
-                    throw new InvalidOperationException("Tem ghép " + combineNo + " sai FIFO: còn thùng " + violation.ContainerCode + " | LOT " + violation.LotNo +
-                        " nhập trước chưa xuất. Xuất thùng đó trước hoặc lập lại tem ghép.");
-            }
-
-            var results = new List<ComponentIssueScanResult>();
-            foreach (DataRow line in data.Rows.Cast<DataRow>().OrderBy(r => Convert.ToInt32(r["LineSeq"])))
-            {
-                string huQr = Txt(line, "HandlingUnitQrPayload");
-                decimal qty = Dec(line, "Quantity");
-                DataTable hu = await Task.Run(() => _service.GetHandlingUnitForIssue(siteCode, huQr));
-                if (IsDisposed) return;
-                if (hu == null || hu.Rows.Count == 0)
-                    throw new InvalidOperationException("Thùng " + Txt(line, "ContainerCode") + " của tem ghép không còn khả dụng tại 20-PART.");
-                DataRow carton = hu.Rows[0];
-                decimal partRemaining = Dec(carton, "PartNotIssuedQty");
-                decimal available = Dec(carton, "AvailableQty");
-                if (qty > partRemaining || qty > available)
-                    throw new InvalidOperationException("Thùng " + Txt(carton, "ContainerCode") + " chỉ còn " + Math.Min(partRemaining, available).ToString("N3") +
-                        " nhưng tem ghép lấy " + qty.ToString("N3") + ".");
-                results.Add(new ComponentIssueScanResult
-                {
-                    Status = ComponentIssueScanStatus.Ok,
-                    LotNo = Txt(carton, "LotNo"),
-                    PartNo = partNo,
-                    PartDescription = Txt(carton, "PartDescription"),
-                    LabelQty = Dec(carton, "PackedQty"),
-                    AvailableQty = available,
-                    PlanQty = qty,
-                    DemandLineId = lineId,
-                    MaterialLotId = Lng(carton, "MaterialLotId"),
-                    FromSlotId = Convert.ToInt32(carton["FromSlotId"]),
-                    HandlingUnitId = Lng(carton, "HandlingUnitId"),
-                    HandlingUnitQrPayload = huQr,
-                    ContainerCode = Txt(carton, "ContainerCode"),
-                    FromSlotDisplay = Txt(carton, "SourceDisplay"),
-                    CartonMaterialState = Txt(carton, "CartonMaterialState"),
-                    PartRemainingQty = partRemaining,
-                    WipRemainingQty = Dec(carton, "WipRemainingQty"),
-                    Message = "Tem ghép " + combineNo + " (" + Txt(head, "LotChain") + ")."
-                });
-            }
-
-            foreach (ComponentIssueScanResult r in results)
-            {
-                AddQueueRow(r, "OK");
-                _queue.Rows[_queue.Rows.Count - 1]["CombineQr"] = combineQr;
-            }
-            RebuildDisplay();
-            ShowScan("✔ Tem ghép " + combineNo + " | " + partNo + " | " + results.Count + " LOT | giao " + total.ToString("N3"), false);
-            SetStatus("Đã thêm tem ghép " + combineNo + " (" + results.Count + " thùng) vào phiếu bàn giao " + _issueNo.Text + ".", false);
-        }
-
-        /// <summary>Tem ghép có tất cả dòng đã xuất (DONE) → đánh dấu ISSUED để không dùng lại được.</summary>
-        private async Task<string> MarkIssuedCombinesAsync(string site, string issueNo, string user)
-        {
-            var groups = _queue.Rows.Cast<DataRow>()
-                .Where(r => Txt(r, "CombineQr").Length > 0)
-                .GroupBy(r => Txt(r, "CombineQr"), StringComparer.OrdinalIgnoreCase)
-                .Where(g => g.All(r => Txt(r, "Status") == "DONE") && !g.Any(r => Txt(r, "Message").Contains("[TEM GHÉP ĐÃ ĐÓNG]")))
-                .ToList();
-            int closed = 0, failed = 0;
-            foreach (var g in groups)
-            {
-                string qr = g.Key;
-                try
-                {
-                    await Task.Run(() => _service.MarkLotCombineIssued(site, qr, issueNo, user));
-                    foreach (DataRow r in g) r["Message"] = Txt(r, "Message") + " [TEM GHÉP ĐÃ ĐÓNG]";
-                    closed++;
-                }
-                catch (Exception ex)
-                {
-                    foreach (DataRow r in g) r["Message"] = Txt(r, "Message") + " | Chưa đóng được tem ghép: " + ex.Message;
-                    failed++;
-                }
-            }
-            if (closed == 0 && failed == 0) return string.Empty;
-            return "Tem ghép: đóng " + closed + (failed > 0 ? ", lỗi " + failed : string.Empty) + ". ";
-        }
-
         private void OpenSplitTem()
         {
             if (_posting) return;
@@ -1092,14 +950,7 @@ namespace PCTP.Modules.MesPlanning.UI
                 // Theo số dòng chờ: một thùng tách cho 2 dòng yêu cầu có 2 dòng kế hoạch cùng QR.
                 if (Convert.ToInt32(q["Seq"]) == (int)Lng(shown, "QueueSeq") && IsReserved(Txt(q, "Status")))
                 {
-                    string combineQr = Txt(q, "CombineQr");
                     _queue.Rows.RemoveAt(i);
-                    // Tem ghép LOT: bỏ một dòng = bỏ cả tem (các dòng còn lại không đủ chứng từ ghép).
-                    if (combineQr.Length > 0)
-                        for (int j = _queue.Rows.Count - 1; j >= 0; j--)
-                            if (IsReserved(Txt(_queue.Rows[j], "Status")) &&
-                                string.Equals(Txt(_queue.Rows[j], "CombineQr"), combineQr, StringComparison.OrdinalIgnoreCase))
-                                _queue.Rows.RemoveAt(j);
                     break;
                 }
             }
@@ -1172,11 +1023,10 @@ namespace PCTP.Modules.MesPlanning.UI
                     int from = Convert.ToInt32(row["FromSlotId"]);
                     decimal qty = Dec(row, "PlanQty");
                     string key = Txt(row, "IdempotencyKey");
-                    string combineQr = Txt(row, "CombineQr");   // tem ghép FVNG: SQL chỉ nhả phần thùng giữ cho đúng tem này
                     SetStatus("Đang xuất " + index + "/" + pending.Count + "…", false);
                     try
                     {
-                        DataTable result = await Task.Run(() => _service.PostIssueHandlingUnit(site, issueNo, line, qrPayload, from, toSlot, qty, user, key, combineQr.Length == 0 ? null : combineQr));
+                        DataTable result = await Task.Run(() => _service.PostIssueHandlingUnit(site, issueNo, line, qrPayload, from, toSlot, qty, user, key));
                         row["Status"] = "DONE";
                         row["Message"] = "Đã giao thùng. Giao dịch MES #" +
                             (result != null && result.Rows.Count > 0 && result.Columns.Contains("InventoryTransactionId") ? Convert.ToString(result.Rows[0]["InventoryTransactionId"]) : "?");
@@ -1213,8 +1063,7 @@ namespace PCTP.Modules.MesPlanning.UI
                     }
                     RebuildDisplay();
                 }
-                string combineNote = await MarkIssuedCombinesAsync(site, issueNo, user);
-                SetStatus((failed == 0 ? "✔  " : "⚠  ") + combineNote + "Đã xuất " + ok + "/" + pending.Count + " tem" +
+                SetStatus((failed == 0 ? "✔  " : "⚠  ") + "Đã xuất " + ok + "/" + pending.Count + " tem" +
                     (failed > 0 ? "; " + failed + " tem lỗi (xem cột Ghi chú, sửa rồi bấm XUẤT PART → WIP để thử lại đúng các tem lỗi)." : "."), failed > 0);
                 LoadLines();   // đã xuất / còn phải cấp của phiếu đã đổi (trigger 183)
             }

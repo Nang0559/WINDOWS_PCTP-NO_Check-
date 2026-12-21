@@ -146,6 +146,19 @@ namespace PCTP.Modules.KhoLinhKien.UI
                 Enabled=_status==ComponentPoStatus.Draft || _status==ComponentPoStatus.Validated,
                 ToolTip="Khai báo số lượng/thùng trước khi phát hành PO. Sau phát hành, số HU đã cấp không tự thay đổi." };
             packSpec.Click += (s,e) => { using(var form=new FormComponentPackSpec(_site)) form.ShowDialog(this); Reload(); };
+            var issue = new SimpleButton { Text="PHÁT HÀNH TEM HU", Width=170, Height=32,
+                Enabled=_status==ComponentPoStatus.Released || _status==ComponentPoStatus.PartiallyReceived,
+                ToolTip="Tạo HU chờ nhận (có LabelId, QR v3) cho phần tem còn thiếu của PO đã phát hành. Chưa in; bấm IN BỘ TEM để in 16 tem/A4." };
+            issue.Click += (s,e) =>
+            {
+                try
+                {
+                    int created=new ComponentPoLabelService(new ComponentPoLabelRepository()).IssueMissing(_id);
+                    XtraMessageBox.Show(this,created>0?"Đã phát hành "+created+" tem HU cho PO "+_poNo+". Bấm IN BỘ TEM HU để in.":"PO "+_poNo+" đã phát hành đủ tem HU.","Phát hành tem HU",MessageBoxButtons.OK,MessageBoxIcon.Information);
+                    Reload();
+                }
+                catch(Exception ex) { XtraMessageBox.Show(this,ex.Message,"Phát hành tem HU",MessageBoxButtons.OK,MessageBoxIcon.Warning); }
+            };
             var printSelected = new SimpleButton { Text="IN TEM HU ĐANG CHỌN", Width=190, Height=32,
                 Enabled=_status==ComponentPoStatus.Released || _status==ComponentPoStatus.PartiallyReceived || _status==ComponentPoStatus.Received };
             printSelected.Click += (s,e) => { try { PrintSelectedSupplierHu(); } catch(Exception ex) { XtraMessageBox.Show(this,ex.Message,"In tem HU",MessageBoxButtons.OK,MessageBoxIcon.Warning); } };
@@ -163,7 +176,7 @@ namespace PCTP.Modules.KhoLinhKien.UI
             };
             var refresh = new SimpleButton { Text="TẢI LẠI", Width=100, Height=32 };
             refresh.Click += (s,e) => Reload();
-            bar.Controls.Add(packSpec); bar.Controls.Add(printSelected); bar.Controls.Add(print); bar.Controls.Add(refresh);
+            bar.Controls.Add(packSpec); bar.Controls.Add(issue); bar.Controls.Add(printSelected); bar.Controls.Add(print); bar.Controls.Add(refresh);
             panel.Controls.Add(bar,0,0); panel.Controls.Add(_packGrid,0,1);
             return panel;
         }

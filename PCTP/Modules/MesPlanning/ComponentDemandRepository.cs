@@ -112,43 +112,7 @@ ORDER BY CASE la.AreaCode WHEN 'PART' THEN 0 WHEN 'WIP' THEN 1 ELSE 2 END,b.Loca
                 cmd.Parameters.Add("@SiteCode",SqlDbType.NVarChar,30).Value=site;
                 cmd.Parameters.Add("@HandlingUnitQrPayload",SqlDbType.NVarChar,PCTP.Shared.Labels.FvnLabelCodec.MaxQrLength).Value=qrPayload;
                 var dt=new DataTable(); using(var da=new SqlDataAdapter(cmd)) da.Fill(dt);
-                AttachOpenCombineHold(cn,dt,site,qrPayload);
                 return dt;
-            }
-        }
-        /// <summary>234: thùng nằm trong tem ghép LOT (FVNG) còn OPEN đã được giữ chỗ cho tem đó; màn hình quét lẻ phải báo thay vì cho xuất lẻ.</summary>
-        private static void AttachOpenCombineHold(SqlConnection cn,DataTable carton,string site,string qrPayload)
-        {
-            carton.Columns.Add("OpenCombineNo",typeof(string));
-            carton.Columns.Add("OpenCombineQr",typeof(string));
-            carton.Columns.Add("OpenCombineHeldQty",typeof(decimal));
-            if(carton.Rows.Count==0) return;
-            const string sql=@"
-IF OBJECT_ID(N'MES.FVN_ComponentLotCombineLine',N'U') IS NULL OR OBJECT_ID(N'MES.FVN_ComponentLotCombine',N'U') IS NULL
-    SELECT CAST(NULL AS nvarchar(20)) AS CombineNo,CAST(NULL AS nvarchar(40)) AS QrPayload,CAST(NULL AS decimal(19,6)) AS Quantity WHERE 1=0;
-ELSE
-    SELECT g.CombineNo,g.QrPayload,y.Quantity
-    FROM MES.FVN_ComponentLotCombineLine y
-    JOIN MES.FVN_ComponentLotCombine g ON g.ComponentLotCombineId=y.ComponentLotCombineId AND g.Status='OPEN'
-    JOIN MES.FVN_HandlingUnit h ON h.HandlingUnitId=y.HandlingUnitId
-    WHERE h.SiteCode=@SiteCode AND h.QrPayload=@Qr
-    ORDER BY g.ComponentLotCombineId;";
-            var hold=new DataTable();
-            using(var cmd=new SqlCommand(sql,cn))
-            {
-                cmd.Parameters.Add("@SiteCode",SqlDbType.NVarChar,30).Value=site;
-                cmd.Parameters.Add("@Qr",SqlDbType.NVarChar,PCTP.Shared.Labels.FvnLabelCodec.MaxQrLength).Value=qrPayload;
-                using(var da=new SqlDataAdapter(cmd)) da.Fill(hold);
-            }
-            if(hold.Rows.Count==0) return;
-            var nos=new System.Collections.Generic.List<string>();
-            decimal held=0M;
-            foreach(DataRow h in hold.Rows){ nos.Add(Convert.ToString(h["CombineNo"])); held+=Convert.ToDecimal(h["Quantity"]); }
-            foreach(DataRow r in carton.Rows)
-            {
-                r["OpenCombineNo"]=string.Join(", ",nos);
-                r["OpenCombineQr"]=Convert.ToString(hold.Rows[0]["QrPayload"]);
-                r["OpenCombineHeldQty"]=held;
             }
         }
         public DataTable GetHandlingUnitMaterialBalance(string site,string qrPayload)
@@ -229,26 +193,6 @@ ORDER BY b.QrPayload, b.LotNo;";
             }
             return dt;
         }
-        public DataTable SplitHandlingUnitMulti(string site,string sourceQr,string quantityList,string reason,string user,string idempotencyKey)
-        {
-            throw new NotSupportedException("Thủ tục legacy MES.usp_FVN_ComponentHU_SplitMulti đã bị loại bỏ (migration 380). Hãy dùng HandlingUnitOperationService.DraftSplit + QR FVN v3.");
-        }
-        public DataTable CreateLotCombine(string site,string lineList,string user,string idempotencyKey)
-        {
-            throw new NotSupportedException("Kiến trúc tem ghép FVNG| / ComponentLotCombine đã bị loại bỏ (migration 380). Hãy dùng HandlingUnitOperationService.DraftMerge + QR FVN v3.");
-        }
-        public DataTable GetLotCombine(string site,string combineQr)
-        {
-            throw new NotSupportedException("Kiến trúc tem ghép FVNG| / ComponentLotCombine đã bị loại bỏ (migration 380). Hãy dùng QR FVN v3.");
-        }
-        public DataTable VoidLotCombine(string site,string combineQr,string reason,string user)
-        {
-            throw new NotSupportedException("Kiến trúc tem ghép FVNG| / ComponentLotCombine đã bị loại bỏ (migration 380).");
-        }
-        public void MarkLotCombineIssued(string site,string combineQr,string issueNo,string user)
-        {
-            throw new NotSupportedException("Kiến trúc tem ghép FVNG| / ComponentLotCombine đã bị loại bỏ (migration 380).");
-        }
         public DataTable PrintHandoverSlip(string site,string issueNo)
         {
             using(var cn=new SqlConnection(_cs))
@@ -260,17 +204,11 @@ ORDER BY b.QrPayload, b.LotNo;";
                 var dt=new DataTable(); using(var da=new SqlDataAdapter(cmd)) da.Fill(dt); return dt;
             }
         }
-        public DataTable PostIssueHandlingUnit(string site,string issueNo,long demandLineId,string qrPayload,int fromSlot,int toSlot,decimal qty,string user,string key,string combineQr=null)
+        public DataTable PostIssueHandlingUnit(string site,string issueNo,long demandLineId,string qrPayload,int fromSlot,int toSlot,decimal qty,string user,string key)
         {
             using(var cn=new SqlConnection(_cs))
             using(var cmd=new SqlCommand("MES.usp_FVN_ComponentIssue_PostHandlingUnit",cn))
             {
-                cn.Open();
-                bool hasCombine=!string.IsNullOrWhiteSpace(combineQr);
-                // Trigger tr_FVN_HandlingUnitMaterialEvent_CombineHold (migration 235) đọc SESSION_CONTEXT trên đúng kết nối này.
-                if(hasCombine) SetCombineContext(cn,combineQr);
-                try
-                {
                 cmd.CommandType=CommandType.StoredProcedure; cmd.CommandTimeout=90;
                 cmd.Parameters.Add("@SiteCode",SqlDbType.NVarChar,30).Value=site;
                 cmd.Parameters.Add("@IssueNo",SqlDbType.NVarChar,80).Value=issueNo;
@@ -281,18 +219,8 @@ ORDER BY b.QrPayload, b.LotNo;";
                 var p=cmd.Parameters.Add("@Quantity",SqlDbType.Decimal); p.Precision=19;p.Scale=6;p.Value=qty;
                 cmd.Parameters.Add("@IssuedBy",SqlDbType.NVarChar,100).Value=user;
                 cmd.Parameters.Add("@IdempotencyKey",SqlDbType.NVarChar,180).Value=key;
+                cn.Open();
                 var dt=new DataTable(); using(var da=new SqlDataAdapter(cmd)) da.Fill(dt); return dt;
-                }
-                finally { if(hasCombine) SetCombineContext(cn,null); }
-            }
-        }
-
-        private static void SetCombineContext(SqlConnection cn,string combineQr)
-        {
-            using(var ctx=new SqlCommand("EXEC sys.sp_set_session_context @key=N'FVN_COMBINE_QR', @value=@v;",cn))
-            {
-                ctx.Parameters.Add("@v",SqlDbType.NVarChar,40).Value=(object)combineQr??DBNull.Value;
-                ctx.ExecuteNonQuery();
             }
         }
 

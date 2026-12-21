@@ -240,8 +240,6 @@ namespace PCTP.Modules.MesPlanning.UI
             {
                 if (qr.Length == 0) return;
                 AuthorizationGuard.DemandScope("HU.COMPONENT", "SITE", _site, _site);
-                if (ComponentTemSplitCombineRules.IsCombineQr(qr))
-                    throw new InvalidOperationException("Đây là tem ghép LOT (" + ComponentTemSplitCombineRules.CombineQrPrefix + "). Chỉ tách được tem thùng.");
                 PCTP.Shared.HuDomainProfile.For(PCTP.Shared.HuDomain.Component).RequireQr(qr);
                 if (!WarehouseVoucherRules.IsHandlingUnitQr(qr))
                     throw new InvalidOperationException("QR không hợp lệ. Quét QR thùng (" + WarehouseVoucherRules.QrFormatHint + ").");

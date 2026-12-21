@@ -74,56 +74,6 @@ namespace PCTP.Modules.MesPlanning
                 throw new ArgumentException("QR thùng trống, quá " + PCTP.Shared.Labels.FvnLabelCodec.MaxQrLength + " ký tự hoặc chứa ';'.");
             return _repo.GetHandlingUnitLabels(site.Trim(),string.Join(";",list));
         }
-        public DataTable SplitHandlingUnitMulti(string site,string sourceQr,System.Collections.Generic.IList<decimal> parts,string reason,string user,string idempotencyKey)
-        {
-            user=AuthorizationGuard.ActorCode;
-            AuthorizationGuard.DemandActionAndScope("MES.COMPONENT_ISSUE","CONFIRM","SITE",site,site);
-            if(string.IsNullOrWhiteSpace(site)||string.IsNullOrWhiteSpace(sourceQr)||sourceQr.Length>PCTP.Shared.Labels.FvnLabelCodec.MaxQrLength||
-               !WarehouseVoucherRules.IsHandlingUnitQr(sourceQr)||string.IsNullOrWhiteSpace(reason)||
-               string.IsNullOrWhiteSpace(user)||string.IsNullOrWhiteSpace(idempotencyKey)||idempotencyKey.Trim().Length>170)
-                throw new ArgumentException("Thông tin tách tem chưa đầy đủ hoặc không hợp lệ.");
-            if(parts==null||parts.Count<ComponentTemSplitCombineRules.MinSplitParts||parts.Count>ComponentTemSplitCombineRules.MaxSplitParts||parts.Any(x=>x<=0M))
-                throw new ArgumentException("Tách tem phải chia thành "+ComponentTemSplitCombineRules.MinSplitParts+" đến "+
-                    ComponentTemSplitCombineRules.MaxSplitParts+" phần, mỗi phần lớn hơn 0.");
-            return _repo.SplitHandlingUnitMulti(site.Trim(),sourceQr.Trim(),ComponentTemSplitCombineRules.BuildSplitQuantityList(parts),
-                reason.Trim(),user.Trim(),idempotencyKey.Trim());
-        }
-        public DataTable CreateLotCombine(string site,System.Collections.Generic.IList<System.Collections.Generic.KeyValuePair<string,decimal>> lines,string user,string idempotencyKey)
-        {
-            user=AuthorizationGuard.ActorCode;
-            AuthorizationGuard.DemandActionAndScope("MES.COMPONENT_ISSUE","CONFIRM","SITE",site,site);
-            if(string.IsNullOrWhiteSpace(site)||lines==null||string.IsNullOrWhiteSpace(user)||
-               string.IsNullOrWhiteSpace(idempotencyKey)||idempotencyKey.Trim().Length>180)
-                throw new ArgumentException("Thông tin tem ghép LOT chưa đầy đủ hoặc không hợp lệ.");
-            if(lines.Count<ComponentTemSplitCombineRules.MinCombineLots||lines.Count>ComponentTemSplitCombineRules.MaxCombineLots)
-                throw new ArgumentException("Tem ghép LOT phải có từ "+ComponentTemSplitCombineRules.MinCombineLots+" đến "+
-                    ComponentTemSplitCombineRules.MaxCombineLots+" thùng.");
-            if(lines.Any(l=>!WarehouseVoucherRules.IsHandlingUnitQr((l.Key??string.Empty).Trim())))
-                throw new ArgumentException("Chỉ ghép được QR thùng ("+WarehouseVoucherRules.QrFormatHint+").");
-            return _repo.CreateLotCombine(site.Trim(),ComponentTemSplitCombineRules.BuildCombineLineList(lines),user.Trim(),idempotencyKey.Trim());
-        }
-        public DataTable GetLotCombine(string site,string combineQr)
-        {
-            AuthorizationGuard.DemandScope("MES.COMPONENT_ISSUE","SITE",site,site);
-            if(string.IsNullOrWhiteSpace(site)) throw new ArgumentException("Site là bắt buộc.");
-            return _repo.GetLotCombine(site.Trim(),ComponentTemSplitCombineRules.NormalizeCombineQr(combineQr));
-        }
-        public DataTable VoidLotCombine(string site,string combineQr,string reason,string user)
-        {
-            user=AuthorizationGuard.ActorCode;
-            AuthorizationGuard.DemandActionAndScope("MES.COMPONENT_ISSUE","CONFIRM","SITE",site,site);
-            if(string.IsNullOrWhiteSpace(site)||string.IsNullOrWhiteSpace(reason)||string.IsNullOrWhiteSpace(user))
-                throw new ArgumentException("Site, lý do hủy và người thao tác là bắt buộc.");
-            return _repo.VoidLotCombine(site.Trim(),ComponentTemSplitCombineRules.NormalizeCombineQr(combineQr),reason.Trim(),user.Trim());
-        }
-        public void MarkLotCombineIssued(string site,string combineQr,string issueNo,string user)
-        {
-            user=AuthorizationGuard.ActorCode;
-            AuthorizationGuard.DemandActionAndScope("MES.COMPONENT_ISSUE","CONFIRM","SITE",site,site);
-            if(string.IsNullOrWhiteSpace(site)||string.IsNullOrWhiteSpace(issueNo)||string.IsNullOrWhiteSpace(user))
-                throw new ArgumentException("Site, số phiếu xuất và người thao tác là bắt buộc.");
-            _repo.MarkLotCombineIssued(site.Trim(),ComponentTemSplitCombineRules.NormalizeCombineQr(combineQr),issueNo.Trim(),user.Trim());
-        }
         public DataTable PrintHandoverSlip(string site,string issueNo)
         {
             AuthorizationGuard.DemandScope("MES.COMPONENT_ISSUE","SITE",site,site);
@@ -131,7 +81,7 @@ namespace PCTP.Modules.MesPlanning
                 throw new ArgumentException("Site và số phiếu bàn giao là bắt buộc.");
             return _repo.PrintHandoverSlip(site.Trim(),issueNo.Trim());
         }
-        public DataTable PostIssueHandlingUnit(string site,string no,long line,string qrPayload,int from,int to,decimal qty,string user,string idempotencyKey,string combineQr=null)
+        public DataTable PostIssueHandlingUnit(string site,string no,long line,string qrPayload,int from,int to,decimal qty,string user,string idempotencyKey)
         {
             user = AuthorizationGuard.ActorCode;
             AuthorizationGuard.DemandActionAndScope("MES.COMPONENT_ISSUE","CONFIRM","SITE",site,site);
@@ -143,9 +93,7 @@ namespace PCTP.Modules.MesPlanning
                 throw new ArgumentException("Chỉ chấp nhận QR thùng (" + WarehouseVoucherRules.QrFormatHint + ").");
             if(string.IsNullOrWhiteSpace(idempotencyKey)||idempotencyKey.Length>180)
                 throw new ArgumentException("IdempotencyKey không hợp lệ.");
-            // Tem ghép FVNG: SQL (migration 235) chỉ nhả phần thùng đang giữ cho đúng tem ghép được nêu ở đây.
-            string combine = string.IsNullOrWhiteSpace(combineQr) ? null : ComponentTemSplitCombineRules.NormalizeCombineQr(combineQr);
-            return _repo.PostIssueHandlingUnit(site.Trim(),no.Trim(),line,qrPayload.Trim(),from,to,qty,user.Trim(),idempotencyKey.Trim(),combine);
+            return _repo.PostIssueHandlingUnit(site.Trim(),no.Trim(),line,qrPayload.Trim(),from,to,qty,user.Trim(),idempotencyKey.Trim());
         }
 
         [Obsolete("Use PostIssueHandlingUnit; component issue must be recorded by carton QR.")]
