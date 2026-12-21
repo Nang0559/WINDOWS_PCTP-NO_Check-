@@ -1,6 +1,5 @@
 ﻿using System;
 using System.Collections.Generic;
-using System.Configuration;
 using System.Data;
 using System.Data.SqlClient;
 using System.Drawing;
@@ -24,7 +23,7 @@ namespace PCTP.Modules.KhoLinhKien
 {
     public interface IComponentPoLabelRepository
     {
-        /// <summary>Tem PO đã phát hành (HU AWAITING_RECEIPT có LabelId): MES.usp_FVN_ComponentPO_LabelList (migration 384).</summary>
+        /// <summary>Tem PO đã phát hành (HU AWAITING_RECEIPT có LabelId): MES.usp_FVN_ComponentPO_LabelList (migration 387/388).</summary>
         DataTable GetLabels(long purchaseOrderId, bool onlyUnprinted);
     }
 
@@ -34,8 +33,7 @@ namespace PCTP.Modules.KhoLinhKien
 
         public ComponentPoLabelRepository(string connectionString = null)
         {
-            _connectionString = connectionString
-                ?? ConfigurationManager.ConnectionStrings["FVN_PCTP"]?.ConnectionString;
+            _connectionString = connectionString ?? SQLPROVIDER.GetConfiguredConnection();
             if (string.IsNullOrWhiteSpace(_connectionString))
                 throw new InvalidOperationException("Thiếu connection string FVN_PCTP.");
         }
