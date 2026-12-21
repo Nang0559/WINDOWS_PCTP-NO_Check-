@@ -16,7 +16,7 @@ using PCTP.Security;
 namespace PCTP.Modules.KhoLinhKien
 {
     /// <summary>
-    /// Quy cách đóng gói linh kiện (thay B20ItemQuyCach): một dòng cho mỗi Site + Nhà cung cấp + Mã vật tư.
+    /// Legacy DTO/repository cho dữ liệu cũ. Luồng phát hành PO v3 không còn đọc bảng này; master chuẩn là MES.FVN_PackagingSpec.
     /// SupplierCode rỗng = áp dụng cho mọi nhà cung cấp; dòng đúng nhà cung cấp được ưu tiên hơn dòng rỗng.
     /// Khi phát hành PO, mỗi dòng hàng được chia thành các LOT/tem có số lượng = PackQty, tem cuối giữ phần dư (migration 061).
     /// </summary>
@@ -371,7 +371,7 @@ namespace PCTP.Modules.KhoLinhKien
                 },
                 (owner, site) =>
                 {
-                    using (var form = new FormComponentPackSpec(site)) form.ShowDialog(owner);
+                    using (var form = new PCTP.Shared.Labels.FormFvnPackagingSpec(site)) form.ShowDialog(owner);
                     return null;   // không tải lại lưới PO: màn hình quy cách không đổi dữ liệu PO
                 });
         }
