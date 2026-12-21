@@ -112,18 +112,10 @@ namespace PCTP.Shared.Labels
             });
         }
 
+        [Obsolete("Kiến trúc COMPONENT_LOT_COMBINE / FVNG| đã bị loại bỏ ở migration 380 và 384.")]
         public static DataTable RegisterLegacyPrintedComponentCombine(long combineId, string qrPayload, string labelTemplateCode)
         {
-            if (combineId <= 0) throw new ArgumentOutOfRangeException("combineId");
-            if (string.IsNullOrWhiteSpace(qrPayload)) throw new ArgumentException("Thiếu QR tem ghép.", "qrPayload");
-            if (string.IsNullOrWhiteSpace(labelTemplateCode)) throw new ArgumentException("Thiếu mẫu tem.", "labelTemplateCode");
-            return Query("MES.usp_FVN_LabelPrint_RegisterLegacyComponentCombine", cmd =>
-            {
-                cmd.Parameters.Add("@ComponentLotCombineId", SqlDbType.BigInt).Value = combineId;
-                cmd.Parameters.Add("@QrPayload", SqlDbType.NVarChar, PCTP.Shared.Labels.FvnLabelCodec.MaxQrLength).Value = qrPayload.Trim();
-                cmd.Parameters.Add("@LabelTemplateCode", SqlDbType.NVarChar, 80).Value = labelTemplateCode.Trim();
-                cmd.Parameters.Add("@ActorCode", SqlDbType.NVarChar, 128).Value = Actor();
-            });
+            throw new NotSupportedException("Kiến trúc tem ghép legacy COMPONENT_LOT_COMBINE đã bị loại bỏ (migration 380/384). Hãy phát hành lại theo chuẩn FVN v3.");
         }
 
         public static void ValidateHandlingUnitQrForSite(string siteCode, string qrPayload)

@@ -18,7 +18,7 @@ namespace PCTP.Modules.MesPlanning
         DataTable MergeHandlingUnits(string site,System.Collections.Generic.IList<string> sourceQrs,string reason,string user,string idempotencyKey);
         DataTable PrintHandoverSlip(string site,string issueNo);
         // ---- migration 233: tách tem 2/3 phần, ghép LOT thủ công (tem FVNG|id), dữ liệu in tem thùng ----
-        /// <summary>Dữ liệu in tem thùng theo danh sách QR (MES.usp_FVN_ComponentHU_LabelData), đúng thứ tự QR truyền vào.</summary>
+        /// <summary>Dữ liệu tem HU theo danh sách QR (đọc từ MES.vw_FVN_HandlingUnitWipBalance), đúng thứ tự QR truyền vào.</summary>
         DataTable GetHandlingUnitLabels(string site,System.Collections.Generic.IList<string> qrPayloads);
         /// <summary>Tách một thùng nguyên vẹn tại PART thành N phần (phần 1 = thùng gốc giữ lại). Trả mỗi phần một dòng (Seq, QrPayload, Quantity...).</summary>
         DataTable SplitHandlingUnitMulti(string site,string sourceQr,System.Collections.Generic.IList<decimal> parts,string reason,string user,string idempotencyKey);

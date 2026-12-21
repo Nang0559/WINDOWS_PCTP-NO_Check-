@@ -46,52 +46,31 @@ namespace PCTP.Modules.GiaoHangKhach.Services
         /// Gọi khi bấm IN tem ghép ở phiếu giao (phiên MES): ghi chứng từ ghép và tách thùng thật nếu cần.
         /// In lại không tạo trùng (cùng chuỗi LOT => trả chứng từ cũ).
         /// </summary>
-        [Obsolete("Đường chứng từ giữ chỗ FVN_FgLotCombine đã ngừng: dùng FgDeliveryHuMergeService.ExecuteLine (chứng từ HU chung).")]
+        [Obsolete("Đường chứng từ giữ chỗ FVN_FgLotCombine đã ngừng (migration 380): dùng FgDeliveryHuMergeService.ExecuteLine (chứng từ HU chung).")]
         public static DataTable RecordLotCombine(Guid deliverySessionId, IEnumerable<GhepLotItem> selected)
         {
-            if (deliverySessionId == Guid.Empty) throw new ArgumentException("Thiếu phiên giao hàng.", "deliverySessionId");
-            string pairs = string.Join(";", (selected ?? Enumerable.Empty<GhepLotItem>())
-                .Where(r => r != null && !string.IsNullOrWhiteSpace(r.MaHang) && !string.IsNullOrWhiteSpace(r.Lot))
-                .Select(r => r.MaHang.Trim() + "|" + r.Lot.Trim()));
-            if (pairs.Length == 0) throw new InvalidOperationException("Chưa chọn dòng ghép LOT.");
-            return Query("MES.usp_FVN_Delivery_RecordFgLotCombine", cmd =>
-            {
-                cmd.Parameters.Add("@DeliverySessionId", SqlDbType.UniqueIdentifier).Value = deliverySessionId;
-                cmd.Parameters.AddWithValue("@Pairs", pairs);
-                cmd.Parameters.AddWithValue("@ActorCode", Actor());
-            });
+            throw new NotSupportedException("Đường chứng từ giữ chỗ FVN_FgLotCombine đã bị loại bỏ (migration 380). Hãy dùng chứng từ HU chung (FgDeliveryHuMergeService.ExecuteLine) và QR FVN v3.");
         }
 
-        /// <summary>Kế hoạch ghép của phiên: mỗi dòng cần ghép kèm Cần / Đủ / Thiếu / số thùng dự kiến tách (migration 291).</summary>
+        /// <summary>Đã ngừng hỗ trợ (migration 380): kế hoạch ghép legacy FVN_FgLotCombine.</summary>
+        [Obsolete("Kế hoạch ghép legacy đã ngừng (migration 380). Dùng MES.usp_FVN_LotPlan_* và chứng từ HU chung.")]
         public static DataTable GetCombinePlan(Guid deliverySessionId)
         {
-            if (deliverySessionId == Guid.Empty) throw new ArgumentException("Thiếu phiên giao hàng.", "deliverySessionId");
-            return Query("MES.usp_FVN_Delivery_FgCombinePlan", cmd =>
-                cmd.Parameters.Add("@DeliverySessionId", SqlDbType.UniqueIdentifier).Value = deliverySessionId);
+            throw new NotSupportedException("MES.usp_FVN_Delivery_FgCombinePlan đã bị loại bỏ (migration 380). Dùng MES.usp_FVN_LotPlan_* và chứng từ HU chung.");
         }
 
-        /// <summary>QR các thùng phải dán tem mới sau khi tách: thùng mới và thùng gốc đã đổi số lượng.</summary>
+        /// <summary>Đã ngừng hỗ trợ (migration 380).</summary>
+        [Obsolete("FVN_FgLotCombine đã ngừng (migration 380).")]
         public static IList<string> CartonQrs(IEnumerable<long> combineIds)
         {
-            var qrs = new List<string>();
-            DataTable t = Query("MES.usp_FVN_FgLotCombine_CartonQrs", cmd =>
-                cmd.Parameters.AddWithValue("@FgLotCombineIds", string.Join(";", combineIds)));
-            foreach (DataRow r in t.Rows)
-            {
-                string qr = Convert.ToString(r["QrPayload"]);
-                if (!qrs.Contains(qr)) qrs.Add(qr);
-            }
-            return qrs;
+            throw new NotSupportedException("MES.usp_FVN_FgLotCombine_CartonQrs đã bị loại bỏ (migration 380).");
         }
 
-        /// <summary>Ghi nhận tem ghép đã in ra giấy.</summary>
+        /// <summary>Đã ngừng hỗ trợ (migration 380).</summary>
+        [Obsolete("FVN_FgLotCombine đã ngừng (migration 380).")]
         public static void MarkPrinted(IEnumerable<long> combineIds)
         {
-            Query("MES.usp_FVN_FgLotCombine_MarkPrinted", cmd =>
-            {
-                cmd.Parameters.AddWithValue("@FgLotCombineIds", string.Join(";", combineIds));
-                cmd.Parameters.AddWithValue("@ActorCode", Actor());
-            });
+            throw new NotSupportedException("MES.usp_FVN_FgLotCombine_MarkPrinted đã bị loại bỏ (migration 380).");
         }
 
         /// <summary>
@@ -109,17 +88,10 @@ namespace PCTP.Modules.GiaoHangKhach.Services
                 labelTemplateCode, labelTemplateVersion, copyCount, idempotencyKey);
         }
 
+        [Obsolete("FVN_FgLotCombine đã ngừng (migration 380).")]
         public static void SetLotCombinePrintQr(long combineId, string existingQrPayload, string labelTemplateCode)
         {
-            if (combineId <= 0) throw new ArgumentOutOfRangeException("combineId");
-            if (string.IsNullOrWhiteSpace(existingQrPayload)) throw new ArgumentException("Thiếu QR tem ghép FG.", "existingQrPayload");
-            if (string.IsNullOrWhiteSpace(labelTemplateCode)) throw new ArgumentException("Thiếu mã mẫu tem.", "labelTemplateCode");
-            Query("MES.usp_FVN_FgLotCombine_SetPrintQr", cmd =>
-            {
-                cmd.Parameters.Add("@FgLotCombineId", SqlDbType.BigInt).Value = combineId;
-                cmd.Parameters.Add("@QrPayload", SqlDbType.NVarChar, PCTP.Shared.Labels.FvnLabelCodec.MaxQrLength).Value = existingQrPayload.Trim();
-                cmd.Parameters.Add("@LabelTemplateCode", SqlDbType.NVarChar, 80).Value = labelTemplateCode.Trim();
-            });
+            throw new NotSupportedException("MES.usp_FVN_FgLotCombine_SetPrintQr đã bị loại bỏ (migration 380).");
         }
 
         public static DataTable RequestLabelPrintForSubject(

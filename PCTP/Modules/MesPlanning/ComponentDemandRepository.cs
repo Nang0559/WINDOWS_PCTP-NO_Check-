@@ -175,34 +175,13 @@ ELSE
         }
         public DataTable SplitHandlingUnit(string site,string sourceQr,decimal splitQty,string reason,string user,string idempotencyKey)
         {
-            using(var cn=new SqlConnection(_cs))
-            using(var cmd=new SqlCommand("MES.usp_FVN_ComponentHU_Split",cn))
-            {
-                cmd.CommandType=CommandType.StoredProcedure; cmd.CommandTimeout=90;
-                cmd.Parameters.Add("@SiteCode",SqlDbType.NVarChar,30).Value=site;
-                cmd.Parameters.Add("@SourceQrPayload",SqlDbType.NVarChar,PCTP.Shared.Labels.FvnLabelCodec.MaxQrLength).Value=sourceQr;
-                var qty=cmd.Parameters.Add("@SplitQty",SqlDbType.Decimal); qty.Precision=19; qty.Scale=6; qty.Value=splitQty;
-                cmd.Parameters.Add("@Reason",SqlDbType.NVarChar,400).Value=reason;
-                cmd.Parameters.Add("@ActorCode",SqlDbType.NVarChar,128).Value=user;
-                cmd.Parameters.Add("@IdempotencyKey",SqlDbType.NVarChar,180).Value=idempotencyKey;
-                var dt=new DataTable(); using(var da=new SqlDataAdapter(cmd)) da.Fill(dt); return dt;
-            }
+            throw new NotSupportedException("Thủ tục legacy MES.usp_FVN_ComponentHU_Split đã bị loại bỏ (migration 380). Hãy dùng HandlingUnitOperationService.DraftSplit + QR FVN v3.");
         }
         public DataTable MergeHandlingUnits(string site,System.Collections.Generic.IList<string> sourceQrs,string reason,string user,string idempotencyKey)
         {
-            using(var cn=new SqlConnection(_cs))
-            using(var cmd=new SqlCommand("MES.usp_FVN_ComponentHU_Merge",cn))
-            {
-                cmd.CommandType=CommandType.StoredProcedure; cmd.CommandTimeout=90;
-                cmd.Parameters.Add("@SiteCode",SqlDbType.NVarChar,30).Value=site;
-                cmd.Parameters.Add("@SourceQrList",SqlDbType.NVarChar,-1).Value=string.Join(";",sourceQrs);
-                cmd.Parameters.Add("@Reason",SqlDbType.NVarChar,400).Value=reason;
-                cmd.Parameters.Add("@ActorCode",SqlDbType.NVarChar,128).Value=user;
-                cmd.Parameters.Add("@IdempotencyKey",SqlDbType.NVarChar,180).Value=idempotencyKey;
-                var dt=new DataTable(); using(var da=new SqlDataAdapter(cmd)) da.Fill(dt); return dt;
-            }
+            throw new NotSupportedException("Thủ tục legacy MES.usp_FVN_ComponentHU_Merge đã bị loại bỏ (migration 380). Hãy dùng HandlingUnitOperationService.DraftMerge + QR FVN v3.");
         }
-        // ---------------- migration 233 ----------------
+        // ---------------- v3 HU label reader (thay usp_FVN_ComponentHU_LabelData đã xóa ở migration 380) ----------------
         private DataTable Fill(string proc,Action<SqlParameterCollection> bind,int timeout=60)
         {
             using(var cn=new SqlConnection(_cs))
@@ -215,64 +194,60 @@ ELSE
         }
         public DataTable GetHandlingUnitLabels(string site,string qrList)
         {
-            return Fill("MES.usp_FVN_ComponentHU_LabelData",p=>
+            var qrs = new System.Collections.Generic.List<string>();
+            if (!string.IsNullOrWhiteSpace(qrList))
+                foreach (string raw in qrList.Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries))
+                {
+                    string q = raw.Trim();
+                    if (q.Length > 0) qrs.Add(q);
+                }
+            var dt = new DataTable();
+            if (qrs.Count == 0) return dt;
+            var placeholders = new string[qrs.Count];
+            for (int i = 0; i < qrs.Count; i++) placeholders[i] = "@Qr" + i;
+            string sql = @"
+SELECT b.HandlingUnitId, b.SiteCode, b.ContainerCode, b.QrPayload, h.LabelId,
+       b.PartNo, ip.Description AS PartDescription, b.MaterialLotId, b.LotNo,
+       cl.TemNo, b.PackedQty, b.EffectivePackedQty, b.PartNotIssuedQty,
+       b.WipRemainingQty, b.CartonMaterialState, b.HandlingUnitStatus,
+       lc.LifecycleState
+FROM MES.vw_FVN_HandlingUnitWipBalance b
+JOIN MES.FVN_HandlingUnit h ON h.HandlingUnitId = b.HandlingUnitId
+LEFT JOIN MES.FVN_HandlingUnitLifecycle lc ON lc.HandlingUnitId = b.HandlingUnitId
+LEFT JOIN IFS.FVN_InventoryPart ip ON ip.SiteCode = b.SiteCode AND ip.PartNo = b.PartNo
+OUTER APPLY (SELECT TOP(1) c.TemNo FROM MES.FVN_ComponentLot c WHERE c.HandlingUnitId = b.HandlingUnitId ORDER BY c.ComponentLotId DESC) cl
+WHERE b.SiteCode = @SiteCode
+  AND b.QrPayload IN (" + string.Join(",", placeholders) + @")
+ORDER BY b.QrPayload, b.LotNo;";
+            using (var cn = new SqlConnection(_cs))
+            using (var cmd = new SqlCommand(sql, cn) { CommandTimeout = 60 })
             {
-                p.Add("@SiteCode",SqlDbType.NVarChar,30).Value=site;
-                p.Add("@QrList",SqlDbType.NVarChar,-1).Value=qrList;
-            });
+                cmd.Parameters.Add("@SiteCode", SqlDbType.NVarChar, 30).Value = site;
+                for (int i = 0; i < qrs.Count; i++)
+                    cmd.Parameters.Add(placeholders[i], SqlDbType.NVarChar, PCTP.Shared.Labels.FvnLabelCodec.MaxQrLength).Value = qrs[i];
+                using (var da = new SqlDataAdapter(cmd)) da.Fill(dt);
+            }
+            return dt;
         }
         public DataTable SplitHandlingUnitMulti(string site,string sourceQr,string quantityList,string reason,string user,string idempotencyKey)
         {
-            return Fill("MES.usp_FVN_ComponentHU_SplitMulti",p=>
-            {
-                p.Add("@SiteCode",SqlDbType.NVarChar,30).Value=site;
-                p.Add("@SourceQrPayload",SqlDbType.NVarChar,PCTP.Shared.Labels.FvnLabelCodec.MaxQrLength).Value=sourceQr;
-                p.Add("@QuantityList",SqlDbType.NVarChar,400).Value=quantityList;
-                p.Add("@Reason",SqlDbType.NVarChar,400).Value=reason;
-                p.Add("@ActorCode",SqlDbType.NVarChar,128).Value=user;
-                p.Add("@IdempotencyKey",SqlDbType.NVarChar,170).Value=idempotencyKey;
-            },120);
+            throw new NotSupportedException("Thủ tục legacy MES.usp_FVN_ComponentHU_SplitMulti đã bị loại bỏ (migration 380). Hãy dùng HandlingUnitOperationService.DraftSplit + QR FVN v3.");
         }
         public DataTable CreateLotCombine(string site,string lineList,string user,string idempotencyKey)
         {
-            return Fill("MES.usp_FVN_ComponentLotCombine_Create",p=>
-            {
-                p.Add("@SiteCode",SqlDbType.NVarChar,30).Value=site;
-                p.Add("@LineList",SqlDbType.NVarChar,-1).Value=lineList;
-                p.Add("@ActorCode",SqlDbType.NVarChar,128).Value=user;
-                p.Add("@IdempotencyKey",SqlDbType.NVarChar,180).Value=idempotencyKey;
-            },90);
+            throw new NotSupportedException("Kiến trúc tem ghép FVNG| / ComponentLotCombine đã bị loại bỏ (migration 380). Hãy dùng HandlingUnitOperationService.DraftMerge + QR FVN v3.");
         }
         public DataTable GetLotCombine(string site,string combineQr)
         {
-            return Fill("MES.usp_FVN_ComponentLotCombine_Get",p=>
-            {
-                p.Add("@SiteCode",SqlDbType.NVarChar,30).Value=site;
-                p.Add("@CombineQrPayload",SqlDbType.NVarChar,40).Value=combineQr;
-            });
+            throw new NotSupportedException("Kiến trúc tem ghép FVNG| / ComponentLotCombine đã bị loại bỏ (migration 380). Hãy dùng QR FVN v3.");
         }
         public DataTable VoidLotCombine(string site,string combineQr,string reason,string user)
         {
-            return Fill("MES.usp_FVN_ComponentLotCombine_Void",p=>
-            {
-                p.Add("@SiteCode",SqlDbType.NVarChar,30).Value=site;
-                p.Add("@CombineQrPayload",SqlDbType.NVarChar,40).Value=combineQr;
-                p.Add("@Reason",SqlDbType.NVarChar,400).Value=reason;
-                p.Add("@ActorCode",SqlDbType.NVarChar,128).Value=user;
-            });
+            throw new NotSupportedException("Kiến trúc tem ghép FVNG| / ComponentLotCombine đã bị loại bỏ (migration 380).");
         }
         public void MarkLotCombineIssued(string site,string combineQr,string issueNo,string user)
         {
-            using(var cn=new SqlConnection(_cs))
-            using(var cmd=new SqlCommand("MES.usp_FVN_ComponentLotCombine_MarkIssued",cn))
-            {
-                cmd.CommandType=CommandType.StoredProcedure; cmd.CommandTimeout=60;
-                cmd.Parameters.Add("@SiteCode",SqlDbType.NVarChar,30).Value=site;
-                cmd.Parameters.Add("@CombineQrPayload",SqlDbType.NVarChar,40).Value=combineQr;
-                cmd.Parameters.Add("@IssueNo",SqlDbType.NVarChar,80).Value=issueNo;
-                cmd.Parameters.Add("@ActorCode",SqlDbType.NVarChar,128).Value=user;
-                cn.Open(); cmd.ExecuteNonQuery();
-            }
+            throw new NotSupportedException("Kiến trúc tem ghép FVNG| / ComponentLotCombine đã bị loại bỏ (migration 380).");
         }
         public DataTable PrintHandoverSlip(string site,string issueNo)
         {

@@ -18,10 +18,10 @@ namespace PCTP.Modules.GiaoHangKhach.Services
     /// </summary>
     public static class FgDeliveryHuMergeService
     {
+        [Obsolete("MES.usp_FVN_Delivery_FgCombinePicks đã bị loại bỏ (migration 380).")]
         public static DataTable LoadPicks(Guid deliverySessionId)
         {
-            return Query("MES.usp_FVN_Delivery_FgCombinePicks", cmd =>
-                cmd.Parameters.Add("@DeliverySessionId", SqlDbType.UniqueIdentifier).Value = deliverySessionId);
+            throw new NotSupportedException("MES.usp_FVN_Delivery_FgCombinePicks đã bị loại bỏ (migration 380). Hãy dùng MES.usp_FVN_LotPlan_* và chứng từ HU chung.");
         }
 
         /// <summary>Làm một dòng giao. Ném lỗi (đã hủy chứng từ đang mở) nếu không in đạt; trả mã QR HU ghép mới.</summary>
