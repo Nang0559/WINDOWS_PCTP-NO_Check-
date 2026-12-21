@@ -74,7 +74,7 @@ public sealed class ComponentPoLabelIssuePlanTests
     }
 
     [Fact]
-    public void Reads_plan_result_set_of_migration_381()
+    public void Reads_plan_result_set_of_migration_392()
     {
         var t = new DataTable();
         foreach (string c in new[] { "PurchaseOrderLineId", "LineNo", "Seq", "TemNo", "PlanKey", "LabelId", "SiteCode", "PartNo", "LotNo", "Qty", "Uom", "SupplierCode", "LotIssueDate", "PackageSpecCode", "PackageSpecVersion" })
