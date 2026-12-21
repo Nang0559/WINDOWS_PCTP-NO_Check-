@@ -12,6 +12,7 @@ using System.Windows.Forms;
 using DevExpress.XtraEditors;
 using DevExpress.XtraPrinting.BarCode;
 using DevExpress.XtraReports.UI;
+using PCTP.ClassSQL;
 using PCTP.Framework.UiLayout;
 using PCTP.Infrastructure.Security;
 using PCTP.Modules.MesPlanning.UI;
