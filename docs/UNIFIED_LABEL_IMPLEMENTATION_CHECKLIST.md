@@ -181,4 +181,7 @@ Ngày cập nhật source: 21/12/2026. Đây là thay đổi mới hơn baseline
 - [ ] Test: có pallet spec / không có pallet spec; supplier-specific / generic; thiếu UnitsPerCarton; retry cùng PlanKey; in 16 tem/A4.
 - [ ] Chưa đánh dấu hoàn tất cho đến khi build và SQL integration test chạy thành công trên DB test.
 
+
+- [ ] **Chưa hoàn tất:** tạo HU PALLET bằng `FvnLabelIssuer` + `usp_FVN_HandlingUnit_Create`, sau đó liên kết HU CARTON qua `usp_FVN_HandlingUnit_Pack`; cần một service dùng chung cho COMPONENT/WIP/FG. Migration 392 hiện chỉ chuyển PO COMPONENT sang nguồn quy cách chung và phát hành tem CARTON; không tự tạo tem PALLET.
+
 **Lưu ý:** 392 chưa được xác nhận chạy trên bất kỳ database nào. Không chạy trên PROD trước backup, ledger check và test migration trên bản restore.
