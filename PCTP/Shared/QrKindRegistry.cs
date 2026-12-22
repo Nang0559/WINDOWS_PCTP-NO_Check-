@@ -240,8 +240,10 @@ namespace PCTP.Shared
         /// <summary>Gợi ý định dạng QR FVN v3 cho người dùng; <paramref name="labelCategory"/> null = mọi loại.</summary>
         public static string FormatHintV3(string labelCategory)
         {
-            return "QR FVN v3 (" + FvnLabelCodec.Prefix + "<Base64URL JSON> hoặc " + FvnLabelCodec.CompactComponentPrefix + "<LabelId|Site|Part|Lot|Qty|Uom>, labelCategory "
-                + (labelCategory ?? "COMPONENT/WIP/FG") + ")";
+            string forms = FvnLabelCodec.Prefix + "<Base64URL JSON>";
+            if (labelCategory == null || string.Equals(labelCategory, FvnLabelCodec.CategoryComponent, StringComparison.Ordinal))
+                forms += " hoặc " + FvnLabelCodec.CompactComponentPrefix + "<LabelId|Site|Part|Lot|Qty|Uom> (COMPONENT/CARTON một LOT)";
+            return "QR FVN v3 (" + forms + ", labelCategory " + (labelCategory ?? "COMPONENT/WIP/FG") + ")";
         }
 
         /// <summary>Mã lô ghép có tiền tố cố định <c>GH-</c>; LotNo thật không bao giờ bắt đầu bằng tiền tố này.</summary>

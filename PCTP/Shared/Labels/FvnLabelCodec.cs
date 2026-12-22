@@ -55,7 +55,7 @@ namespace PCTP.Shared.Labels
     }
 
     /// <summary>
-    /// Bộ mã hóa/giải mã DUY NHẤT cho QR <c>FVN|&lt;Base64URL(JSON UTF-8)&gt;</c>, schema "FVN", version 3.
+    /// Bộ mã hóa/giải mã DUY NHẤT cho JSON FVN v3 cũ và compact <c>FVN3C|</c> của tem COMPONENT/CARTON một LOT.
     /// Parser chặt: không fallback sang grammar cũ (FVN|LOT|STT, FVN1|, FVNFG|, FVN-HU: ...), không đoán, không parse gần đúng.
     /// Chưa hỗ trợ trường "signature": chính sách ký chưa được chốt (§14), nên trường lạ — kể cả signature — bị từ chối.
     /// </summary>
@@ -239,6 +239,8 @@ namespace PCTP.Shared.Labels
             decimal quantity;
             if (!decimal.TryParse(fields[5], NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out quantity))
             { error = "Qty trong QR FVN3C không hợp lệ."; return false; }
+            if (!string.Equals(fields[5], FormatQuantity(quantity), StringComparison.Ordinal))
+            { error = "Qty trong QR FVN3C không ở dạng chuẩn."; return false; }
             var s = new FvnLabelSnapshot
             {
                 LabelId = fields[1], LabelCategory = CategoryComponent, LabelType = TypeCarton,

@@ -12,8 +12,9 @@ IF DB_NAME()<>N'FVN_PCTP' THROW 67900,N'Migration 398 is restricted to FVN_PCTP.
 IF OBJECT_ID(N'MES.FVN_SchemaMigration',N'U') IS NULL THROW 67901,N'MES.FVN_SchemaMigration is missing.',1;
 IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='376')
  OR NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='381')
+ OR NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='395')
  OR NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='397')
-    THROW 67902,N'Migrations 376, 381 and 397 must be present before migration 398.',1;
+    THROW 67902,N'Migrations 376, 381, 395 and 397 must be present before migration 398.',1;
 IF OBJECT_ID(N'MES.ufn_FVN_QrV3Check',N'FN') IS NULL
  OR OBJECT_ID(N'MES.ufn_FVN_QrV3Json',N'FN') IS NULL
     THROW 67903,N'FVN v3 SQL QR functions are missing.',1;
@@ -49,6 +50,9 @@ BEGIN
         SET @Dot=CHARINDEX(N'.',@QtyText);
         IF @Dot=1 OR RIGHT(@QtyText,1)=N'.' OR LEN(@QtyText)-LEN(REPLACE(@QtyText,N'.',N''))>1 RETURN 0;
         IF @Dot>0 AND LEN(@QtyText)-@Dot>4 RETURN 0;
+        IF (@Dot=0 AND LEN(@QtyText)>1 AND LEFT(@QtyText,1)=N'0')
+         OR (@Dot>2 AND LEFT(@QtyText,1)=N'0')
+         OR (@Dot>0 AND RIGHT(@QtyText,1)=N'0') RETURN 0;
         SET @Qty=TRY_CONVERT(decimal(19,4),@QtyText);
         IF @Qty IS NULL OR @Qty<=0 OR @Qty>9999999999 RETURN 0;
         IF @LabelId IS NOT NULL AND @CLabel COLLATE Latin1_General_100_BIN2<>CONVERT(nvarchar(36),@LabelId) COLLATE Latin1_General_100_BIN2 RETURN 0;

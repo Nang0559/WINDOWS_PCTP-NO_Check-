@@ -20,7 +20,7 @@ namespace PCTP.Shared.Labels
 
     /// <summary>
     /// Điểm phát hành tem ORIGINAL DUY NHẤT phía C#: xin LabelId từ allocator dùng chung, dựng snapshot, mã hóa QR
-    /// <c>FVN|&lt;Base64URL(JSON)&gt;</c> bằng <see cref="FvnLabelCodec"/>. SQL không dựng QR. REPRINT không đi qua đây
+    /// FVN v3 (compact cho tem PO COMPONENT/CARTON một LOT, JSON cho các loại khác) bằng <see cref="FvnLabelCodec"/>. SQL không dựng QR. REPRINT không đi qua đây
     /// (dùng <see cref="FvnLabelPrintTable.BuildFromQr"/> để giữ nguyên LabelId/payload).
     /// </summary>
     public static class FvnLabelIssuer

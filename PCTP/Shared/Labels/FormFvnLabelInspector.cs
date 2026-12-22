@@ -74,7 +74,7 @@ namespace PCTP.Shared.Labels
 
             var row = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = false, Margin = new Padding(0) };
             _txtInput.Width = 560;
-            _txtInput.Properties.NullValuePrompt = "FVN|eyJzY2hlbWEiOiJGVk4iLCJ2ZXJzaW9uIjozLC... hoặc UUID LabelId";
+            _txtInput.Properties.NullValuePrompt = "FVN|eyJ... / FVN3C|LabelId|Site|Part|Lot|Qty|Uom hoặc UUID LabelId";
             _txtInput.Properties.NullValuePromptShowForEmptyValue = true;
             _txtInput.KeyDown += (s, e) => { if (e.KeyCode == Keys.Enter) { e.Handled = true; e.SuppressKeyPress = true; DecodeOffline(); } };
 
