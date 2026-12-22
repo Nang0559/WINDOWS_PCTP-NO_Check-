@@ -90,6 +90,7 @@ namespace PCTP
             var partTrace = new AccordionControlElement(ElementStyle.Group) { Name = "menuLinhKienTrace", Text = "Truy xuất & giám sát", Expanded = false };
             // Control Tower / Điều hành linh kiện được thêm ở AddMesBomNavigation (kiểm quyền riêng từng mục).
             partTrace.Elements.Add(CreateMenuItem("menuBcTruyXuatLinhKien", "Truy xuất linh kiện / LOT sản xuất", OpenBaoCaoTruyXuatLinhKien));
+            partTrace.Elements.Add(CreateMenuItem("menuFvnHuQrInspector", "Kiểm tra QR / JSON tem HU FVN v3", OpenFvnHuQrInspector));
             _menuLinhKien.Elements.Add(partTrace);
 
             // ══ ĐƠN HÀNG KHÁCH HÀNG: upload tách khỏi phiếu giao hàng, có RBAC riêng ══════════════
@@ -541,6 +542,7 @@ namespace PCTP
                 ["menuHandlingUnitLabelHistoryComponent"] = "REPORT.TRACEABILITY",
                 ["menuBcTruyXuat"] = "REPORT.TRACEABILITY",
                 ["menuBcTruyXuatLinhKien"] = "REPORT.COMPONENT_TRACEABILITY",
+                ["menuFvnHuQrInspector"] = "REPORT.COMPONENT_TRACEABILITY",
                 ["menuBcLichSuKho"] = "REPORT.STOCK_HISTORY",
                 ["menuBcLichSuQC"] = "REPORT.QUALITY_HISTORY",
                 ["menuMesBomGraphic"] = "MES.BOM_VIEW",
@@ -747,6 +749,14 @@ namespace PCTP
         {
             OpenFromMenu(() => FormWindowManager.ShowSingle(this, () => new PCTP.Shared.Labels.FormLabelCenter()),
                 "Thiết kế layout tem");
+        }
+
+        /// <summary>Open the read-only FVN v3 JSON/compact QR inspector from the PART trace group.</summary>
+        private void OpenFvnHuQrInspector(object sender, EventArgs e)
+        {
+            OpenFromMenu(() => FormWindowManager.ShowSingle(this,
+                () => new PCTP.Shared.Labels.FormFvnLabelInspector()),
+                "Kiểm tra QR HU FVN v3");
         }
 
         /// <summary>

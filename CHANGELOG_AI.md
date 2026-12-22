@@ -346,3 +346,39 @@ varchar(850)`. Gate 120 cùng biến cục bộ 500 trong helper cũ không tư�
 
 - DB/UAT remain pending: verify permission-gated Console tabs; change Site and verify stock/trace reset; remove the optional status view and open LOT label listing; launch receiving from all three entry points and confirm the same scanner; confirm reconciliation is read-only.
 - Release build reached CSC without C# errors, then failed copying apphost (MSB3027/MSB3021) because `PCTP.exe` in Release output is in use. Close PCTP and rerun the Release build command to confirm packaging.
+
+
+## 2026-12-22 - Restore direct HU v3 JSON/QR inspection entry
+
+- Git history review: the inspector was present in `FormLabelCenter` by `e07568c0 fix gg` (Dec 21). Recent code did not delete or rename it; it was nested behind `menuLabelCenter` in Shipping configuration, whose menu permission is `ADMIN.DOCUMENT_DESIGNER`. The form is an inspector/preview tool, not a free-form label-definition JSON editor. PackagingSpec remains the configuration master for PO packaging rules.
+- Added `HU FVN v3 QR / JSON inspector` under PART > Trace and monitoring, mapped to the existing `REPORT.COMPONENT_TRACEABILITY` visibility permission. The existing Label Center entry remains, so old navigation still works.
+- The inspector continues to decode both legacy JSON envelope `FVN|...` and compact `FVN3C|...` through `FvnLabelCodec`; its summary now shows LabelId length and accepted UUID-36 / ULID-26 formats. Added an online SQL check button that calls `MES.ufn_FVN_QrV3Check` and `MES.ufn_FVN_QrV3Json`, displaying the SQL-normalized JSON and reporting validator/schema mismatch. A truncated 35-character LabelId is rejected by the existing codec before preview or SQL validation.
+
+### Decision Log
+
+| Decision | Reason | Scope | Risk / Rollback |
+| --- | --- | --- | --- |
+| Restore the inspector as a direct PART trace menu item | The form was only reachable through Label Center, gated by document-designer permission; its core workflow is QR inspection and trace validation | PART > Trace and monitoring; existing Label Center remains | Menu visibility uses component trace permission; remove the new item/map to roll back |
+| Keep JSON read-only and use the shared codec | The inspector previews a QR snapshot; editing payload JSON would create a second source of QR contract beside the codec and SQL validators | `FVN|` and `FVN3C|` inspection/preview | JSON editor remains intentionally absent; PackagingSpec continues to configure packaging rules |
+| Add live SQL validation beside offline decode | Offline C# parsing and deployed SQL functions can drift; checking both UDFs exposes that difference at the UI | Inspector database connection and validator functions only | Requires migrations 398/400 deployed for compact QR; offline inspection remains available when SQL is unavailable |
+
+- `dotnet build .\PCTP\PCTP.Net10.csproj -c Release` compiled through CSC without C# errors, then failed at apphost copy with MSB3027/MSB3021 because `PCTP.exe` in Release output is held by a running process. Close PCTP and rerun the command to finish packaging. No database write is part of this UI change.
+
+
+## 2026-12-22 - De-duplicate Component Console PO entry points and repair stock visibility
+
+- Tab 0 remains the cross-PO queue/workflow surface (upload, validate/release/close/cancel); its duplicate inline lines/LOTs/events grids were removed and replaced with a route hint. Opening a row still opens its eight-page PO dossier. Tab 1 is now a navigation surface: selected PO opens the dossier directly on Actual Receipt. The receive-selected action does the same. The old PO receiving worklist stays available as a clearly named compatibility shortcut and its existing shell menu remains unchanged.
+- Tabs 2/3/4 remain because they cover cross-PO/post-receipt inventory, LOT transfer, and production-demand issue. Transfer/issue call their existing stock/demand services; transfer is enabled only for a positive AVAILABLE row with a mapped SlotId. PO dossier Actual Receipt remains the single receipt scanner/write path.
+- Stock blank-result review found mandatory inner joins from PART inventory balance to MaterialLot and the PCTP Slot/Rack/Warehouse hierarchy. Those joins hid valid PART balances when a MaterialLot or slot hierarchy mapping was absent. MaterialLot and slot hierarchy are now left joins; PART classification still requires the unique `MES.vw_FVN_LocationArea` AreaCode=PART mapping. Site defaults to an authorized site, is passed to the stock query, and Site changes clear Part/LOT filters and reload stock/trace. Empty-result status now names Site and points to PART-area / zero-stock / slot mapping checks.
+
+### Decision Log
+
+| Tab | Decision | Reason | Risk / Rollback |
+| --- | --- | --- | --- |
+| 0. PO queue | Keep; route selected PO to dossier | Queue/workflow and upload are cross-PO; duplicate inline line/LOT/history read models are removed; dossier owns per-PO label, schedule, receipt, HU, reconciliation and history | Existing selection/caller remains; revert caption/handler if needed |
+| 1. Receiving | Redirect to selected PO dossier receipt tab; keep legacy worklist shortcut | Avoid a second PO selection/receiving route inside the console while preserving the existing shell receiving-worklist entry | The worklist still opens the same scanner; restore prior list button if users need that shortcut inside tab 1 |
+| 2. PART stock/LOT/HU | Keep and make joins non-blocking | This is the cross-PO inventory read source; missing slot/MaterialLot joins should not hide a PART-area balance | Rows without a mapped slot remain viewable but cannot start transfer; restore mandatory joins to roll back |
+| 3. LOT transfer | Keep | Calls `ComponentStockService.Transfer` and requires a selected AVAILABLE balance plus destination PART slot and CONFIRM permission | Slot-less rows cannot transfer; existing transfer service and idempotency remain unchanged |
+| 4. Production issue | Keep | Opens `FormYeuCauVaXuatLinhKien`, the owning demand/issue service workflow with separate permissions | Existing route remains available; no stock write is moved into Console |
+
+- `dotnet build .\PCTP\PCTP.Net10.csproj -c Release` reached CSC without C# errors, then failed at apphost copy with MSB3027/MSB3021 because `PCTP.exe` in Release output is held by a running process. Close PCTP and rerun the build to confirm packaging. DB/UI validation remains pending. No migration, KhoCore/ReceiptComplete, QR uniqueness, or pallet adapter changes are in scope.

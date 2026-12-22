@@ -73,7 +73,7 @@ namespace PCTP.Shared.Labels
             top.Controls.Add(lbl, 0, 0);
 
             var row = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = false, Margin = new Padding(0) };
-            _txtInput.Width = 560;
+            _txtInput.Width = 390;
             _txtInput.Properties.NullValuePrompt = "FVN|eyJ... / FVN3C|LabelId|Site|Part|Lot|Qty|Uom hoặc UUID LabelId";
             _txtInput.Properties.NullValuePromptShowForEmptyValue = true;
             _txtInput.KeyDown += (s, e) => { if (e.KeyCode == Keys.Enter) { e.Handled = true; e.SuppressKeyPress = true; DecodeOffline(); } };
@@ -82,6 +82,7 @@ namespace PCTP.Shared.Labels
             var btnResolve = new SimpleButton { Text = "Resolve Online", Width = 120, Height = 28 };
             var btnPreview = new SimpleButton { Text = "Xem trước tem", Width = 120, Height = 28 };
             var btnSample = new SimpleButton { Text = "QR mẫu v3", Width = 100, Height = 28 };
+            var btnSqlCheck = new SimpleButton { Text = "Kiểm tra SQL v3", Width = 120, Height = 28 };
             btnDecode.Click += (s, e) => DecodeOffline();
             btnResolve.Click += (s, e) => ResolveOnline();
             btnPreview.Click += (s, e) => PreviewLabel();
@@ -91,7 +92,8 @@ namespace PCTP.Shared.Labels
                 DecodeOffline();
             };
 
-            row.Controls.AddRange(new Control[] { _txtInput, btnDecode, btnResolve, btnPreview, btnSample });
+            btnSqlCheck.Click += (s, e) => ValidateSqlFunctions();
+            row.Controls.AddRange(new Control[] { _txtInput, btnDecode, btnResolve, btnPreview, btnSample, btnSqlCheck });
             top.Controls.Add(row, 0, 1);
 
             var tabs = new XtraTabControl { Dock = DockStyle.Fill };
@@ -210,7 +212,7 @@ namespace PCTP.Shared.Labels
 
             var sb = new StringBuilder();
             sb.AppendLine("TRẠNG THÁI OFFLINE: HỢP LỆ (CHƯA XÁC MINH ONLINE)");
-            sb.AppendLine("LabelId      : " + snap.LabelId);
+            sb.AppendLine("LabelId      : " + snap.LabelId + " (" + snap.LabelId.Length + " ký tự; chỉ nhận UUID 36 hoặc ULID 26)");
             sb.AppendLine("Category     : " + snap.LabelCategory);
             sb.AppendLine("LabelType    : " + snap.LabelType);
             sb.AppendLine("PartNo       : " + snap.PartNo);
@@ -229,6 +231,40 @@ namespace PCTP.Shared.Labels
             _gridContents.DataSource = dt;
             _viewContents.BestFitColumns();
             SetStatus("Giải mã Offline OK (" + snap.Contents.Count + " dòng LOT). Bấm Resolve Online để xác minh lifecycle.", false);
+        }
+
+        private void ValidateSqlFunctions()
+        {
+            DecodeOffline(); // Always validate the current input, never a previously decoded QR.
+            if (string.IsNullOrEmpty(_lastValidQr) || string.IsNullOrEmpty(_lastValidLabelId)) return;
+            try
+            {
+                using (var cn = new SqlConnection(SQLPROVIDER.GetConfiguredConnection()))
+                using (var cmd = new SqlCommand(@"SELECT MES.ufn_FVN_QrV3Check(@Qr,@LabelId) AS IsValid,
+       MES.ufn_FVN_QrV3Json(@Qr) AS NormalizedJson;", cn))
+                {
+                    cmd.Parameters.Add("@Qr", SqlDbType.NVarChar, 850).Value = _lastValidQr;
+                    cmd.Parameters.Add("@LabelId", SqlDbType.VarChar, 36).Value = _lastValidLabelId;
+                    cn.Open();
+                    using (var reader = cmd.ExecuteReader())
+                    {
+                        if (!reader.Read()) throw new InvalidOperationException("SQL validator không trả kết quả.");
+                        bool valid = reader["IsValid"] != DBNull.Value && Convert.ToBoolean(reader["IsValid"]);
+                        string json = reader["NormalizedJson"] == DBNull.Value ? null : Convert.ToString(reader["NormalizedJson"]);
+                        if (!valid || string.IsNullOrWhiteSpace(json))
+                        {
+                            SetStatus("SQL FVN v3 từ chối QR hoặc không trả normalized JSON. Kiểm tra migration 398/400 và định nghĩa live.", true);
+                            return;
+                        }
+                        _txtJson.Text = JToken.Parse(json).ToString(Formatting.Indented);
+                        SetStatus("SQL FVN v3 chấp nhận QR; LabelId khớp và normalized JSON đã trả về.", false);
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                SetStatus("Không kiểm tra được MES.ufn_FVN_QrV3Check/Json: " + ex.GetBaseException().Message, true);
+            }
         }
 
         private void ResolveOnline()

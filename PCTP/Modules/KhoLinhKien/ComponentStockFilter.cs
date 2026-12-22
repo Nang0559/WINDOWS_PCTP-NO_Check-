@@ -56,12 +56,12 @@ SELECT TOP (5000)
        b.StockState, b.OnHandQty, b.ReservedQty, b.OnHandQty - b.ReservedQty AS AvailableQty,
        b.UpdatedAtUtc
 FROM MES.FVN_InventoryBalance b
-JOIN MES.FVN_MaterialLot ml ON ml.SiteCode = b.SiteCode AND ml.PartNo = b.PartNo AND ml.MaterialLotId = b.MaterialLotId
+LEFT JOIN MES.FVN_MaterialLot ml ON ml.SiteCode = b.SiteCode AND ml.PartNo = b.PartNo AND ml.MaterialLotId = b.MaterialLotId
 JOIN MES.vw_FVN_LocationArea la ON la.SiteCode = b.SiteCode AND la.LocationNo = b.LocationNo
  AND la.AreaCount = 1 AND la.AreaCode = 'PART'
-JOIN dbo.FVN_Slot s ON s.SiteCode = la.SiteCode AND s.SlotId = la.RepresentativeSlotId
-JOIN dbo.FVN_Rack r ON r.SiteCode = s.SiteCode AND r.RackId = s.RackId
-JOIN dbo.FVN_Warehouse w ON w.SiteCode = r.SiteCode AND w.WarehouseId = r.WarehouseId
+LEFT JOIN dbo.FVN_Slot s ON s.SiteCode = la.SiteCode AND s.SlotId = la.RepresentativeSlotId
+LEFT JOIN dbo.FVN_Rack r ON r.SiteCode = s.SiteCode AND r.RackId = s.RackId
+LEFT JOIN dbo.FVN_Warehouse w ON w.SiteCode = r.SiteCode AND w.WarehouseId = r.WarehouseId
 OUTER APPLY (SELECT MIN(c.SupplierCode) AS SupplierCode
                FROM MES.FVN_ComponentLot c
               WHERE c.MaterialLotId = ml.MaterialLotId AND c.Status <> 'CANCELLED') cl

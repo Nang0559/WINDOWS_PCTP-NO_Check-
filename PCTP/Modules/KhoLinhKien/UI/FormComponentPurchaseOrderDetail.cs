@@ -35,6 +35,7 @@ namespace PCTP.Modules.KhoLinhKien.UI
             _huGrid = new GridControl(), _packGrid = new GridControl(), _splitGrid = new GridControl(), _stockGrid = new GridControl(), _historyGrid = new GridControl();
         private readonly GridView _linesView, _planView, _scheduleView, _receiptView, _huView, _packView, _splitView, _stockView, _historyView;
         private readonly LabelControl _summary = new LabelControl();
+        private XtraTabPage _receiptPage;
         private readonly GridControl _packSumGrid = new GridControl(), _huSumGrid = new GridControl(), _lotStockGrid = new GridControl();
         private DataTable _lines, _lots, _events, _schedules;
         private readonly ComponentPoDeliveryScheduleRepository _scheduleRepository = new ComponentPoDeliveryScheduleRepository();
@@ -77,7 +78,7 @@ namespace PCTP.Modules.KhoLinhKien.UI
             AddPage("Thông tin PO / dòng hàng", _linesGrid);
             AddPage("Phát hành & in tem PO (16/A4)", WithLotSummary(BuildPackPage(), _packSumGrid));
             AddPage("Kế hoạch nhận hàng", BuildPlanPage());
-            AddPage("Nhận hàng thực tế (luồng QR chuẩn)", BuildActionPage(_receiptGrid, "MỞ KIỂM KÊ HÀNG VỀ (QR)", OpenReceipt));
+            _receiptPage = AddPage("Nhận hàng thực tế (luồng QR chuẩn)", BuildActionPage(_receiptGrid, "MỞ KIỂM KÊ HÀNG VỀ (QR)", OpenReceipt));
             AddPage("Tem đã phát hành / số tem HU", WithLotSummary(BuildActionPage(_huGrid, "IN LẠI TEM HU ĐANG CHỌN", () => PrintSelectedHu(_huView)), _huSumGrid));
             AddPage("Vòng đời HU", BuildSplitMergePage());
             AddPage("Đối soát nhập kho (chỉ đọc)", BuildStockPage());
@@ -109,11 +110,17 @@ namespace PCTP.Modules.KhoLinhKien.UI
                 Appearance = { Font = new Font("Tahoma",9F,FontStyle.Regular) } };
         }
 
-        private void AddPage(string caption, Control content, bool add=true)
+        private XtraTabPage AddPage(string caption, Control content, bool add=true)
         {
             var page = new XtraTabPage { Text = caption };
             page.Controls.Add(content);
             if(add) _tabs.TabPages.Add(page);
+            return page;
+        }
+
+        public void SelectReceivingTab()
+        {
+            if (_receiptPage != null) _tabs.SelectedTabPage = _receiptPage;
         }
 
         private Control BuildPlanPage()
