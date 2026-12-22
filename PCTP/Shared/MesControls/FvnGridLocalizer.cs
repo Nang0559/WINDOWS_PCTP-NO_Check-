@@ -16,6 +16,12 @@ namespace PCTP.Shared.MesControls
     {
         private static readonly Dictionary<string, string> Captions = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
         {
+            // Cột Kho linh kiện / điều chuyển LOT.
+            { "PartArea", "Loại khu vực" }, { "UnitMeas", "ĐVT" }, { "MaterialLotId", "Mã LOT hệ thống" },
+            { "ComponentLotTransferId", "Mã dòng điều chuyển" },
+            { "FifoDate", "Ngày nhập / FIFO" }, { "TemCount", "Số tem HU" }, { "TransferNo", "Số phiếu" },
+            { "TransferredBy", "Người chuyển" }, { "TransferredAtUtc", "Thời gian chuyển (UTC)" },
+            { "FromSlot", "Từ slot" }, { "ToSlot", "Đến slot" },
             // Định danh / mã
             { "Id", "Mã" }, { "SiteCode", "Site" }, { "SiteName", "Tên Site" }, { "PlantCode", "Mã nhà máy" },
             { "ComponentRequestId", "Mã phiếu" }, { "ComponentRequestLineId", "Mã dòng phiếu" },

@@ -464,3 +464,12 @@ Build Release: lệnh chuẩn `dotnet build .\PCTP\PCTP.Net10.csproj -c Release`
 | Bật horizontal scrollbar cho lưới, wrap action bar, và bật AutoScroll cho Tab 3. | Tổng chiều rộng cột lớn hơn cửa sổ; nút/nhãn dài cần không gian co giãn. | FormKhoLinhKien Tab 3. | Cửa sổ thấp có thể cuộn dọc; thao tác chính và lịch sử vẫn giữ nguyên. |
 
 Build Release: `dotnet build .\PCTP\PCTP.Net10.csproj -c Release` thành công, 0 lỗi; không bị khóa DLL/EXE (cảnh báo MSB3539 và DevExpress DX1000). UAT: thử Site có LOT PART còn tồn; lọc mã Part/LOT bằng Enter, xóa lọc, chọn nguồn từ Tab 2; đổi Site kiểm tra nguồn/history/Slot đích refresh; xác nhận slot nguồn bị loại, SL chuyển 0/vượt tồn bị chặn; kéo ngang cả hai lưới và xem chi tiết lịch sử.
+
+## Decision Log — Việt hóa GridView Tab 3 qua FvnGridLocalizer
+
+| Quyết định | Lý do | Phạm vi ảnh hưởng | Rủi ro / Rollback |
+|---|---|---|---|
+| Gắn `FvnGridLocalizer` sau khi hai GridControl nhận GridView, và gọi `Apply` sau bind/column configuration. | Hai view trước đó được tạo trước khi có GridControl; captions tự sinh/refresh có thể giữ tên field tiếng Anh. | Hai lưới LOT nguồn và lịch sử điều chuyển trong `FormKhoLinhKien`. | Caption do form đặt rõ bằng tiếng Việt được giữ nguyên; mapping chỉ tác động caption mặc định. Có thể bỏ hook riêng mà không ảnh hưởng query. |
+| Thêm mapping cho các field Tab 3 còn thiếu và ẩn `MaterialLotId`, `SlotId`, `ComponentLotTransferId`, `InventoryTransactionId` khỏi cột hiển thị. | Đây là khóa nội bộ; giữ DataSource phục vụ chọn LOT/điều chuyển và xem chi tiết nhưng không chiếm vùng đọc chính. | `FvnGridLocalizer` và cấu hình hai GridView. | ID giao dịch vẫn có trong dữ liệu để đối soát kỹ thuật; không đổi contract repository. |
+
+Build lệnh chuẩn `dotnet build .\PCTP\PCTP.Net10.csproj -c Release` compile qua nhưng bước copy `PCTP.exe` thất bại MSB3027/MSB3021 vì app đang mở và giữ file. Cùng build Release với OutDir `PCTP\bin-grid-localizer-check\` thành công, 0 lỗi; đóng PCTP rồi chạy lại lệnh chuẩn để cập nhật output mặc định. UAT: refresh/đổi Site ở hai lưới để xác nhận caption vẫn tiếng Việt; kiểm tra các cột ID kỹ thuật bị ẩn nhưng thao tác dùng dòng nguồn và xem chi tiết lịch sử còn hoạt động.

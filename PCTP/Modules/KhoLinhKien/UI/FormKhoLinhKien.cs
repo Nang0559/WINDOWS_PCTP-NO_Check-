@@ -1034,6 +1034,7 @@ namespace PCTP.Modules.KhoLinhKien.UI
                 c.KeyDown += (s, e) => { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; LoadTransferCandidates(_xferSite.SiteCode); } };
 
             ConfigureView(_xferCandidatesGrid, _xferCandidatesView);
+            FvnGridLocalizer.Attach(_xferCandidatesView);
             _xferCandidatesView.OptionsView.ShowAutoFilterRow = true;
             _xferCandidatesView.OptionsView.ColumnAutoWidth = false;
             _xferCandidatesView.HorzScrollVisibility = DevExpress.XtraGrid.Views.Base.ScrollVisibility.Always;
@@ -1052,6 +1053,7 @@ namespace PCTP.Modules.KhoLinhKien.UI
             historyBar.Controls.Add(_btnXferRefreshHistory);
             historyBar.Controls.Add(_btnXferHistoryDetail);
             ConfigureView(_xferGrid, _xferView);
+            FvnGridLocalizer.Attach(_xferView);
             _xferView.OptionsView.ShowAutoFilterRow = true;
             _xferView.OptionsView.ColumnAutoWidth = false;
             _xferView.HorzScrollVisibility = DevExpress.XtraGrid.Views.Base.ScrollVisibility.Always;
@@ -1588,6 +1590,7 @@ namespace PCTP.Modules.KhoLinhKien.UI
                     IncludeZero = false
                 });
                 _xferCandidatesGrid.DataSource = table;
+                FvnGridLocalizer.Apply(_xferCandidatesView);
                 HideAll(_xferCandidatesView);
                 Cfg(_xferCandidatesView, "SiteCode", "Mã Site", 75, null, 0);
                 Cfg(_xferCandidatesView, "PartNo", "Mã hàng", 140, null, 1);
@@ -1604,6 +1607,9 @@ namespace PCTP.Modules.KhoLinhKien.UI
                 Cfg(_xferCandidatesView, "StockState", "Trạng thái tồn", 110, null, 12);
                 Cfg(_xferCandidatesView, "LabelId", "LabelId (kỹ thuật)", 120, null, 13);
                 Cfg(_xferCandidatesView, "HuQrPayload", "QR HU (kỹ thuật)", 220, null, 14);
+                Cfg(_xferCandidatesView, "MaterialLotId", "Mã LOT hệ thống", 100, null, 15, false);
+                Cfg(_xferCandidatesView, "SlotId", "Mã slot", 80, null, 16, false);
+                FvnGridLocalizer.Apply(_xferCandidatesView);
                 _btnXferChooseSource.Enabled = false;
                 _xferSource.Text = table.Rows.Count == 0 ? "Không tìm thấy LOT PART có tồn khả dụng theo Site/bộ lọc." : table.Rows.Count + " dòng tồn PART. Chọn LOT nguồn để chuẩn bị điều chuyển.";
             }
@@ -1682,6 +1688,7 @@ namespace PCTP.Modules.KhoLinhKien.UI
         {
             if (string.IsNullOrWhiteSpace(site)) { _xferGrid.DataSource = null; return; }
             _xferGrid.DataSource = _stock.ListTransfers(site);
+            FvnGridLocalizer.Apply(_xferView);
             HideAll(_xferView);
             Cfg(_xferView, "TransferredAtUtc", "Thời gian chuyển (UTC)", 145, "dd/MM/yyyy HH:mm", 0);
             Cfg(_xferView, "TransferNo", "Số phiếu", 150, null, 1);
@@ -1695,8 +1702,9 @@ namespace PCTP.Modules.KhoLinhKien.UI
             Cfg(_xferView, "ToSlot", "Đến slot", 210, null, 9);
             Cfg(_xferView, "Reason", "Lý do", 180, null, 10);
             Cfg(_xferView, "TransferredBy", "Người chuyển", 115, null, 11);
-            Cfg(_xferView, "InventoryTransactionId", "Mã giao dịch kho", 120, null, 12);
-            Cfg(_xferView, "ComponentLotTransferId", "Mã dòng điều chuyển", 140, null, 13);
+            Cfg(_xferView, "InventoryTransactionId", "Mã giao dịch kho", 120, null, 12, false);
+            Cfg(_xferView, "ComponentLotTransferId", "Mã dòng điều chuyển", 140, null, 13, false);
+            FvnGridLocalizer.Apply(_xferView);
             _btnXferHistoryDetail.Enabled = _xferView.GetFocusedDataRow() != null;
         }
 
