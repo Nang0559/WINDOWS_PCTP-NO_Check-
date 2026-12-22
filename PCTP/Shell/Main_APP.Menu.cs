@@ -90,7 +90,6 @@ namespace PCTP
             var partTrace = new AccordionControlElement(ElementStyle.Group) { Name = "menuLinhKienTrace", Text = "Truy xuất & giám sát", Expanded = false };
             // Control Tower / Điều hành linh kiện được thêm ở AddMesBomNavigation (kiểm quyền riêng từng mục).
             partTrace.Elements.Add(CreateMenuItem("menuBcTruyXuatLinhKien", "Truy xuất linh kiện / LOT sản xuất", OpenBaoCaoTruyXuatLinhKien));
-            partTrace.Elements.Add(CreateMenuItem("menuFvnHuQrInspector", "Kiểm tra QR / JSON tem HU FVN v3", OpenFvnHuQrInspector));
             _menuLinhKien.Elements.Add(partTrace);
 
             // ══ ĐƠN HÀNG KHÁCH HÀNG: upload tách khỏi phiếu giao hàng, có RBAC riêng ══════════════
@@ -309,6 +308,15 @@ namespace PCTP
                 Expanded = true
             };
             _menuQuanTri.Elements.Add(CreateFlowItem(ModuleFlowCatalog.HeThong));
+            // HU v3 is a shared PART/COMPONENT, WIP and FG contract; keep its existing item tag and permission for saved menu profiles.
+            var mesSharedTools = new AccordionControlElement(ElementStyle.Group)
+            {
+                Name = "menuMesSharedTools",
+                Text = "Công cụ MES dùng chung",
+                Expanded = false
+            };
+            mesSharedTools.Elements.Add(CreateMenuItem("menuFvnHuQrInspector", "Kiểm tra QR / JSON tem HU FVN v3", OpenFvnHuQrInspector));
+            _menuQuanTri.Elements.Add(mesSharedTools);
             _menuQuanTri.Elements.Add(CreateMenuItem("menuSecurityAdmin", "Quản trị tài khoản & phân quyền", OpenSecurityAdministration));
             _menuQuanTri.Elements.Add(CreateMenuItem("menuDocumentDesigner", "Thiết kế chứng từ", OpenDocumentDesigner));
             _menuQuanTri.Elements.Add(CreateMenuItem("menuUiDataSourceDesigner", "Thiết kế nguồn dữ liệu", OpenUiDataSourceDesigner));
@@ -751,7 +759,7 @@ namespace PCTP
                 "Thiết kế layout tem");
         }
 
-        /// <summary>Open the read-only FVN v3 JSON/compact QR inspector from the PART trace group.</summary>
+        /// <summary>Mở công cụ dùng chung kiểm tra JSON/compact QR FVN v3 cho PART/COMPONENT, WIP và FG.</summary>
         private void OpenFvnHuQrInspector(object sender, EventArgs e)
         {
             OpenFromMenu(() => FormWindowManager.ShowSingle(this,
