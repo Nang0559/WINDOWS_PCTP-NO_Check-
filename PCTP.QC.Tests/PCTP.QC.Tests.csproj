@@ -22,6 +22,9 @@
     <Compile Include="../PCTP/Modules/BaoCao/Infrastructure/Repositories/ComponentLotLineagePolicy.cs" Link="Sut/ComponentLotLineagePolicy.cs" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/336_MES_ManualPartAndBom.sql" Link="336_MES_ManualPartAndBom.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/337_MES_ManualProductionPlanningDemand.sql" Link="337_MES_ManualProductionPlanningDemand.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../SQL/FVN_PCTP/05_MES/Migrations/402_MES_ManualDemandRequestIssueGuards.sql" Link="402_MES_ManualDemandRequestIssueGuards.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../SQL/FVN_PCTP/05_MES/Migrations/403_MES_RepairProductionPlanProductPartSourceDrift.sql" Link="403_MES_RepairProductionPlanProductPartSourceDrift.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../SQL/FVN_PCTP/05_MES/Migrations/404_MES_ManualPlanSourceTransitionGuard.sql" Link="404_MES_ManualPlanSourceTransitionGuard.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/342_MES_AiStockoutCensoringAndBomShortageRisk.sql" Link="342_MES_AiStockoutCensoringAndBomShortageRisk.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/344_MES_AiOperationalRiskOutcomeScoring.sql" Link="344_MES_AiOperationalRiskOutcomeScoring.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/345_MES_AiNgAndInboundRiskScoring.sql" Link="345_MES_AiNgAndInboundRiskScoring.sql" CopyToOutputDirectory="PreserveNewest" />
@@ -182,7 +185,6 @@
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/295_MES_ComponentLabelIdentityBeforePrint.sql" Link="295_MES_ComponentLabelIdentityBeforePrint.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Shared/Labels/HandlingUnitLabelService.cs" Link="HandlingUnitLabelService.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Shared/Labels/FormHandlingUnitLabelHistory.cs" Link="FormHandlingUnitLabelHistory.source.cs" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="../PCTP/Modules/KhoLinhKien/ComponentPalletLabel.cs" Link="ComponentPalletLabel.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/MesPlanning/ProductionLabels/ProductionOrderLabelPrint.cs" Link="ProductionOrderLabelPrint.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/MesPlanning/ProductionLabels/ProductionLabelCatalog.cs" Link="ProductionLabelCatalog.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/MesPlanning/Reports/HandlingUnitLabelReport.cs" Link="HandlingUnitLabelReport.source.cs" CopyToOutputDirectory="PreserveNewest" />

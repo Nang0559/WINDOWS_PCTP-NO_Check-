@@ -60,7 +60,13 @@ public sealed class ComponentPreReceiptLabelGuardTests
         Assert.Contains("HandlingUnitLabelService.EnsureLabelIdentityForPrint(qr)", carton, StringComparison.Ordinal);
         Assert.Contains("16 tem/trang", carton, StringComparison.Ordinal);
 
-        string pallet = Read("ComponentPalletLabel.source.cs");
+        string pallet = Read("320_MES_ComponentLabelsOnlyAfterReceipt.sql");
+        int palletStart = pallet.IndexOf("ALTER PROCEDURE MES.usp_FVN_ComponentPO_PalletBuild", StringComparison.Ordinal);
+        int palletEnd = pallet.IndexOf("\nGO", palletStart, StringComparison.Ordinal);
+        Assert.True(palletStart >= 0 && palletEnd > palletStart);
+        pallet = pallet.Substring(palletStart, palletEnd - palletStart);
+        Assert.Contains("61822", pallet, StringComparison.Ordinal);
+        Assert.DoesNotContain("INSERT MES.FVN_ComponentPallet", pallet, StringComparison.Ordinal);
         Assert.Contains("Đã khóa tạo/in tem pallet từ PO trước khi nhận hàng", pallet, StringComparison.Ordinal);
     }
 

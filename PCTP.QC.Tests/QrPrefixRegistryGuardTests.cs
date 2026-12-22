@@ -18,7 +18,7 @@ public sealed class QrPrefixRegistryGuardTests
         "Modules/NhapKho/ComponentReceiving/ComponentLabelQr.cs",
         "Modules/MesPlanning/WarehouseVoucherRules.cs",
         "Modules/GiaoHangKhach/Services/DeliveryScanRouter.cs",
-        "Modules/KhoLinhKien/ComponentPalletLabel.cs",
+        "Modules/KhoLinhKien/ComponentPoLabelPrint.cs",
         "Modules/MesPlanning/ProductionExecutionService.cs",
         "Modules/MesPlanning/ComponentTemSplitCombineRules.cs",
         "Modules/MesPlanning/ComponentIssueScanValidator.cs",

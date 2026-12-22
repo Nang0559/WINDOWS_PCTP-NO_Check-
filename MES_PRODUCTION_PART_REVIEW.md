@@ -51,7 +51,7 @@ Source hiện thể hiện hai phạm vi khác nhau: IFS là luồng Sản xuấ
 | Migration `386–394` | KEEP / HANDS-OFF | Label/HU/receiving contracts; handover cấm sửa. | Không sửa hoặc dùng làm nơi chèn hotfix. |
 | SQL production migration 047/049/082/173/216/217/250–259/333–337 và `Migrations/README.md` | KEEP | Dashboard, plan validation, execution/output and MANUAL authoring/runtime references. | Chưa thấy bằng chứng để xóa/cô lập; verify deployed ledger trên DB test trước khi dọn historical SQL. |
 | `SQL/FVN_PCTP/05_MES/SourceReview/*`, `Repair/*`, `Ops/*`, `Db57/*`, `Diagnostics/*`, `LegacyCandidates/*`, rollback scripts | KEEP (operator/reference) | Không phải migration chain; có loại read-only, repair hoặc target-specific. Caller không nhất thiết là C# app. | Không xóa khi chưa xác nhận target DB/incident/history; luôn chạy theo README và phạm vi riêng. |
-| Migration `402_MES_ManualDemandRequestIssueGuards.sql` (mới) | UPDATE | Forward-only guard, requires 337 + 401. | Chặn SQL trực tiếp tạo/sửa common request/review cho plan MANUAL; chưa áp lên DB. |
+| Migrations `402_MES_ManualDemandRequestIssueGuards.sql`, `403_MES_RepairProductionPlanProductPartSourceDrift.sql` | UPDATE | 402 guards common request/review; 403 repairs only ProductPartSource drift. | User reports both completed on DB test; no production DB claim. Keep 337 untouched. |
 
 **DEPRECATE_OR_REMOVE:** chưa xóa file nào. `FormUploadKeHoachSanXuat.cs` là ứng viên deprecate về UI vì không có caller/menu nội bộ, nhưng vẫn giữ do public constructor và yêu cầu tương thích ngược. Không phát hiện một `.sql` hoặc `.cs` nào đủ bằng chứng vừa không còn caller vừa an toàn để cô lập mà không ảnh hưởng lịch sử/DB runtime.
 
@@ -67,7 +67,7 @@ Source hiện thể hiện hai phạm vi khác nhau: IFS là luồng Sản xuấ
 
 - App: `ComponentDemandRepository.cs`, `ComponentDemandService.cs`, `ComponentRequestRepository.cs`, `ComponentRequestService.cs`, `ProductionFlowRepository.cs`, `ProductionFlowService.cs`, `IComponentDemandRepository.cs`, `IProductionFlowRepository.cs`, `FormManualBomManagement.cs`.
 - SQL/docs: migration 402 and `SQL/FVN_PCTP/05_MES/Migrations/README.md`.
-- Exact requested build failed at SourceLink write (Access denied), not PCTP.exe lock; isolated no-restore build to `PCTP/bin-autofixcheck/` succeeded with 0 errors and the existing MSB3539/DX1000 warnings. Details are recorded in `CHANGELOG_AI.md`. SQL migration remains unapplied.
+- Exact requested build failed at SourceLink write (Access denied), not PCTP.exe lock; isolated no-restore build to `PCTP/bin-autofixcheck/` succeeded with 0 errors and the existing MSB3539/DX1000 warnings. This is historical validation; user later reported 402/403 completed on DB test. Production deployment is not claimed.
 ## Luồng chốt OK → giao kho FG và số lượng — 2026-12-22
 
 ### Hiện trạng đã xác nhận từ source
@@ -109,6 +109,74 @@ Source hiện thể hiện hai phạm vi khác nhau: IFS là luồng Sản xuấ
 - `dotnet build .\PCTP\PCTP.Net10.csproj -c Release --no-restore -p:IntermediateOutputPath=obj-fgoutputcheck\Release\net10.0-windows\ -p:OutDir=bin-fgoutputcheck\`: succeeded, 0 errors; existing MSB3539 and DX1000 warnings.
 - Requested test `dotnet test .\PCTP.QC.Tests\PCTP.QC.Tests.csproj -c Release --no-restore` stopped before compile because ignored `PCTP.QC.Tests/obj/Release/net10.0/PCTP.QC.Tests.AssemblyInfoInputs.cache` was not writable. Isolated-obj retry reached compile but the existing test project failed on missing `HuDomain` in `HuDomainFvnV3Tests.cs` (lines 51–53); suite did not run.
 - No DB or renderer/print-runtime UAT. Migration 386–394 remain unchanged.
+
+### Revalidation trên nhánh `ai/auto-fix-review` — 2026-12-22
+
+- Working tree sạch trước lượt revalidation; các thay đổi FG nêu trên đã có trên nhánh. Không bổ sung reader WIP/FG vì chưa có bằng chứng schema/runtime/data để chọn quy cách an toàn.
+- Lệnh build Release với `--no-restore`, `IntermediateOutputPath=obj-fg-finalcheck\\Release\\net10.0-windows\\` và `OutDir=bin-fg-finalcheck\\` thành công: 0 lỗi, 2 cảnh báo MSB3539/DX1000. Cần đặt `DOTNET_CLI_HOME` trong workspace vì CLI mặc định không ghi được sentinel dưới profile người dùng.
+- Không chạy test hoặc DB UAT trong revalidation này. Ranh giới cấm và contract QR/unique key được giữ nguyên.
+
+## Rà soát liên tục PART → sản xuất → giao khách — 2026-12-22
+
+### Ma trận kết luận end-to-end
+
+| Chặng | Bằng chứng source | Kết luận / điều kiện còn lại |
+|---|---|---|
+| BOM và kế hoạch | IFS FIRM dùng demand generator hiện hành; MANUAL lưu snapshot BOM riêng, có revision/hiệu lực/alternative và phân nhánh SupplyMode/TrackingMode. Import MANUAL yêu cầu MAKE/UOM và 337 chặn tạo ProductionOrder. | Không nhập chung BOM MANUAL vào tồn hoặc issue IFS. Hiệu lực, dữ liệu master, routing và số lượng chỉ xác nhận được trên DB test. Không suy đoán quy đổi PART/WIP/FG. |
+| MANUAL request/issue | App service chặn detail/review/reclassify MANUAL; migration 402 thêm AFTER trigger trên request/review; 403 chỉ sửa phần schema `ProductPartSource` nếu drift. | Đường chặn có ở app và SQL cho common request/review. 403 không tạo ledger 403 và không thay 337; nếu cần chạy chữa drift thì backup đã xác minh → kiểm tra ledger 337/object → chạy 403 → xác minh metadata → áp/rerun 402 sau khi đủ 183/184/187/337/401. Không áp SQL tại đây. Kiểm tra caller ngoài DB là UAT bắt buộc. |
+| PART cấp cho WIP | Service/repository request gắn Site + plan line; kho chọn tồn PART theo LOT/HU, SQL/SP là chốt cho tồn/slot/FIFO/idempotency. Các query hiển thị descriptive LOT/HU fallback dùng Site + Part + Lot khi bảng phụ thiếu `MaterialLotId`; canonical balance/ghi sổ vẫn giữ khóa chuẩn. | Không thấy bằng chứng cộng/trừ từ view UI; ledger/SP sở hữu posting. Nghiệm thu một lần PART giảm/WIP tăng, FIFO, HU, Site scope và phiên bản schema trên DB test. |
+| Chốt sản xuất | `GoodQty` cuối operation là trần FG allocation; NG là số riêng; allocated OK giữ chỗ đầu ra, unallocated OK là WIP. | Tránh cộng `WipRemainderQty` như ledger riêng. Test UI + SQL với 0, bằng OK, vượt OK và partial receipt. |
+| Đóng gói/in FG | PackagePlan cấp LabelId idempotent, PackageBuild tạo HU carton/pallet v3; label data đưa WO, Part, LOT, package index/count, Qty. WIP HU packing vẫn là thao tác tùy chọn. | Không thay identity/QR. Pallet scan resolve cartons; carton direct cũng nhận được. Chưa có bằng chứng rằng `FVN_PackagingSpec` WIP/FG là reader production; giữ destination rule/`FVN_ProductionPackSpec` hiện hành. |
+| Nhận FG và xuất giao | `ProductionOutputReceivingService`/`ReceiptComplete` nhận package và chuyển WIP → FG; `FgFlowService` là read-only. Giao khách có các command/session và CORQ/dispatch flows riêng, kho/LOT/quantity được chốt trong SP/command ledger; báo cáo trace nối chứng từ giao ↔ LOT. | Phân biệt receipt FG khỏi dispatch khách. Từ source không xác nhận mọi đường CORQ legacy bắt buộc scan HU FVN3C hoặc có FK trực tiếp đến package pallet; một số delivery APIs hoạt động theo LOT/command key. Nghiệm thu đối chiếu LOT/qty/trạng thái chứng từ và truy ngược HU trên DB test theo đúng loại giao; không gắn thêm HU constraint giả định. |
+
+### Ma trận dọn nhiễu có kiểm soát
+
+| Trạng thái | Phạm vi | Căn cứ / quyết định |
+|---|---|---|
+| KEEP | `HANDOVER_COMPONENT_MES.md`, migration 337, migrations 386–394, production/receipt/warehouse SQL, shipping/CORQ SQL và source, `FormUploadKeHoachSanXuat.cs`, FG legacy facades | Có contract lịch sử, caller/menu/profile, schema/ledger hoặc public API. Legacy FG methods có `[Obsolete]` và ném `NotSupportedException` sau migration 380; giữ shim để caller cũ fail rõ, không xóa binary surface. |
+| UPDATE | `MES_PRODUCTION_PART_REVIEW.md`, `CHANGELOG_AI.md`, migration README khi có thay đổi triển khai | Bổ sung audit/Decision Log và prerequisites; không thay lịch sử migration. Các thay đổi code/SQL đã ghi ở các mục audit trước. |
+| DEPRECATE_OR_REMOVE | Chưa có mục `.md`/`.sql`/`.cs` nào đủ chứng cứ an toàn để xóa hoặc cô lập trong phạm vi lần này | Không có build/runtime/DB evidence đầy đủ cho caller ngoài repo hoặc lịch sử triển khai. Không dọn file dựa trên tên/cảnh báo Obsolete đơn lẻ. |
+
+## Autonomous Decision Log (Tự quyết)
+
+| Mã | Phạm vi/File | Phương án đã chọn | Phương án bị loại | Lý do | Rủi ro / Rollback |
+|---|---|---|---|---|---|
+| ADL-01 | `MES_PRODUCTION_PART_REVIEW.md`, migrations 337/402/403, production plan/demand/request services | Giữ IFS và MANUAL ở hai nhánh; giữ MANUAL snapshot-only, app + DB guard fail-closed. Chạy 403 chỉ như repair drift sau backup và trước khi 402 được áp/rerun. | Mở MANUAL qua common request/issue; sửa 337; biến 403 thành migration ledger/runtime feature. | Chưa có MANUAL inventory, LOT/HU, genealogy, posting hoặc rollback contract; 337 chủ ý chặn production order. | Caller SQL ngoài dự kiến có thể gặp THROW; rollback là không áp trigger mới trước khi xem ledger/schema, hoặc dùng quy trình rollback migration được duyệt trên DB test. Không chạy DB ở lượt này. |
+| ADL-02 | `ProductionPlan*`, `ComponentDemand*`, `ComponentRequest*`, warehouse/HU path, `FvnGridLocalizer` grids | Giữ Site-scoped service/SP và canonical inventory keys; fallback chỉ đọc descriptive data theo Site + Part + LOT ở schema cũ; localizer hiện có tiếp tục dùng. | Tự thêm cột/reader MaterialLotId ở bảng phụ hoặc đổi FIFO/posting từ UI. | Cột phụ có thể chưa backfill; tồn/posting thuộc SP và ledger, còn UI cần tương thích schema. | Query ghi vẫn fail-closed nếu canonical key thiếu; fallback history có thể giảm LOT detail. Rollback thay đổi read-only độc lập, không sửa ledger. |
+| ADL-03 | `FormDieuHanhSanXuat`, `ProductionOutput*`, FG label reports, HU v3 | Giữ Qty OK/NG/WIP tách bạch; package/print không cộng tồn; nhận FG là điểm chuyển WIP→FG; giữ LabelId/QR identity và WO ở text dễ đọc. | Cộng allocated Qty thêm lần nữa vào stock; bắt buộc WIP label; đổi unique key/QR; nối reader unified spec khi chưa xác minh. | Tránh đếm trùng và giữ contract v3; quy cách WIP/FG cần DB evidence. | Partial receipt/pallet/carton mismatch cần UAT. Rollback phần human-readable text có thể độc lập; không rollback posting thủ công. |
+| ADL-04 | `FgFlowService`, `FormMesFgControlTower`, CORQ/customer delivery repositories/SP và trace reports | Giữ luồng nhận FG và luồng giao khách riêng, đối soát theo Site/LOT/qty/chứng từ; chỉ kết luận HU linkage ở nơi source/SP chứng minh. | Bắt mọi CORQ legacy phải scan FG pallet hoặc thêm FK HU/package bằng giả định. | Hiện có command/session ledger và LOT-based dispatch/trace paths; chưa xác nhận contract HU thống nhất cho mọi kênh. | Có thể thiếu liên kết package-level ở một số chứng từ legacy; UAT cần phân loại kênh giao và đối chiếu LOT/HU. Thiết kế thêm chỉ sau bằng chứng DB. |
+| ADL-05 | Source cleanup `.md`/`.sql`/`.cs`, obsolete delivery facades | Giữ file và API compatibility; phân loại KEEP/UPDATE/DEPRECATE_OR_REMOVE, không xóa ứng viên chưa đủ bằng chứng. | Xóa public legacy form/facade hoặc lịch sử SQL vì không thấy caller nội bộ. | External caller, menu profile, deployed ledger và operator references không thể suy ra từ rg source. | Nhiễu còn tồn tại; rollback không cần thiết. Có thể deprecate/remove ở change riêng sau inventory caller + DB ledger + approval. |
+| ADL-06 | `404_MES_ManualPlanSourceTransitionGuard.sql`, `PCTP.QC.Tests/ManualDemandGuardMigrationContractTests.cs`, migration README | Thêm guard forward-only: migration fail-closed nếu phát hiện common request/review gắn MANUAL; trigger chặn đổi `ProductPartSource` sang MANUAL khi còn common rows. | Sửa migration 337/402 hoặc xóa/reparent request/review rows tự động. | 337 trigger kiểm tra Part/UOM/SupplyMode nhưng không kiểm tra common request/review đã gắn khi đổi nguồn; 402 trigger chỉ chạy lúc request/review insert/update. | Migration 404 có thể dừng do dữ liệu cũ cần đối soát thủ công. Backup, chạy 404 sau 402 trên DB test; nếu lỗi thì rollback transaction tự động, không dọn dữ liệu. |
+| ADL-07 | `ComponentTemSplitCombineRulesTests.cs`, `ProductionOutputRoutingAndPrintTests.cs` | Sửa test cũ gọi `ValidateCombine` không còn trong production source để kiểm `CartonMergeRules.CheckTopUp`; thêm assertion WO và QR không đổi trong dữ liệu in. | Thêm lại API `ValidateCombine` chỉ để làm test cũ biên dịch. | `CartonMergeRules` là rule đang được HU merge dùng; `ProductionOutputPrintData` đưa `OrderNo` vào text và chuyền QR gốc nguyên vẹn. | Test source compile được; runtime chưa có kết quả do testhost không kết nối. Có thể rollback test-only nếu contract production thay đổi; không đổi QR/LabelId. |
+| ADL-08 | `PCTP.QC.Tests.csproj`, `ComponentPreReceiptLabelGuardTests.cs`, `SharedLabelPrintIdentityContractTests.cs`, `QrPrefixRegistryGuardTests.cs` | Bỏ fixture trỏ tới `ComponentPalletLabel.cs` đã bị migration 379 loại khỏi source tree; kiểm guard pallet cũ qua migration 320 và tem COMPONENT hiện hành qua `ComponentPoLabelPrint.cs`. | Khôi phục file production đã bị loại hoặc bỏ assertions kiểm contract label. | Đường hiện hành phát hành tem HU/QR v3 qua ComponentPoLabelPrint; file production cũ không còn tồn tại, nên test config sai làm build dừng ở copy source fixture. | Có thể bỏ/sửa lại contract tests nếu kiến trúc tem đổi; không ảnh hưởng app hoặc QR identities. |
+
+### Test/build trong lần rà liên tục
+
+- `dotnet build .\\PCTP\\PCTP.Net10.csproj -c Release --no-restore` với `obj-e2e-final`/`bin-e2e-final`: thành công, 0 lỗi, 2 cảnh báo MSB3539 và DX1000; không bị khóa DLL/EXE.
+- QC tests restore được từ package cache cục bộ; test project biên dịch thành công (các warning nullable/xUnit hiện hữu). Test runner abort trước test execution vì testhost không có runtime config trong output cô lập; khi staged thủ công, vstest không kết nối testhost sau 90 giây. Không có assertion nào được chạy.
+- `git diff --check`: chạy sau cập nhật và không phát hiện whitespace error.
+- Không có DB integration test vì không cấu hình isolated target/credential trong workspace.
+- UAT DB thủ công: xác minh thứ tự/prerequisite migrations; test MANUAL direct SQL reject; cân bằng PART→WIP; Qty OK/NG/WIP và package partial; receipt FG pallet/carton exactly-once; rồi CORQ/dispatch cùng LOT/HU, trạng thái và trace theo từng kênh.
+
+## UAT Checklist (Pha 1 & Pha 2)
+
+Chạy trên DB test, nhập `PASS` hoặc `FAIL` sau mỗi ca. Script chỉ đọc: `SQL/FVN_PCTP/05_MES/Verify_402_403_404_And_CORQ_UAT.sql`.
+
+| # | Thao tác | Kết quả kỳ vọng | Kết quả |
+|---|---|---|---|
+| 1 | Thử tạo request và review từ plan `MANUAL`. | 402 từ chối; không phát sinh common request/review. | PASS / FAIL |
+| 2 | Với plan `IFS` đã có common request hoặc review, đổi `ProductPartSource` sang `MANUAL`. | Sau khi áp 404, update bị từ chối; plan vẫn `IFS`, dữ liệu request/review không đổi. | PASS / FAIL |
+| 3 | Với plan `IFS`, tạo request/issue theo FIFO. | PART giảm, WIP tăng đúng một lần cùng Site/Part/LOT; không nhận LOT/slot khác Site. | PASS / FAIL |
+| 4 | Chốt `Qty OK`, ghi NG riêng, để phần chưa phân bổ ở WIP; tạo thùng/pallet và nhận kho. | Tổng phân bổ không vượt OK; tem có WO, QR `FVN3C|` và LabelId giữ nguyên; nhận HU đúng một lần. | PASS / FAIL |
+| 5 | Giao hàng/CORQ và đối chiếu phiếu. | Site + LOT + Qty + HU/Pallet + chứng từ khớp; ghi nhận rõ nếu legacy chỉ liên kết LOT/location; WIP/OK/FG/đã giao không bị cộng trùng. | PASS / FAIL |
+
+### Cập nhật sau khi người dùng xác nhận DB test chạy 403/402
+
+- Ghi nhận theo xác nhận người dùng: 403 và 402 đã chạy trên DB test. Chưa có bản chụp metadata/ledger trong workspace để xác minh độc lập.
+- Migration 404 là phần bổ sung sau đợt chạy đó; cần backup DB test và chạy 404 sau khi kiểm tra hiện trạng 402/403, sau đó xác minh ledger/trigger và chạy test IFS/MANUAL/source-transition. Không chạy 404 hoặc SQL nào từ agent.
+- Phase 1 source/tests được hoàn thiện trong phạm vi code/document; DB/UAT vẫn pending. Phase 2 giữ guard dispatch và không ép pallet lên CORQ legacy; kiểm tra trực tiếp theo Site/LOT/Qty/HU/chứng từ vẫn là UAT.
+- Cache-only restore của QC tests thành công; QC test source biên dịch thành công sau khi sửa stale fixture. Runtime attempt abort: isolated output thiếu testhost theo chuẩn; thử host package thủ công thì vstest không kết nối testhost trong 90 giây. Không có unit test nào được xác nhận chạy; đây là test-runner/output sandbox limitation, không phải test assertion failure.
+- App isolated Release build mới nhất: `obj-e2e-final`/`bin-e2e-final`, 0 lỗi, 2 cảnh báo MSB3539/DX1000; không khóa DLL/EXE. `git diff --check` đạt.
 
 ## Xử lý phản hồi DB test và test source — 2026-12-22
 

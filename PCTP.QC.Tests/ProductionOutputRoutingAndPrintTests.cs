@@ -55,13 +55,13 @@ namespace PCTP.QC.Tests
         {
             var rows = new DataTable();
             foreach (string c in new[] { "PalletId", "PalletNo", "CartonNo", "PartNo", "CustomerNo", "CustomerName",
-                "InternalLotNo", "ProductionLotCode", "PalletQrPayload", "CartonQrPayload" })
+                "InternalLotNo", "ProductionLotCode", "OrderNo", "PalletQrPayload", "CartonQrPayload" })
                 rows.Columns.Add(c, typeof(string));
             rows.Columns.Add("PalletQty", typeof(decimal));
             rows.Columns.Add("CartonQty", typeof(decimal));
-            rows.Rows.Add("1", "1", "1", "P1", "100001", "HVN", "LOT1", "PL1", "PQ1", "CQ1", 200m, 100m);
-            rows.Rows.Add("1", "1", "2", "P1", "100001", "HVN", "LOT1", "PL1", "PQ1", "CQ2", 200m, 100m);
-            rows.Rows.Add("2", "2", "1", "P1", DBNull.Value, DBNull.Value, "LOT1", DBNull.Value, "PQ2", "CQ3", 50m, 50m);
+            rows.Rows.Add("1", "1", "1", "P1", "100001", "HVN", "LOT1", "PL1", "WO-1", "PQ1", "CQ1", 200m, 100m);
+            rows.Rows.Add("1", "1", "2", "P1", "100001", "HVN", "LOT1", "PL1", "WO-1", "PQ1", "CQ2", 200m, 100m);
+            rows.Rows.Add("2", "2", "1", "P1", DBNull.Value, DBNull.Value, "LOT1", DBNull.Value, DBNull.Value, "PQ2", "CQ3", 50m, 50m);
 
             DataTable vouchers = ProductionOutputPrintData.PreparePalletVouchers(rows);
             DataTable cartons = ProductionOutputPrintData.PrepareCartons(rows);
@@ -70,11 +70,13 @@ namespace PCTP.QC.Tests
             Assert.Equal("100001 - HVN", vouchers.Rows[0]["CustomerText"]);
             Assert.Equal("PL1", vouchers.Rows[0]["LabelNo"]);
             Assert.Equal("PQ1", vouchers.Rows[0]["QrPayload"]);
+            Assert.Contains("WO WO-1", Convert.ToString(vouchers.Rows[0]["ProductDescription"]));
             Assert.Equal("Kho chung", vouchers.Rows[1]["CustomerText"]);
             Assert.Equal("LOT1", vouchers.Rows[1]["LabelNo"]);
             Assert.Equal(3, cartons.Rows.Count);
             Assert.Equal("P1", cartons.Rows[2]["PartNo"]);
             Assert.Equal("CQ3", cartons.Rows[2]["QrPayload"]);
+            Assert.Equal("WO-1", cartons.Rows[0]["OrderNo"]);
         }
     }
 }

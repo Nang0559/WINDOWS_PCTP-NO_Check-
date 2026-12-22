@@ -74,11 +74,11 @@ public sealed class SharedLabelPrintIdentityContractTests
     [Fact]
     public void ComponentPalletAndProductionOrderPrintsUseTheSameJournal()
     {
-        string pallet = Read("ComponentPalletLabel.source.cs");
-        Assert.Contains("RequestLabelPrintForSubject", pallet, StringComparison.Ordinal);
-        Assert.Contains("COMPONENT_PALLET", pallet, StringComparison.Ordinal);
-        Assert.Contains("CompleteLabelPrint", pallet, StringComparison.Ordinal);
-        Assert.DoesNotContain("service.LogPrinted(id, reprint", pallet, StringComparison.Ordinal);
+        string component = Read("ComponentPoLabelPrint.source.cs");
+        Assert.Contains("HandlingUnitLabelService.RequestLabelPrint(", component, StringComparison.Ordinal);
+        Assert.Contains("ComponentLabelCatalog.CartonCode", component, StringComparison.Ordinal);
+        Assert.Contains("HandlingUnitLabelService.CompleteLabelPrint(", component, StringComparison.Ordinal);
+        Assert.DoesNotContain("service.LogPrinted(id, reprint", component, StringComparison.Ordinal);
 
         string production = Read("ProductionOrderLabelPrint.source.cs");
         Assert.Contains("RequestLabelPrintForSubject", production, StringComparison.Ordinal);

@@ -521,3 +521,30 @@ Build lệnh chuẩn `dotnet build .\PCTP\PCTP.Net10.csproj -c Release` compile 
 - Added forward-only idempotent migration 403. It requires ledger 337 and the plan-line table, adds only the missing source column/default/check, validates existing definition and fails closed on incompatible type/nullability/default/check. It does not alter 337 or migration ledger and does not recreate unrelated 337 side effects.
 - DB test sequence recorded: verified backup → run 403 → verify column/default/check metadata → rerun 402, using the batch-aware runner. No DB execution performed in this source workspace.
 - Hands-off boundaries remain unchanged.
+
+## 2026-12-22 — Revalidate FG OK-to-warehouse flow
+
+- Rechecked current branch `ai/auto-fix-review`: production OK distribution remains capped by final-operation `GoodQty`; NG is separate and unallocated OK remains WIP. FG carton/pallet package creation does not post inventory; warehouse receipt remains the inventory transfer point.
+- Kept WIP HU/label optional and did not add a local-only toggle. WIP/FG `FVN_PackagingSpec` reader remains a documented dependency; existing FG rule path remains in place until site data and precedence are verified.
+- Preserved FVN HU v3 identity (`FVN3C|`, LabelId/QR, `@PalletQr`/`PalletQr`, and `UQ_FVN_HandlingUnit_Qr`); operator-readable WO/Part/LOT/package/count/quantity and FvnGridLocalizer coverage are documented in the review.
+- Release build succeeded with isolated `obj-fg-finalcheck` and `bin-fg-finalcheck`: 0 errors, 2 existing warnings (MSB3539, DX1000). Initial attempt was blocked before MSBuild by the default dotnet sentinel location; retry with workspace-local `DOTNET_CLI_HOME` completed.
+- No tests or DB UAT run. No changes to migrations 386–394, KhoCore, or ReceiptComplete.
+
+## 2026-12-22 — Autonomous end-to-end PART to customer delivery review
+
+- Added the end-to-end audit matrix and Autonomous Decision Log ADL-01…ADL-05 to `MES_PRODUCTION_PART_REVIEW.md`, covering BOM/plan, MANUAL guards 337/402/403, PART→WIP issue, OK/NG/WIP output, HU v3 FG receipt, CORQ/customer dispatch and controlled cleanup.
+- Kept the documented source boundary between MES FG receipt and customer dispatch: dispatch paths are Site/LOT/quantity/document scoped, and source does not prove every legacy CORQ channel is package-pallet HU linked. No guessed FK or mandatory scan rule was added.
+- Kept public/legacy compatibility shims and historical SQL because absence of an in-repo caller does not prove absence of external callers or deployed DB dependencies.
+- No application code or migrations changed in this audit pass; 337 and 386–394 remain untouched. 402/403 were read only; no SQL was executed.
+- Isolated Release app build succeeded with `obj-e2e-review`/`bin-e2e-review`: 0 errors, 2 warnings (MSB3539, DX1000), no DLL/EXE lock.
+- `dotnet test ... --no-restore` stopped before compile with NU1301 because `api.nuget.org` socket access is blocked by the environment; no test result is claimed. `git diff --check` passed.
+
+## 2026-12-22 — Complete production/delivery review, tests, and MANUAL transition guard
+
+- User confirmed migrations 403 and 402 completed on DB test. No DB connection/metadata was available here; production deployment is not claimed.
+- Added forward-only idempotent migration 404 after finding the remaining source-transition gap: 337 validates the plan Part/source, while 402 guards writes to request/review rows but neither protects changing an IFS plan line to MANUAL while common rows are attached. 404 fails closed on existing violations and blocks that transition; it does not rewrite rows or modify 337/402.
+- Updated the migration README and added migration contract tests for 402/403/404. Added tests verifying FG print data includes WO while preserving the original QR, and repaired stale component carton tests to exercise the current `CartonMergeRules.CheckTopUp` API instead of removed `ValidateCombine`.
+- Added ADL-06/07 with evidence, rejected choices, reason, risk and rollback to `MES_PRODUCTION_PART_REVIEW.md`. No code touches to KhoCore/ReceiptComplete or migrations 337/386–394; no WIP/FG PackagingSpec reader guessed.
+- Corrected stale test-project references to removed `ComponentPalletLabel.cs`; tests now assert the migration 320 pallet stop and current `ComponentPoLabelPrint.cs` route. Added ADL-08.
+- Standard test restore hit NU1301 due blocked NuGet. Cache-only restore succeeded; QC test project compiled. Runtime test attempt aborted because testhost was omitted from isolated output; manually staging the cached host then timed out at vstest-to-testhost connection (90 seconds). No tests are claimed as executed/passing; no assertion failures were produced.
+- Final app isolated Release build (`obj-e2e-final`/`bin-e2e-final`) succeeded, 0 errors, 2 warnings MSB3539/DX1000, no DLL/EXE lock. `git diff --check` passed. Migration 404 was not executed; take a verified backup and apply after 402 on DB test, then validate trigger behavior.

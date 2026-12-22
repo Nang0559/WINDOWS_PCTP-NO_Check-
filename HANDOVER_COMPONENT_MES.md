@@ -14,3 +14,9 @@
 git add HANDOVER_COMPONENT_MES.md
 git commit -m "docs(mes): add component handover"
 ```
+
+## MES production / delivery review update
+
+- User reports migrations 403 then 402 completed on DB test. No production deployment is asserted.
+- Review now records ADL-01…ADL-07. Migration 404 was added after identifying a gap on changing an IFS plan line with common request/review rows to MANUAL. Take a verified backup, inspect the DB test 402/403 ledger/schema, then apply 404 after 402 with the batch-aware runner and verify its ledger/trigger. Do not change migration 337.
+- Production and delivery source tests were updated, but QC test execution is blocked before compile by restricted NuGet access (NU1301). See `MES_PRODUCTION_PART_REVIEW.md` and `CHANGELOG_AI.md` for build and UAT status.
