@@ -13,17 +13,17 @@ using PCTP.Shared.MesControls;
 namespace PCTP.Modules.MesPlanning.UI
 {
     /// <summary>
-    /// Single-scan FG receiving: scan one Pallet QR, then receive every HU carton on that Pallet.
-    /// Tab 1 lists the pending production vouchers in the user's FG warehouse scope; the scanned Pallet must
+    /// Single-scan FG receiving: scan a pallet QR or a standalone carton QR, then receive the matching HU cartons.
+    /// Tab 1 lists pending production packages in the user's FG warehouse scope; the scanned QR must
     /// match one of them (row highlighted "đang nhập"), is received automatically and the order is closed
-    /// (leaves tab 1) once fully received. Tab 2 lists the HU carton labels of the scanned Pallet.
+    /// (leaves tab 1) once fully received. Tab 2 lists the carton HUs resolved from the scanned QR.
     /// Individual carton QR scans and manual carton quantities are intentionally not part of this UI.
     /// </summary>
     public sealed class FormProductionOutputWarehouseReceiving : XtraForm
     {
         private readonly string _siteCode;
         private readonly ProductionOutputReceivingService _service;
-        private readonly TextEdit _palletQr = new TextEdit { Dock = DockStyle.Fill };
+        private readonly TextEdit _handlingUnitQr = new TextEdit { Dock = DockStyle.Fill };
         private readonly LabelControl _status = new LabelControl { Dock = DockStyle.Bottom, Height = 52 };
         private readonly LabelControl _progress = new LabelControl { Dock = DockStyle.Top, Height = 48 };
         private readonly SimpleButton _receive = new SimpleButton { Text = "NHẬN PALLET / THÙNG HU", Width = 250, Height = 38 };
@@ -36,10 +36,10 @@ namespace PCTP.Modules.MesPlanning.UI
         private readonly bool _canConfirm;
         private readonly XtraTabControl _tabs = new XtraTabControl { Dock = DockStyle.Fill };
         private readonly XtraTabPage _tabPending = new XtraTabPage { Text = "1. Lệnh chờ nhập" };
-        private readonly XtraTabPage _tabHu = new XtraTabPage { Text = "2. Tem HU của Pallet" };
+        private readonly XtraTabPage _tabHu = new XtraTabPage { Text = "2. Tem HU theo QR" };
         private readonly GridControl _pending = new GridControl { Dock = DockStyle.Fill };
         private readonly GridView _pendingView = FvnGridLocalizer.Attach(new GridView());
-        private readonly CheckBox _autoReceive = new CheckBox { Text = "Tự động nhập khi quét Pallet", Checked = true, AutoSize = true };
+        private readonly CheckBox _autoReceive = new CheckBox { Text = "Tự động nhập khi quét QR", Checked = true, AutoSize = true };
         private string _activeVoucherNo;
         private bool _busy;
 
@@ -71,7 +71,7 @@ namespace PCTP.Modules.MesPlanning.UI
 
             BuildUi();
             _receive.Enabled = false;
-            Load += (s, e) => { RefreshPending(); _palletQr.Focus(); };
+            Load += (s, e) => { RefreshPending(); _handlingUnitQr.Focus(); };
             FormClosed += (s, e) => _service.Dispose();
         }
 
@@ -98,10 +98,10 @@ namespace PCTP.Modules.MesPlanning.UI
                 Dock = DockStyle.Fill,
                 Appearance = { Font = new Font("Tahoma", 10F, FontStyle.Bold), TextOptions = { VAlignment = DevExpress.Utils.VertAlignment.Center } }
             }, 0, 0);
-            _palletQr.Properties.NullValuePrompt = "Quét QR PALLET hoặc QR CARTON FVN v3...";
-            _palletQr.Properties.Appearance.Font = new Font("Tahoma", 12F, FontStyle.Bold);
-            _palletQr.Dock = DockStyle.Fill;
-            _palletQr.EditValueChanged += (s, e) =>
+            _handlingUnitQr.Properties.NullValuePrompt = "Quét QR pallet hoặc QR thùng FVN v3...";
+            _handlingUnitQr.Properties.Appearance.Font = new Font("Tahoma", 12F, FontStyle.Bold);
+            _handlingUnitQr.Dock = DockStyle.Fill;
+            _handlingUnitQr.EditValueChanged += (s, e) =>
             {
                 _attemptKey = null;
                 _cartons.DataSource = null;
@@ -110,16 +110,16 @@ namespace PCTP.Modules.MesPlanning.UI
                 _useA0.Checked = true;
                 _activeVoucherNo = null;
                 _pendingView.RefreshData();
-                _tabHu.Text = "2. Tem HU của Pallet";
+                _tabHu.Text = "2. Tem HU theo QR";
                 _progress.Text = "Quét QR pallet hoặc QR thùng carton để xem HU cần nhận.";
             };
-            _palletQr.KeyDown += (s, e) =>
+            _handlingUnitQr.KeyDown += (s, e) =>
             {
                 if (e.KeyCode != Keys.Enter) return;
                 e.Handled = true;
-                LoadPallet();
+                LoadHandlingUnit();
             };
-            root.Controls.Add(_palletQr, 1, 0);
+            root.Controls.Add(_handlingUnitQr, 1, 0);
 
             var instruction = new LabelControl
             {
@@ -132,12 +132,12 @@ namespace PCTP.Modules.MesPlanning.UI
 
             var toolbar = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.LeftToRight, WrapContents = false };
             var load = new SimpleButton { Text = "Kiểm tra QR", Width = 150, Height = 36 };
-            load.Click += (s, e) => LoadPallet();
+            load.Click += (s, e) => LoadHandlingUnit();
             _receive.Appearance.Font = new Font("Tahoma", 9F, FontStyle.Bold);
             _receive.Appearance.ForeColor = Color.DarkGreen;
-            _receive.Click += (s, e) => ConfirmPalletReceipt();
+            _receive.Click += (s, e) => ConfirmHandlingUnitReceipt();
             var refresh = new SimpleButton { Text = "Làm mới", Width = 100, Height = 36 };
-            refresh.Click += (s, e) => LoadPallet();
+            refresh.Click += (s, e) => LoadHandlingUnit();
             toolbar.Controls.Add(load);
             toolbar.Controls.Add(_receive);
             toolbar.Controls.Add(refresh);
@@ -167,7 +167,7 @@ namespace PCTP.Modules.MesPlanning.UI
             root.SetColumnSpan(destinationPanel, 2);
 
             var listPanel = new Panel { Dock = DockStyle.Fill };
-            _progress.Text = "Danh sách HU sẽ được tự động nhận theo Pallet.";
+            _progress.Text = "Danh sách HU sẽ được tự động nhận theo QR đã quét.";
             _pending.MainView = _pendingView;
             _pending.ViewCollection.Add(_pendingView);
             _pendingView.OptionsBehavior.Editable = false;
@@ -205,19 +205,19 @@ namespace PCTP.Modules.MesPlanning.UI
             Controls.Add(_status);
         }
 
-        private void LoadPallet(bool afterReceipt = false)
+        private void LoadHandlingUnit(bool afterReceipt = false)
         {
-            if (string.IsNullOrWhiteSpace(_palletQr.Text))
+            if (string.IsNullOrWhiteSpace(_handlingUnitQr.Text))
             {
                 _status.Text = "Vui lòng quét tem Pallet hoặc tem thùng.";
-                _palletQr.Focus();
+                _handlingUnitQr.Focus();
                 return;
             }
 
             try
             {
-                DataTable cartons = _service.GetPalletCartonsForReceiving(_palletQr.Text.Trim());
-                DataTable slots = _service.GetPalletReceivingSlots(_palletQr.Text.Trim());
+                DataTable cartons = _service.GetHandlingUnitCartonsForReceiving(_handlingUnitQr.Text.Trim());
+                DataTable slots = _service.GetHandlingUnitReceivingSlots(_handlingUnitQr.Text.Trim());
                 DataRow a0 = null;
                 DataTable rackSlots = slots.Clone();
                 foreach (DataRow slot in slots.Rows)
@@ -286,7 +286,7 @@ namespace PCTP.Modules.MesPlanning.UI
                         return;
                     }
                     _status.Text = "ĐANG NHẬP cho phiếu " + voucherNo + " (dòng được tô màu ở tab 1).";
-                    if (_autoReceive.Checked && _canConfirm) ConfirmPalletReceipt();
+                    if (_autoReceive.Checked && _canConfirm) ConfirmHandlingUnitReceipt();
                 }
             }
             catch (Exception ex)
@@ -323,16 +323,16 @@ namespace PCTP.Modules.MesPlanning.UI
             _cartonView.BestFitColumns();
         }
 
-        private void ConfirmPalletReceipt()
+        private void ConfirmHandlingUnitReceipt()
         {
-            if (string.IsNullOrWhiteSpace(_palletQr.Text))
+            if (string.IsNullOrWhiteSpace(_handlingUnitQr.Text))
             {
                 XtraMessageBox.Show(this, "Cần quét tem pallet hoặc tem thùng trước khi nhập kho.", "Thiếu QR HU",
                     MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return;
             }
             if (_cartons.DataSource == null)
-                LoadPallet();
+                LoadHandlingUnit();
             if (_cartons.DataSource == null) return;
 
             int targetSlotId;
@@ -365,7 +365,7 @@ namespace PCTP.Modules.MesPlanning.UI
             _receive.Enabled = false;
             try
             {
-                DataTable result = _service.ReceivePallet(_palletQr.Text.Trim(), targetSlotId, Actor, _attemptKey);
+                DataTable result = _service.ReceiveHandlingUnit(_handlingUnitQr.Text.Trim(), targetSlotId, Actor, _attemptKey);
                 if (result.Rows.Count == 0)
                     throw new InvalidOperationException("Không nhận được kết quả xác nhận nhận kho cho QR HU.");
 
@@ -381,7 +381,7 @@ namespace PCTP.Modules.MesPlanning.UI
                 _attemptKey = null;
                 string receivedVoucher = _activeVoucherNo;
                 string message = _status.Text;
-                LoadPallet(true);
+                LoadHandlingUnit(true);
                 RefreshPending();
                 if (received > 0 && !string.IsNullOrEmpty(receivedVoucher) && !PendingContains(receivedVoucher))
                 {
@@ -389,8 +389,8 @@ namespace PCTP.Modules.MesPlanning.UI
                     _activeVoucherNo = null;
                 }
                 _status.Text = message;
-                _palletQr.SelectAll();
-                _palletQr.Focus();
+                _handlingUnitQr.SelectAll();
+                _handlingUnitQr.Focus();
             }
             catch (Exception ex)
             {
@@ -439,7 +439,7 @@ namespace PCTP.Modules.MesPlanning.UI
             return FindPendingRow(voucherNo) >= 0;
         }
 
-        /// <summary>Highlights the pending order the scanned Pallet belongs to. Reloads the list once if it was stale.</summary>
+        /// <summary>Highlights the pending order resolved from the scanned HU QR; reloads once if the list was stale.</summary>
         private bool SelectPendingVoucher(string voucherNo)
         {
             int row = FindPendingRow(voucherNo);

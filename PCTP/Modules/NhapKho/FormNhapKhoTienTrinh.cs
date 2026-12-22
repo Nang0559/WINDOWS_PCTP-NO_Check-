@@ -42,7 +42,7 @@ namespace PCTP.Modules.NhapKho
             AuthorizationGuard.Demand("WAREHOUSE.RECEIPT", "VIEW");
             _dashboardService = dashboardService ?? throw new ArgumentNullException(nameof(dashboardService));
 
-            // All users use the same production handover and Pallet/HU receiving flow.
+            // All users use the same production handover and pallet/carton HU receiving flow.
             // The former Site-wide scan-in/worklist is no longer an available receiving path.
             _waitForm = new WaitFormService(this);
             BuildWarehouseScopedUi();
@@ -73,7 +73,7 @@ namespace PCTP.Modules.NhapKho
 
         private void BuildWarehouseScopedUi()
         {
-            Text = "QUẢN LÝ TIẾN TRÌNH NHẬP FG – QUÉT TEM PALLET";
+            Text = "QUẢN LÝ TIẾN TRÌNH NHẬP FG – QUÉT QR HU";
             Size = new Size(1250, 720);
             MinimumSize = new Size(900, 520);
             StartPosition = FormStartPosition.CenterParent;
@@ -131,7 +131,7 @@ namespace PCTP.Modules.NhapKho
             _btnFgHandover = new SimpleButton
             {
                 Name = "receive_btnFgHandover",
-                Text = "QUÉT TEM PALLET – NHẬN FG",
+                Text = "QUÉT QR PALLET / THÙNG – NHẬN FG",
                 Width = 220,
                 Height = 33,
                 Anchor = AnchorStyles.Top | AnchorStyles.Right

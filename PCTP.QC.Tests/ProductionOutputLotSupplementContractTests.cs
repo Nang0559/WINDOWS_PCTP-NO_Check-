@@ -22,7 +22,7 @@ namespace PCTP.QC.Tests
         {
             string form = Source("FormProductionOutputWarehouseReceiving.source.cs");
             Assert.Contains("1. Lệnh chờ nhập", form);
-            Assert.Contains("2. Tem HU của Pallet", form);
+            Assert.Contains("2. Tem HU theo QR", form);
             Assert.Contains("_service.GetPendingVouchers()", form);
             Assert.Contains("SelectPendingVoucher(voucherNo)", form);
             Assert.Contains("e.Appearance.BackColor = Color.Orange", form);
@@ -33,12 +33,12 @@ namespace PCTP.QC.Tests
         public void MatchedPalletIsReceivedAutomaticallyAndTheOrderClosesWhenFullyReceived()
         {
             string form = Source("FormProductionOutputWarehouseReceiving.source.cs");
-            Assert.Contains("if (_autoReceive.Checked && _canConfirm) ConfirmPalletReceipt();", form);
+            Assert.Contains("if (_autoReceive.Checked && _canConfirm) ConfirmHandlingUnitReceipt();", form);
             Assert.Contains("if (_busy) return;", form);
             Assert.Contains("RefreshPending();", form);
             Assert.Contains("ĐÃ ĐÓNG LỆNH", form);
             // Receipt still goes through the single-transaction pallet service with an idempotency key.
-            Assert.Contains("_service.ReceivePallet(_palletQr.Text.Trim(), targetSlotId, Actor, _attemptKey)", form);
+            Assert.Contains("_service.ReceiveHandlingUnit(_handlingUnitQr.Text.Trim(), targetSlotId, Actor, _attemptKey)", form);
         }
 
         [Fact]

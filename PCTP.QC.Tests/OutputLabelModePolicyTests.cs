@@ -33,6 +33,16 @@ public sealed class OutputLabelModePolicyTests
         Assert.Equal(requested != "CARTON", r.PalletDisabledByMissingSpec);
     }
 
+    [Fact]
+    public void Null_pallet_spec_is_carton_only_without_a_numeric_sentinel()
+    {
+        var r = OutputLabelModePolicy.Resolve("FULL", 50, null);
+        Assert.Null(r.Error);
+        Assert.Equal(OutputLabelModePolicy.Carton, r.Mode);
+        Assert.True(r.PalletDisabledByMissingSpec);
+        Assert.False(OutputLabelModePolicy.HasPalletSpec(null));
+    }
+
     [Theory]
     [InlineData(0, 500)]
     [InlineData(0, 0)]
@@ -52,20 +62,22 @@ public sealed class OutputLabelModePolicyTests
     }
 
     [Fact]
-    public void Migration_391_va_form_dung_cung_quy_tac()
+    public void Migration_393_and_form_keep_carton_only_pallet_quantity_null()
     {
         string root = System.AppContext.BaseDirectory;
         for (int i = 0; i < 8 && !System.IO.Directory.Exists(System.IO.Path.Combine(root, "SQL")); i++)
             root = System.IO.Path.GetFullPath(System.IO.Path.Combine(root, ".."));
         string migration = System.IO.File.ReadAllText(System.IO.Path.Combine(root,
-            "SQL", "FVN_PCTP", "05_MES", "Migrations", "391_MES_ProductionOutputOptionalPalletSpec.sql"));
-        Assert.Contains("usp_FVN_ProductionOutputDistribution_Save", migration);
-        Assert.Contains("usp_FVN_ProductionOutputDestinationRule_Save", migration);
-        Assert.Contains("FVN_ProductionPackSpec", migration);
+            "SQL", "FVN_PCTP", "05_MES", "Migrations", "393_MES_ProductionOutputCartonOnlyWithoutPallet.sql"));
+        Assert.Contains("SET QtyPerPallet=NULL WHERE LabelMode='CARTON'", migration);
+        Assert.Contains("PackageMode='CARTON'", migration);
+        Assert.Contains("DistributionLineId", migration);
 
         string form = System.IO.File.ReadAllText(System.IO.Path.Combine(root,
             "PCTP", "Modules", "MesPlanning", "UI", "FormProductionOutputDistribution.cs"));
         Assert.Contains("OutputLabelModePolicy.Resolve", form);
+        Assert.Contains("int? QtyPerPallet", form);
+        Assert.Contains("mode == \"CARTON\" ? DBNull.Value", form);
         Assert.DoesNotContain("destination.QtyPerCarton <= 0 || destination.QtyPerPallet <= 0", form);
     }
 }

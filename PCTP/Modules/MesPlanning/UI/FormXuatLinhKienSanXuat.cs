@@ -1312,7 +1312,11 @@ namespace PCTP.Modules.MesPlanning.UI
         {
             using (var cn = new System.Data.SqlClient.SqlConnection(PCTP.ClassSQL.SQLPROVIDER.GetConfiguredConnection()))
             using (var cmd = new System.Data.SqlClient.SqlCommand(@"SELECT TOP (1) c.PartNo,
- (SELECT MAX(s.PackQty) FROM MES.FVN_ComponentPackSpec s WHERE s.SiteCode=h.SiteCode AND s.PartNo=c.PartNo AND s.IsActive=1)
+ (SELECT TOP(1) CONVERT(decimal(18,3),s.UnitsPerCarton)
+  FROM MES.FVN_PackagingSpec s
+  WHERE s.SiteCode=h.SiteCode AND s.PartNo=c.PartNo AND s.LabelCategory='COMPONENT' AND s.IsActive=1
+    AND s.EffectiveFromUtc<=SYSUTCDATETIME() AND (s.EffectiveToUtc IS NULL OR s.EffectiveToUtc>SYSUTCDATETIME())
+  ORDER BY s.EffectiveFromUtc DESC,s.PackagingSpecId DESC)
 FROM MES.FVN_HandlingUnit h JOIN MES.FVN_HandlingUnitContent c ON c.HandlingUnitId=h.HandlingUnitId
 WHERE h.SiteCode=@Site AND h.QrPayload=@Qr", cn))
             {

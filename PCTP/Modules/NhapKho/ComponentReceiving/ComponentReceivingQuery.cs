@@ -66,11 +66,15 @@ OUTER APPLY (SELECT MAX(x.ReceivedAtUtc) AS LastReceivedAtUtc
              FROM MES.FVN_ComponentReceiptLine x WHERE x.ComponentLotId = l.ComponentLotId) r
 OUTER APPLY
 (
-    SELECT TOP (1) s.PackQty
-    FROM MES.FVN_ComponentPackSpec s
-    WHERE s.SiteCode=p.SiteCode AND s.PartNo=p.PartNo AND s.IsActive=1
-      AND s.SupplierCode IN (h.SupplierCode,N'')
-    ORDER BY CASE WHEN s.SupplierCode=h.SupplierCode THEN 0 ELSE 1 END,s.PackSpecId DESC
+    SELECT TOP (1) CONVERT(decimal(18,3), s.UnitsPerCarton) AS PackQty
+    FROM MES.FVN_PackagingSpec s
+    WHERE s.SiteCode=p.SiteCode AND s.PartNo=p.PartNo
+      AND s.LabelCategory='COMPONENT' AND s.IsActive=1
+      AND s.SupplierCode IN (ISNULL(h.SupplierCode,N''),N'')
+      AND s.EffectiveFromUtc<=SYSUTCDATETIME()
+      AND (s.EffectiveToUtc IS NULL OR s.EffectiveToUtc>SYSUTCDATETIME())
+    ORDER BY CASE WHEN s.SupplierCode=ISNULL(h.SupplierCode,N'') AND s.SupplierCode<>N'' THEN 2 ELSE 0 END DESC,
+             s.EffectiveFromUtc DESC,s.PackagingSpecId DESC
 ) ps
 OUTER APPLY (SELECT SUM(y.CopyCount) AS PrintCount
              FROM MES.FVN_HandlingUnitLabelPrint y

@@ -211,7 +211,11 @@ GROUP BY h.QrPayload", cn))
             using (var cn = new SqlConnection(SQLPROVIDER.GetConfiguredConnection()))
             using (var cmd = new SqlCommand(@"SELECT CASE WHEN p.Kind='FG'
     THEN (SELECT TOP(1) NULLIF(ic.MinCloseQty,0) FROM dbo.vFVN_PCTP_ItemCatalog ic WHERE ic.SiteCode=p.SiteCode AND ic.Code=p.PartNo)
-    ELSE (SELECT MAX(s.PackQty) FROM MES.FVN_ComponentPackSpec s WHERE s.SiteCode=p.SiteCode AND s.PartNo=p.PartNo AND s.IsActive=1) END
+    ELSE (SELECT TOP(1) CONVERT(decimal(18,3),s.UnitsPerCarton)
+          FROM MES.FVN_PackagingSpec s
+          WHERE s.SiteCode=p.SiteCode AND s.PartNo=p.PartNo AND s.LabelCategory='COMPONENT' AND s.IsActive=1
+            AND s.EffectiveFromUtc<=SYSUTCDATETIME() AND (s.EffectiveToUtc IS NULL OR s.EffectiveToUtc>SYSUTCDATETIME())
+          ORDER BY s.EffectiveFromUtc DESC,s.PackagingSpecId DESC) END
 FROM MES.FVN_LotPlan p WHERE p.LotPlanId=@Id", cn))
             {
                 cmd.Parameters.Add("@Id", SqlDbType.BigInt).Value = planId;

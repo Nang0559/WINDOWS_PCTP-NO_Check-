@@ -742,7 +742,7 @@ namespace PCTP
         }
 
         /// <summary>
-        /// Quy cách đóng gói linh kiện (SL / thùng, SL / palet, đồng bộ Bravo B20ItemQuyCach). VIEW kiểm theo menu; Site chọn theo phạm vi
+        /// Quy cách đóng gói chuẩn FVN v3. VIEW kiểm theo menu; Site chọn theo phạm vi
         /// của tài khoản (như màn hình PO); thêm / sửa / upload / đồng bộ cần CREATE và được service + SQL kiểm lại.
         /// </summary>
         private void OpenQuyCachDongGoi(object sender, EventArgs e)
@@ -752,7 +752,7 @@ namespace PCTP
                 string site = ResolveDocumentSite(PCTP.Framework.UiLayout.UiLayoutModule.ComponentPoFunctionCode);
                 if (site == null) return; // user cancelled the site chooser
                 FormWindowManager.ShowSingle(this,
-                    () => new PCTP.Modules.KhoLinhKien.UI.FormComponentPackSpec(site),
+                    () => new PCTP.Shared.Labels.FormFvnPackagingSpec(site),
                     "PackSpec:" + site);
             }, "Quy cách đóng gói");
         }

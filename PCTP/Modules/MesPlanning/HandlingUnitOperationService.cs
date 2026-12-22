@@ -561,7 +561,11 @@ ORDER BY OperationId;",
             DataTable t = QueryText(@"
 SELECT CASE WHEN ml.LotType='FG'
   THEN (SELECT TOP(1) NULLIF(ic.MinCloseQty,0) FROM dbo.vFVN_PCTP_ItemCatalog ic WHERE ic.SiteCode=ml.SiteCode AND ic.Code=ml.PartNo)
-  ELSE (SELECT MAX(s.PackQty) FROM MES.FVN_ComponentPackSpec s WHERE s.SiteCode=ml.SiteCode AND s.PartNo=ml.PartNo AND s.IsActive=1) END AS PackQty
+  ELSE (SELECT TOP(1) CONVERT(decimal(18,3),s.UnitsPerCarton)
+        FROM MES.FVN_PackagingSpec s
+        WHERE s.SiteCode=ml.SiteCode AND s.PartNo=ml.PartNo AND s.LabelCategory='COMPONENT' AND s.IsActive=1
+          AND s.EffectiveFromUtc<=SYSUTCDATETIME() AND (s.EffectiveToUtc IS NULL OR s.EffectiveToUtc>SYSUTCDATETIME())
+        ORDER BY s.EffectiveFromUtc DESC,s.PackagingSpecId DESC) END AS PackQty
 FROM MES.FVN_MaterialLot ml WHERE ml.MaterialLotId=@MaterialLotId;",
                 cmd => cmd.Parameters.Add("@MaterialLotId", SqlDbType.BigInt).Value = materialLotId);
             if (t.Rows.Count != 1 || t.Rows[0]["PackQty"] == DBNull.Value) return null;

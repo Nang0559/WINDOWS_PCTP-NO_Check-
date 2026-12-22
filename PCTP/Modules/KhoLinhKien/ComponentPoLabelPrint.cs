@@ -104,8 +104,7 @@ namespace PCTP.Modules.KhoLinhKien
 
         public static bool Print(IWin32Window owner, DataTable labels, string title)
         {
-            if (FvnLabelPrintRouter.Classify(labels) != FvnPrintRoute.Fvn)
-                throw new InvalidOperationException("Chỉ in được tem QR FVN v3. Tem PO phải được phát hành qua PlanLabels/IssueLabels.");
+            FvnLabelBatchValidator.DemandFvnV3(labels);
             // PrepareData của định nghĩa dựng cột chữ và kiểm chữ in khớp QR; xem trước, chỉ trả true khi người dùng thật sự bấm In.
             return LabelReportService.PreviewAndPrint(owner, ComponentLabelCatalog.Carton, labels, title);
         }

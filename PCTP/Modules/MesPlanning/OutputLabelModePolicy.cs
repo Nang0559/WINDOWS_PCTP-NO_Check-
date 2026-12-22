@@ -18,7 +18,7 @@ namespace PCTP.Modules.MesPlanning
     /// <summary>
     /// Quy tắc tem thành phẩm: có quy cách palet (SL / palet &gt; 0) thì được in tem palet (FULL: palet + thùng, SINGLE: 1 tem palet);
     /// không có quy cách palet thì chỉ sinh tem thùng (CARTON). Quy cách thùng vẫn bắt buộc.
-    /// Cùng quy tắc với SQL (migration 391, usp_FVN_ProductionOutputDistribution_Save).
+    /// Cùng quy tắc với SQL: migration 391 chọn mode, migration 393 giữ QtyPerPallet NULL và tạo carton-only HU.
     /// </summary>
     public static class OutputLabelModePolicy
     {
@@ -31,13 +31,13 @@ namespace PCTP.Modules.MesPlanning
         public const string NoPalletSpecNotice =
             "Đích nhận này không có quy cách palet: chỉ sinh tem thùng, không sinh tem palet.";
 
-        public static bool HasPalletSpec(int qtyPerPallet)
+        public static bool HasPalletSpec(int? qtyPerPallet)
         {
-            return qtyPerPallet > 0;
+            return qtyPerPallet.HasValue && qtyPerPallet.Value > 0;
         }
 
         /// <param name="requestedMode">Kiểu người dùng chọn trên màn hình: FULL, CARTON hoặc SINGLE (rỗng = FULL).</param>
-        public static OutputLabelModeResult Resolve(string requestedMode, int qtyPerCarton, int qtyPerPallet)
+        public static OutputLabelModeResult Resolve(string requestedMode, int qtyPerCarton, int? qtyPerPallet)
         {
             if (qtyPerCarton <= 0)
                 return new OutputLabelModeResult { Mode = string.Empty, Error = MissingCartonSpecMessage };

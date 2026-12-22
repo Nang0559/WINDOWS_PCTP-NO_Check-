@@ -286,11 +286,15 @@ LEFT JOIN MES.FVN_HandlingUnitLifecycle life ON life.HandlingUnitId=h.HandlingUn
 LEFT JOIN MES.FVN_HandlingUnitLabelPrint lp ON lp.LabelPrintId=rl.ReceivedLabelPrintId
 OUTER APPLY
 (
-    SELECT TOP (1) s.PackQty
-    FROM MES.FVN_ComponentPackSpec s
-    WHERE s.SiteCode=l.SiteCode AND s.PartNo=l.PartNo AND s.IsActive=1
-      AND s.SupplierCode IN (po.SupplierCode,N'')
-    ORDER BY CASE WHEN s.SupplierCode=po.SupplierCode THEN 0 ELSE 1 END,s.PackSpecId DESC
+    SELECT TOP (1) CONVERT(decimal(18,3), s.UnitsPerCarton) AS PackQty
+    FROM MES.FVN_PackagingSpec s
+    WHERE s.SiteCode=l.SiteCode AND s.PartNo=l.PartNo
+      AND s.LabelCategory='COMPONENT' AND s.IsActive=1
+      AND s.SupplierCode IN (ISNULL(po.SupplierCode,N''),N'')
+      AND s.EffectiveFromUtc<=SYSUTCDATETIME()
+      AND (s.EffectiveToUtc IS NULL OR s.EffectiveToUtc>SYSUTCDATETIME())
+    ORDER BY CASE WHEN s.SupplierCode=ISNULL(po.SupplierCode,N'') AND s.SupplierCode<>N'' THEN 2 ELSE 0 END DESC,
+             s.EffectiveFromUtc DESC,s.PackagingSpecId DESC
 ) ps
 WHERE l.PurchaseOrderId=@PurchaseOrderId
 ORDER BY c.LotNo,rl.ReceivedAtUtc,rl.ComponentReceiptLineId;";
@@ -460,9 +464,13 @@ SELECT DISTINCT l.PartNo
 FROM MES.FVN_ComponentPurchaseOrderLine l
 JOIN MES.FVN_ComponentPurchaseOrder h ON h.PurchaseOrderId = l.PurchaseOrderId
 WHERE l.PurchaseOrderId = @PurchaseOrderId
-  AND NOT EXISTS (SELECT 1 FROM MES.FVN_ComponentPackSpec s
-                  WHERE s.SiteCode = l.SiteCode AND s.PartNo = l.PartNo AND s.IsActive = 1
-                    AND s.SupplierCode IN (h.SupplierCode, N''))
+  AND NOT EXISTS (SELECT 1 FROM MES.FVN_PackagingSpec s
+                  WHERE s.SiteCode = l.SiteCode AND s.PartNo = l.PartNo
+                    AND s.LabelCategory='COMPONENT' AND s.IsActive = 1
+                    AND s.SupplierCode IN (ISNULL(h.SupplierCode,N''), N'')
+                    AND s.UnitsPerCarton>0
+                    AND s.EffectiveFromUtc<=SYSUTCDATETIME()
+                    AND (s.EffectiveToUtc IS NULL OR s.EffectiveToUtc>SYSUTCDATETIME()))
 ORDER BY l.PartNo;";
             var result = new List<string>();
             using (var cn = new SqlConnection(_connectionString))

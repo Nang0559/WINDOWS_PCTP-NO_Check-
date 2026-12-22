@@ -158,9 +158,12 @@ LEFT JOIN IFS.FVN_InventoryPart cip ON cip.SiteCode = i.SiteCode AND cip.PartNo 
 LEFT JOIN MES.FVN_ProductionShift sh ON sh.SiteCode = pl.SiteCode AND sh.ShiftCode = pl.ShiftCode
 LEFT JOIN dbo.FVN_PartOperationalProfile pp ON pp.SiteCode = pl.SiteCode AND pp.PartNo = pl.ProductPartNo
 -- Nhà cung cấp: ưu tiên NCC của chính LOT đã xuất; thiếu thì lấy quy cách đóng gói đang dùng của mã. Tên lấy từ IFS.FVN_Supplier (đã đồng bộ IFS).
-OUTER APPLY (SELECT TOP (1) s.SupplierCode FROM MES.FVN_ComponentPackSpec s
-             WHERE s.SiteCode = i.SiteCode AND s.PartNo = il.PartNo AND s.IsActive = 1 AND NULLIF(s.SupplierCode, N'') IS NOT NULL
-             ORDER BY s.SupplierCode) ps
+OUTER APPLY (SELECT TOP (1) s.SupplierCode FROM MES.FVN_PackagingSpec s
+             WHERE s.SiteCode = i.SiteCode AND s.PartNo = il.PartNo AND s.LabelCategory='COMPONENT'
+               AND s.IsActive = 1 AND NULLIF(s.SupplierCode, N'') IS NOT NULL
+               AND s.EffectiveFromUtc<=SYSUTCDATETIME()
+               AND (s.EffectiveToUtc IS NULL OR s.EffectiveToUtc>SYSUTCDATETIME())
+             ORDER BY s.EffectiveFromUtc DESC,s.PackagingSpecId DESC) ps
 LEFT JOIN IFS.FVN_Supplier sup ON sup.SupplierCode = ISNULL(NULLIF(lot.SupplierCode, N''), ps.SupplierCode)
 LEFT JOIN MES.FVN_ProductionLotCodeMap map ON map.SiteCode = pl.SiteCode AND map.PlanProductionLineCode = pl.ProductionLineCode AND map.IsActive = 1
 OUTER APPLY (SELECT TOP (1) r.RequestedBy, r.NeededAtUtc FROM MES.FVN_ComponentRequest r
@@ -309,9 +312,12 @@ WHERE SiteCode = @SiteCode AND PlanProductionLineCode = @A AND IsActive = 1", si
                 if (supplierCache.TryGetValue(key, out v)) return v;
                 DataRow r = TryRow(@"SELECT TOP (1) ISNULL(sup.SupplierName, ISNULL(NULLIF(lot.SupplierCode, N''), ps.SupplierCode)) AS SupplierName
 FROM MES.FVN_MaterialLot lot
-OUTER APPLY (SELECT TOP (1) s.SupplierCode FROM MES.FVN_ComponentPackSpec s
-             WHERE s.SiteCode = lot.SiteCode AND s.PartNo = lot.PartNo AND s.IsActive = 1 AND NULLIF(s.SupplierCode, N'') IS NOT NULL
-             ORDER BY s.SupplierCode) ps
+OUTER APPLY (SELECT TOP (1) s.SupplierCode FROM MES.FVN_PackagingSpec s
+             WHERE s.SiteCode = lot.SiteCode AND s.PartNo = lot.PartNo AND s.LabelCategory='COMPONENT'
+               AND s.IsActive = 1 AND NULLIF(s.SupplierCode, N'') IS NOT NULL
+               AND s.EffectiveFromUtc<=SYSUTCDATETIME()
+               AND (s.EffectiveToUtc IS NULL OR s.EffectiveToUtc>SYSUTCDATETIME())
+             ORDER BY s.EffectiveFromUtc DESC,s.PackagingSpecId DESC) ps
 LEFT JOIN IFS.FVN_Supplier sup ON sup.SupplierCode = ISNULL(NULLIF(lot.SupplierCode, N''), ps.SupplierCode)
 WHERE lot.SiteCode = @SiteCode AND lot.PartNo = @A AND lot.LotNo = @B", site, part, lot);
                 v = r != null ? Str(r["SupplierName"]) : string.Empty;

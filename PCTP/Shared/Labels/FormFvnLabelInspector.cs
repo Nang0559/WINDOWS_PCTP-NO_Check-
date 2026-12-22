@@ -113,8 +113,8 @@ namespace PCTP.Shared.Labels
             splitOff.Panel2.Controls.Add(_gridContents);
             tabOffline.Controls.Add(splitOff);
 
-            // Tab 2: Online ResolveV1
-            var tabOnline = new XtraTabPage { Text = "Resolve Online (v1)" };
+            // Tab 2: Current ResolveV1 lifecycle API; this is not a legacy QR parser.
+            var tabOnline = new XtraTabPage { Text = "Resolve Online (API)" };
             var onlineLayout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 3 };
             onlineLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 150));
             onlineLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 55));

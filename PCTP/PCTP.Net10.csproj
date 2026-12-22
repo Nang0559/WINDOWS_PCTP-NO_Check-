@@ -426,7 +426,7 @@
     <Compile Include="Shared\Labels\FvnLabelCodec.cs" />
     <Compile Include="Shared\Labels\LabelSheetPagination.cs" />
     <Compile Include="Shared\Labels\FvnLabelPrintModel.cs" />
-    <Compile Include="Shared\Labels\FvnLabelPrintRouter.cs" />
+    <Compile Include="Shared\Labels\FvnLabelBatchValidator.cs" />
     <Compile Include="Shared\Labels\FvnLabelPrintTable.cs" />
     <Compile Include="Shared\Labels\HandlingUnitLabelData.cs" />
     <Compile Include="Shared\Labels\FvnLabelIssuer.cs" />

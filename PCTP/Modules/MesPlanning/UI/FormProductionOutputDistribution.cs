@@ -29,7 +29,7 @@ namespace PCTP.Modules.MesPlanning.UI
             public long RuleId;
             public int DestinationSlotId;
             public int QtyPerCarton;
-            public int QtyPerPallet;
+            public int? QtyPerPallet;
             public override string ToString() { return Text; }
         }
 
@@ -382,7 +382,7 @@ namespace PCTP.Modules.MesPlanning.UI
             var destinations = _service.GetOutputDestinationCandidates(_productionLotId, customerNo, catalogNo);
             foreach (DataRow row in destinations.Rows)
             {
-                int rowPerPallet = row["QtyPerPallet"] == DBNull.Value ? 0 : Convert.ToInt32(row["QtyPerPallet"]);
+                int? rowPerPallet = row["QtyPerPallet"] == DBNull.Value ? (int?)null : Convert.ToInt32(row["QtyPerPallet"]);
                 _destination.Properties.Items.Add(new Choice
                 {
                     CustomerNo = customerNo,

@@ -40,13 +40,13 @@ namespace PCTP.Modules.MesPlanning
         }
 
         /// <summary>
-        /// Resolve a Pallet QR to all carton HUs, or a standalone Carton QR to that one HU.
+        /// Resolve a pallet QR to its carton HUs, or a standalone carton QR to that one HU.
         /// This is display-only; receipt posting re-queries the package inside its transaction.
         /// </summary>
-        public DataTable GetPalletCartonsForReceiving(string palletQr)
+        public DataTable GetHandlingUnitCartonsForReceiving(string handlingUnitQr)
         {
-            if (string.IsNullOrWhiteSpace(palletQr))
-                throw new ArgumentException("Quét tem Pallet trước khi tải danh sách HU.", nameof(palletQr));
+            if (string.IsNullOrWhiteSpace(handlingUnitQr))
+                throw new ArgumentException("Quét QR pallet hoặc thùng trước khi tải danh sách HU.", nameof(handlingUnitQr));
 
             using (ActiveSiteStore.UseSite(_siteCode, "WAREHOUSE.RECEIPT"))
             {
@@ -57,7 +57,8 @@ namespace PCTP.Modules.MesPlanning
                     DataTable cartons = _db.ExecuteStoredProcedure(_uow.Connection, _uow.Transaction,
                         "MES.usp_FVN_ProductionOutput_PalletCartonsForReceipt",
                         new SqlParameter("@SiteCode", SqlDbType.NVarChar, 30) { Value = _siteCode },
-                        new SqlParameter("@PalletQr", SqlDbType.NVarChar, PCTP.Shared.Labels.FvnLabelCodec.MaxQrLength) { Value = palletQr.Trim() });
+                        // @PalletQr is the stable SQL 393 parameter name; its value may identify a carton HU.
+                        new SqlParameter("@PalletQr", SqlDbType.NVarChar, PCTP.Shared.Labels.FvnLabelCodec.MaxQrLength) { Value = handlingUnitQr.Trim() });
                     DemandRowsWarehouseScope(cartons, "VIEW");
                     _uow.Commit();
                     return cartons;
@@ -74,10 +75,10 @@ namespace PCTP.Modules.MesPlanning
         /// Active A0 and Rack-Slot candidates inside the exact FG warehouse assigned at production handover.
         /// The QR may identify either a pallet or a standalone carton-only package.
         /// </summary>
-        public DataTable GetPalletReceivingSlots(string palletQr)
+        public DataTable GetHandlingUnitReceivingSlots(string handlingUnitQr)
         {
-            if (string.IsNullOrWhiteSpace(palletQr))
-                throw new ArgumentException("Quét tem Pallet trước khi tải vị trí nhận.", nameof(palletQr));
+            if (string.IsNullOrWhiteSpace(handlingUnitQr))
+                throw new ArgumentException("Quét QR pallet hoặc thùng trước khi tải vị trí nhận.", nameof(handlingUnitQr));
 
             using (ActiveSiteStore.UseSite(_siteCode, "WAREHOUSE.RECEIPT"))
             {
@@ -88,7 +89,8 @@ namespace PCTP.Modules.MesPlanning
                     DataTable slots = _db.ExecuteStoredProcedure(_uow.Connection, _uow.Transaction,
                         "MES.usp_FVN_ProductionOutput_ReceivingSlots",
                         new SqlParameter("@SiteCode", SqlDbType.NVarChar, 30) { Value = _siteCode },
-                        new SqlParameter("@PalletQr", SqlDbType.NVarChar, PCTP.Shared.Labels.FvnLabelCodec.MaxQrLength) { Value = palletQr.Trim() });
+                        // Keep the migration 393 SQL parameter as a compatibility adapter.
+                        new SqlParameter("@PalletQr", SqlDbType.NVarChar, PCTP.Shared.Labels.FvnLabelCodec.MaxQrLength) { Value = handlingUnitQr.Trim() });
                     DemandRowsWarehouseScope(slots, "VIEW");
                     if (!slots.Columns.Contains("IsA0") || !slots.Columns.Contains("SlotId"))
                         throw new InvalidOperationException("Danh sách vị trí nhận thiếu SlotId/IsA0; từ chối hiển thị.");
@@ -104,14 +106,14 @@ namespace PCTP.Modules.MesPlanning
         }
 
         /// <summary>
-        /// Receive every pending carton HU belonging to a Pallet QR, or one carton HU by its own QR.
+        /// Receive every pending carton HU belonging to a pallet QR, or one carton HU by its own QR.
         /// All carton MOVE entries, receipt completion records and HU lifecycle transitions
-        /// execute under one UnitOfWork transaction; one failure rolls back the whole Pallet.
+        /// execute under one UnitOfWork transaction; one failure rolls back the whole request.
         /// </summary>
-        public DataTable ReceivePallet(string palletQr, int targetSlotId, string actorCode, string idempotencyKey)
+        public DataTable ReceiveHandlingUnit(string handlingUnitQr, int targetSlotId, string actorCode, string idempotencyKey)
         {
-            if (string.IsNullOrWhiteSpace(palletQr))
-                throw new ArgumentException("QR Pallet là bắt buộc.", nameof(palletQr));
+            if (string.IsNullOrWhiteSpace(handlingUnitQr))
+                throw new ArgumentException("QR pallet hoặc thùng là bắt buộc.", nameof(handlingUnitQr));
             if (targetSlotId <= 0)
                 throw new ArgumentOutOfRangeException(nameof(targetSlotId), "Phải chọn A0 hoặc Rack-Slot FG.");
             if (string.IsNullOrWhiteSpace(actorCode))
@@ -128,10 +130,10 @@ namespace PCTP.Modules.MesPlanning
                     DataTable cartons = _db.ExecuteStoredProcedure(_uow.Connection, _uow.Transaction,
                         "MES.usp_FVN_ProductionOutput_PalletCartonsForReceipt",
                         new SqlParameter("@SiteCode", SqlDbType.NVarChar, 30) { Value = _siteCode },
-                        new SqlParameter("@PalletQr", SqlDbType.NVarChar, PCTP.Shared.Labels.FvnLabelCodec.MaxQrLength) { Value = palletQr.Trim() });
+                        new SqlParameter("@PalletQr", SqlDbType.NVarChar, PCTP.Shared.Labels.FvnLabelCodec.MaxQrLength) { Value = handlingUnitQr.Trim() });
                     DemandRowsWarehouseScope(cartons, "CONFIRM");
                     if (cartons.Rows.Count == 0)
-                        throw new InvalidOperationException("Pallet chưa có tem HU nào được sinh.");
+                        throw new InvalidOperationException("QR chưa phân giải được HU carton nào để nhận kho.");
 
                     int receivedCount = 0;
                     int alreadyReceivedCount = 0;
@@ -172,7 +174,7 @@ namespace PCTP.Modules.MesPlanning
                                 new SqlParameter("@TargetSlotId", SqlDbType.Int) { Value = targetSlotId })
                             : _db.ExecuteStoredProcedure(_uow.Connection, _uow.Transaction, claimProcedure,
                                 new SqlParameter("@SiteCode", SqlDbType.NVarChar, 30) { Value = _siteCode },
-                                new SqlParameter("@VoucherOrPalletQr", SqlDbType.NVarChar, PCTP.Shared.Labels.FvnLabelCodec.MaxQrLength) { Value = palletQr.Trim() },
+                                new SqlParameter("@VoucherOrPalletQr", SqlDbType.NVarChar, PCTP.Shared.Labels.FvnLabelCodec.MaxQrLength) { Value = handlingUnitQr.Trim() },
                                 new SqlParameter("@CartonQr", SqlDbType.NVarChar, PCTP.Shared.Labels.FvnLabelCodec.MaxQrLength) { Value = cartonQr },
                                 new SqlParameter("@ReceiveQty", SqlDbType.Decimal) { Precision = 19, Scale = 6, Value = remaining },
                                 new SqlParameter("@ActorCode", SqlDbType.NVarChar, 100) { Value = actorCode.Trim() },
@@ -213,7 +215,7 @@ namespace PCTP.Modules.MesPlanning
                         decimal wipAvailable = _wipBalance.GetWipAvailableQuantity(lot, sourceSlotId);
                         if (wipAvailable < remaining)
                             throw new InvalidOperationException("WIP tại Slot nguồn " + sourceSlotId
-                                + " chỉ còn " + wipAvailable.ToString("N3") + ", không đủ nhận Pallet.");
+                                + " chỉ còn " + wipAvailable.ToString("N3") + ", không đủ nhận HU.");
 
                         long inventoryTransactionId = _balance.Post(new StockLedgerEntry
                         {
@@ -254,6 +256,7 @@ namespace PCTP.Modules.MesPlanning
                     _uow.Commit();
 
                     var result = new DataTable();
+                    // Legacy result column name retained for callers that consume this DataTable schema.
                     result.Columns.Add("PalletQr", typeof(string));
                     result.Columns.Add("TotalCartons", typeof(int));
                     result.Columns.Add("ReceivedCartons", typeof(int));
@@ -261,7 +264,7 @@ namespace PCTP.Modules.MesPlanning
                     result.Columns.Add("ReceivedQty", typeof(decimal));
                     result.Columns.Add("FirstReceiptId", typeof(long));
                     result.Columns.Add("LastInventoryTransactionId", typeof(long));
-                    result.Rows.Add(palletQr.Trim(), cartons.Rows.Count, receivedCount,
+                    result.Rows.Add(handlingUnitQr.Trim(), cartons.Rows.Count, receivedCount,
                         alreadyReceivedCount, totalQty, firstReceiptId, lastInventoryTransactionId);
                     return result;
                 }

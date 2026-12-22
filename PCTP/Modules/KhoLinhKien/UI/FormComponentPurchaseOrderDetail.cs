@@ -145,7 +145,7 @@ namespace PCTP.Modules.KhoLinhKien.UI
             var packSpec = new SimpleButton { Text="QUY CÁCH ĐÓNG GÓI", Width=190, Height=32,
                 Enabled=_status==ComponentPoStatus.Draft || _status==ComponentPoStatus.Validated,
                 ToolTip="Khai báo số lượng/thùng trước khi phát hành PO. Sau phát hành, số HU đã cấp không tự thay đổi." };
-            packSpec.Click += (s,e) => { using(var form=new FormComponentPackSpec(_site)) form.ShowDialog(this); Reload(); };
+            packSpec.Click += (s,e) => { using(var form=new PCTP.Shared.Labels.FormFvnPackagingSpec(_site)) form.ShowDialog(this); Reload(); };
             var issue = new SimpleButton { Text="PHÁT HÀNH TEM HU", Width=170, Height=32,
                 Enabled=_status==ComponentPoStatus.Released || _status==ComponentPoStatus.PartiallyReceived,
                 ToolTip="Tạo HU chờ nhận (có LabelId, QR v3) cho phần tem còn thiếu của PO đã phát hành. Chưa in; bấm IN BỘ TEM để in 16 tem/A4." };

@@ -39,18 +39,28 @@ namespace PCTP.QC.Tests
         }
 
         [Fact]
-        public void ReceivingUiScansOnlyOnePalletAndDoesNotRequireIndividualHuQrOrQuantity()
+        public void ReceivingUiScansPalletOrCartonQrWithoutExtraQrOrQuantity()
         {
             string form = Source("FormProductionOutputWarehouseReceiving.source.cs");
-            Assert.Contains("_service.GetPalletCartonsForReceiving(_palletQr.Text.Trim())", form);
-            Assert.Contains("_service.ReceivePallet(_palletQr.Text.Trim(), targetSlotId, Actor, _attemptKey)", form);
-            Assert.Contains("_service.GetPalletReceivingSlots(_palletQr.Text.Trim())", form);
+            Assert.Contains("_service.GetHandlingUnitCartonsForReceiving(_handlingUnitQr.Text.Trim())", form);
+            Assert.Contains("_service.ReceiveHandlingUnit(_handlingUnitQr.Text.Trim(), targetSlotId, Actor, _attemptKey)", form);
+            Assert.Contains("_service.GetHandlingUnitReceivingSlots(_handlingUnitQr.Text.Trim())", form);
             Assert.Contains("_useA0.Checked = true", form);
-            Assert.Contains("ReceivePallet(string palletQr, int targetSlotId", Source("ProductionOutputReceivingService.source.cs"));
-            Assert.Contains("QUÉT 1 TEM PALLET", form);
-            Assert.Contains("NHẬN TOÀN BỘ PALLET VÀ CÁC HU", form);
+            Assert.Contains("ReceiveHandlingUnit(string handlingUnitQr, int targetSlotId", Source("ProductionOutputReceivingService.source.cs"));
+            Assert.Contains("Quét QR pallet hoặc QR thùng FVN v3", form);
             Assert.DoesNotContain("_cartonQr", form);
             Assert.DoesNotContain("_receiveQty", form);
+        }
+
+        [Fact]
+        public void Migration393ResolvesDirectCartonQrAndKeepsReceiptLifecycle()
+        {
+            string migration = Source("393_MES_ProductionOutputCartonOnlyWithoutPallet.sql");
+            Assert.Contains("h.QrPayload=@PalletQr", migration);
+            Assert.Contains("MES.usp_FVN_ProductionOutput_ReceiptClaimCartonOnly", migration);
+            Assert.Contains("MES.usp_FVN_ProductionOutput_ReceiptComplete", Source("ProductionOutputReceivingService.source.cs"));
+            Assert.Contains("MES.FVN_ProductionOutputCarton", migration);
+            Assert.Contains("DistributionLineId=v.DistributionLineId", migration);
         }
 
         [Fact]
@@ -58,7 +68,7 @@ namespace PCTP.QC.Tests
         {
             string service = Source("ProductionOutputReceivingService.source.cs");
             string sql = Source("333_production_output_pallet_atomic_receiving.sql");
-            Assert.Contains("public DataTable ReceivePallet(", service);
+            Assert.Contains("public DataTable ReceiveHandlingUnit(", service);
             Assert.Contains("MES.usp_FVN_ProductionOutput_PalletCartonsForReceipt", service);
             Assert.Contains("MES.usp_FVN_ProductionOutput_ReceiptClaim", service);
             Assert.Contains("MES.usp_FVN_ProductionOutput_ReceiptComplete", service);
@@ -189,10 +199,10 @@ namespace PCTP.QC.Tests
         public void ExistingWarehouseProgressScreenProvidesTheRoutedFgReceivingFlow()
         {
             string form = Source("FormNhapKhoTienTrinh.source.cs");
-            Assert.Contains("QUÉT TEM PALLET – NHẬN FG", form);
+            Assert.Contains("QUÉT QR PALLET / THÙNG – NHẬN FG", form);
             Assert.Contains("FormProductionOutputWarehouseReceiving", form);
             Assert.Contains("BuildWarehouseScopedUi()", form);
-            Assert.Contains("All users use the same production handover and Pallet/HU receiving flow.", form);
+            Assert.Contains("All users use the same production handover and pallet/carton HU receiving flow.", form);
             Assert.DoesNotContain("Quét nhập (luồng cũ)", form);
             Assert.DoesNotContain("MoFormScanNhap", form);
         }

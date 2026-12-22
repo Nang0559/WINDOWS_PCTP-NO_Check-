@@ -50,3 +50,75 @@ Phần ghi nhận ban đầu ở mục này đã được thay thế bởi cập
 - `dotnet build .\PCTP\PCTP.Net10.csproj -c Release --no-restore -m:1 /nodeReuse:false`: **thành công**, 0 lỗi, 2 cảnh báo (MSB3539, DX1000).
 - `dotnet test .\PCTP.QC.Tests\PCTP.QC.Tests.csproj -c Release --no-restore`: **không chạy được**, NU1301 khi truy cập `https://api.nuget.org/v3/index.json` bị môi trường chặn. Test project là `PCTP.QC.Tests`; các test nguồn cho pallet/no-pallet, thùng lẻ và 16 tem/A4 có trong repo nhưng chưa có runtime pass.
 - Nghiệm thu sau khi SQL 393 được cài trên DB test: (1) có QtyPerPallet thì package/QR PALLET cũ vẫn nhận bình thường; (2) thiếu QtyPerPallet thì chỉ có CARTON LabelId/HU, không có dòng pallet; (3) thử Qty lẻ để xác nhận carton cuối mang đúng số lượng còn lại; (4) in A4 đúng 16 tem, kiểm tra 15/16/17 và từ trang 2; (5) quét trực tiếp QR thùng CARTON vào nhận kho, xác nhận MOVE/ReceiptComplete một lần, không đòi QR phiếu/pallet và không ghi MOVE trùng khi retry.
+
+## 2026-12-21 — Dọn legacy Tem/HU ở tầng ứng dụng
+
+### Bảng rà soát legacy
+
+| Nhóm | Phát hiện | Xử lý |
+|---|---|---|
+| (a) Dọn an toàn | `FormProductionOutputDistribution.Choice.QtyPerPallet` biến NULL thành `0`, khiến model App biểu diễn thiếu pallet bằng sentinel số. | Đổi sang `int?`, giữ DBNull qua load/save; policy kiểm tra `HasValue` và mode CARTON vẫn ghi DBNull. Không còn dùng 0 làm quy cách giả. |
+| (a) Dọn an toàn | `FvnLabelPrintRouter` trả nhánh `Legacy` dù chuẩn tem cấm fallback; caller PO hiện tại chỉ từ chối route đó, không in qua mẫu cũ. | Bỏ router/enum legacy, thay bằng `FvnLabelBatchValidator.DemandFvnV3`; QR lỗi, rỗng hoặc batch trộn đều bị từ chối trước khi mở report. Cập nhật unit-test source theo fail-closed. |
+| (a) Dọn an toàn | API/handler nhận kho trong App tên `GetPallet...`, `ReceivePallet`, `LoadPallet`, `_palletQr` dù hỗ trợ quét trực tiếp carton. | Đổi tên sang HandlingUnit/QR ở service và UI; cập nhật source contract tests và launcher nhận kho. Transaction, KhoCore MOVE và `ReceiptComplete` không đổi. |
+| (b) Giữ adapter | SQL 393 giữ tên tham số `@PalletQr`/`@VoucherOrPalletQr`; DataTable kết quả App còn cột `PalletQr`. | Giữ nguyên vì là contract với SQL/projection hiện hành và caller cũ; App truyền generic `handlingUnitQr`, QR có thể là pallet hoặc carton. Không sửa migration 393. |
+| (b) Giữ adapter | `usp_FVN_Label_ResolveV1` trong inspector. | Giữ vì V1 là tên/version của resolver API, không phải QR grammar v1; đổi nhãn tab thành “Resolve Online (API)” để không gây nhầm. Parser offline vẫn chỉ chấp nhận FVN v3 và thông báo QR cũ bị từ chối. |
+| (b) Giữ adapter | Migration 393 lưu bản PackagePlan/PackageBuild legacy để gọi cho PALLET/FULL/SINGLE; voucher/pallet rows lịch sử vẫn cần đọc và nhận. | Giữ nguyên để bảo toàn đơn/lô pallet cũ; nhánh CARTON mới không gọi allocator pallet và không tạo dòng pallet. |
+| (c) Chờ DB/runtime | Contract cột/kết quả của migration 393, quyền SQL, trigger lifecycle và thứ tự 392 → 393 chưa được chạy trên DB test trong phiên này. | Chưa đổi SQL/view/procedure và chưa kết luận tích hợp runtime. Cần nghiệm thu DB test theo checklist dưới đây trước triển khai. |
+| (c) Không đổi trong phạm vi | Layout A4 component là cấu hình 4 × 4 bắt buộc; report FVN tổng quát A5 và DevExpress/license build settings không phải legacy CARTON-only. | Giữ nguyên layout 16 tem/A4 và không sửa cấu hình DX1000/MSB3539. |
+
+### File đã sửa/thêm
+
+- `PCTP/Modules/MesPlanning/OutputLabelModePolicy.cs` — nhận `int?` cho QtyPerPallet.
+- `PCTP/Modules/MesPlanning/UI/FormProductionOutputDistribution.cs` — giữ NULL trong model CARTON-only.
+- `PCTP/Modules/MesPlanning/ProductionOutputReceivingService.cs`, `PCTP/Modules/MesPlanning/UI/FormProductionOutputWarehouseReceiving.cs`, `PCTP/Modules/NhapKho/FormNhapKhoTienTrinh.cs` — tên API/UI nhận kho tổng quát theo QR HU.
+- `PCTP/Shared/Labels/FormFvnLabelInspector.cs` — làm rõ ResolveV1 là API online, không phải parser QR cũ.
+- `PCTP/Shared/Labels/FvnLabelPrintRouter.cs` và test cũ được gỡ; thêm `PCTP/Shared/Labels/FvnLabelBatchValidator.cs` và `PCTP.QC.Tests/FvnLabelBatchValidatorTests.cs`.
+- Cập nhật `PCTP/Modules/KhoLinhKien/ComponentPoLabelPrint.cs`, `PCTP/PCTP.Net10.csproj`, `PCTP.QC.Tests/PCTP.QC.Tests.csproj` và các source contract test nhận kho/pallet tùy chọn.
+- Không sửa SQL trong lượt này; migration 392, 393 và dữ liệu pallet lịch sử giữ nguyên.
+
+### Kiểm tra và nghiệm thu còn lại
+
+- `dotnet build .\PCTP\PCTP.Net10.csproj -c Release --no-restore -m:1 /nodeReuse:false`: thành công, 0 lỗi; vẫn có MSB3539 (`BaseIntermediateOutputPath`) và DX1000 (license evaluation). Không thay đổi cấu hình hai cảnh báo này.
+- `dotnet test .\PCTP.QC.Tests\PCTP.QC.Tests.csproj -c Release --no-restore -m:1 /nodeReuse:false`: chưa chạy được, NU1301 vì sandbox không truy cập `api.nuget.org:443`; test source cập nhật nhưng chưa có runtime pass.
+- Nghiệm thu trên DB test: chạy migrations 392 → 393; thử PALLET cũ và CARTON-only; in 16 tem/A4 đủ trang; thử 17+ tem để xác nhận tràn trang; quét QR thùng nhận kho và xác nhận đúng MOVE/ReceiptComplete, lifecycle HU và không có bút toán trùng. Chưa chạy SQL/renderer thực tế trong lượt này.
+
+## 2026-12-22 — Đồng bộ reader quy cách linh kiện với migration 392
+
+### Xung đột migration/nghiệp vụ đã xử lý
+
+- Migration 392 đã chuyển phát hành tem PO sang `MES.FVN_PackagingSpec`, nhưng các read model App cho nhận PO, kiểm tra quy cách PO, phiếu linh kiện, xử lý HU, chia LOT và top-up vẫn đọc `MES.FVN_ComponentPackSpec`. Chúng có thể hiển thị hoặc áp dụng pack qty/NCC khác với quy cách dùng để phát hành tem.
+- Chuyển các reader đó sang `MES.FVN_PackagingSpec`, lọc `LabelCategory='COMPONENT'`, trạng thái active và khoảng hiệu lực. Các luồng theo PO ưu tiên quy cách đúng NCC rồi mới fallback quy cách chung; các luồng LOT không gắn PO chọn spec hiệu lực mới nhất.
+- Chuyển các điểm mở form quy cách từ PO/menu sang `FormFvnPackagingSpec`, để thao tác người dùng sửa master chuẩn thay vì cập nhật bảng legacy.
+- `MES.FVN_ComponentPackSpec` và importer Bravo vẫn được giữ cho import/đối chiếu dữ liệu legacy. Các reader nghiệp vụ đã rà soát không còn truy vấn trực tiếp bảng này.
+- Không sửa migration 391/392/393, không thay dữ liệu pallet cũ và không đổi transaction KhoCore, ReceiptComplete, `@PalletQr` hoặc cột kết quả `PalletQr`. Không cần migration mới cho thay đổi reader App này.
+
+### File đã sửa trong lượt này
+
+- `PCTP/Modules/NhapKho/ComponentReceiving/ComponentReceivingQuery.cs`
+- `PCTP/Modules/KhoLinhKien/ComponentPoStatus.cs`
+- `PCTP/Modules/KhoLinhKien/ComponentSlipPrinter.cs`
+- `PCTP/Modules/MesPlanning/HandlingUnitOperationService.cs`
+- `PCTP/Modules/MesPlanning/LotAllocationService.cs`
+- `PCTP/Modules/MesPlanning/UI/FormXuatLinhKienSanXuat.cs`
+- `PCTP/Modules/KhoLinhKien/UI/FormComponentPurchaseOrderDetail.cs`
+- `PCTP/Shell/Main_APP.Menu.cs`
+
+### P2/rủi ro còn lại
+
+- Migration 393 và các SQL procedure/read model chưa được thực thi trên DB test; build không xác nhận schema/runtime hoặc tính nguyên tử MOVE + ReceiptComplete.
+- Chưa xác minh DB thật đã backfill đầy đủ `FVN_PackagingSpec` theo supplier/category/effective dates trước khi 392 được áp dụng.
+- Snapshot PackageSpec code/version trên mọi loại HU, nghiệm thu in 16 tem/A4 và boundary API độc lập của FVN Label Service vẫn cần rà soát/kiểm thử riêng.
+- Adapter `@PalletQr` và cột `PalletQr` được giữ có chủ ý cho tương thích. Không thay đổi PALLET lịch sử.
+
+### Kết quả build/test offline
+
+- `dotnet build --no-restore` tại root: **thất bại ở solution aggregate** vì solution tham chiếu `PCTP/PCTP.csproj` không tồn tại và `PCTP.QC.Tests` gặp `NU1301` khi truy cập NuGet offline.
+- `dotnet build .\PCTP\PCTP.Net10.csproj --no-restore`: **thành công, 0 lỗi**; ghi nhận đúng hai warning chưa xử lý: `MSB3539` (`BaseIntermediateOutputPath`) và `DX1000` (DevExpress license evaluation).
+- `dotnet test .\PCTP.QC.Tests\PCTP.QC.Tests.csproj --no-restore`: **không chạy được**, `NU1301` do không truy cập `api.nuget.org:443`; test project là `PCTP.QC.Tests`.
+
+### Checklist DB test
+
+1. Xác nhận migration ledger và dữ liệu `FVN_PackagingSpec` sau migration 392: đúng Site/PartNo/COMPONENT, NCC riêng/chung, UnitsPerCarton và khoảng hiệu lực; kiểm tra PO thiếu spec bị fail-closed.
+2. Chạy 393 sau 392 trên DB cô lập; xác nhận CARTON-only tạo carton HU/LabelId, không tạo pallet giả, trong khi pallet cũ vẫn resolve/nhận bình thường.
+3. Nhận kho carton QR và kiểm tra KhoCore MOVE + ReceiptComplete chỉ ghi một lần khi retry; giữ nguyên lifecycle và đối soát tồn.
+4. Nghiệm thu tem 16/A4 với số lượng 15, 16, 17 và nhiều trang; kiểm tra QR, LOT, Qty/Uom.
