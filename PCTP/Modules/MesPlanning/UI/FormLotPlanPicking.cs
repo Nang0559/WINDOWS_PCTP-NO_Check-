@@ -1,10 +1,11 @@
-using DevExpress.XtraEditors;
+﻿using DevExpress.XtraEditors;
 using DevExpress.XtraGrid;
 using DevExpress.XtraGrid.Views.Grid;
 using DevExpress.XtraTab;
 using PCTP.Infrastructure.Security;
 using PCTP.Modules.KhoLinhKien;
 using PCTP.Shared.Labels;
+using PCTP.Shared.MesControls;
 using System;
 using System.Data;
 using System.Data.SqlClient;
@@ -21,8 +22,8 @@ namespace PCTP.Modules.MesPlanning.UI
     {
         private const string Function = "MES.COMPONENT_ISSUE";
         private readonly IComponentDemandService _service = new ComponentDemandService(new ComponentDemandRepository());
-        private readonly TextEdit _site = new TextEdit { Width = 80 };
-        private readonly TextEdit _part = new TextEdit { Width = 160 };
+        private readonly FvnSiteLookupEdit _site = new FvnSiteLookupEdit { Width = 100, SyncActiveSite = false };
+        private readonly FvnPartLookupEdit _part = new FvnPartLookupEdit { Width = 260 };
         private readonly SpinEdit _qty = new SpinEdit { Width = 90 };
         private readonly ComboBoxEdit _source = new ComboBoxEdit { Width = 170 };
         private readonly TextEdit _ref = new TextEdit { Width = 130 };
@@ -42,7 +43,14 @@ namespace PCTP.Modules.MesPlanning.UI
             StartPosition = FormStartPosition.CenterParent;
             _source.Properties.Items.AddRange(new[] { "MANUAL", "PRODUCTION_REQUEST", "ORDER", "COMPONENT_SALE" });
             _source.Properties.TextEditStyle = DevExpress.XtraEditors.Controls.TextEditStyles.DisableTextEditor;
-            _site.Text = site; _part.Text = partNo; _qty.Value = qty; _source.Text = demandSource; _ref.Text = demandRef;
+            _qty.Value = qty; _source.Text = demandSource; _ref.Text = demandRef;
+            _site.SiteChanged += (s, e) => LoadParts(null);
+            Load += (s, e) =>
+            {
+                _site.LoadForFunction(Function, false, site);
+                if (_site.SiteCount == 0) _status.Text = "Không có Site trong phạm vi MES.COMPONENT_ISSUE.";
+                else LoadParts(partNo);
+            };
 
             var top = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 68, Padding = new Padding(6) };
             Field(top, "Site", _site); Field(top, "Mã linh kiện", _part); Field(top, "SL cần", _qty);
@@ -74,25 +82,75 @@ namespace PCTP.Modules.MesPlanning.UI
             };
         }
 
-        private new string Site() { return (_site.Text ?? string.Empty).Trim().ToUpperInvariant(); }
+        private string SelectedSite() { return (_site.SiteCode ?? string.Empty).Trim().ToUpperInvariant(); }
+
+        private void LoadParts(string preferred)
+        {
+            if (SelectedSite().Length == 0) { _part.LoadFrom(null); return; }
+            int count;
+            try
+            {
+                var choices = new DataTable();
+                using (var cn = new SqlConnection(PCTP.ClassSQL.SQLPROVIDER.GetConfiguredConnection()))
+                using (var cmd = new SqlCommand(@"
+SELECT ip.PartNo, ip.Description, ip.UnitMeas, ip.PartStatus,
+       ISNULL(st.AvailableQty, 0) AS AvailableQty, ISNULL(st.AvailableLots, N'') AS AvailableLots
+FROM IFS.FVN_InventoryPart ip
+OUTER APPLY (
+    SELECT SUM(b.OnHandQty - b.ReservedQty) AS AvailableQty,
+           STUFF((SELECT TOP (3) N', ' + x.LotNo
+                    FROM MES.FVN_InventoryBalance bx
+                    JOIN MES.FVN_MaterialLot x ON x.MaterialLotId=bx.MaterialLotId
+                    JOIN MES.vw_FVN_LocationArea ax ON ax.SiteCode=bx.SiteCode AND ax.LocationNo=bx.LocationNo AND ax.AreaCode='PART' AND ax.AreaCount=1
+                   WHERE bx.SiteCode=ip.SiteCode AND bx.PartNo=ip.PartNo AND bx.OnHandQty>bx.ReservedQty
+                   ORDER BY x.LotNo FOR XML PATH(N''),TYPE).value('.', 'nvarchar(500)'), 1, 2, N'') AS AvailableLots
+    FROM MES.FVN_InventoryBalance b
+    JOIN MES.vw_FVN_LocationArea a ON a.SiteCode=b.SiteCode AND a.LocationNo=b.LocationNo AND a.AreaCode='PART' AND a.AreaCount=1
+    WHERE b.SiteCode=ip.SiteCode AND b.PartNo=ip.PartNo
+) st
+WHERE ip.SiteCode=@Site
+ORDER BY ip.PartNo;", cn))
+                {
+                    cmd.Parameters.Add("@Site", SqlDbType.NVarChar, 30).Value = SelectedSite();
+                    using (var da = new SqlDataAdapter(cmd)) da.Fill(choices);
+                }
+                count = _part.LoadFrom(choices);
+            }
+            catch
+            {
+                count = _part.Load(SelectedSite());
+            }
+            if (!string.IsNullOrWhiteSpace(preferred)) _part.Code = preferred;
+            if (count == 0 && _part.LastError.Length > 0) _status.Text = "Không tải được danh mục linh kiện: " + _part.LastError;
+        }
 
         private void CreatePlan()
         {
             if (_planId > 0) throw new InvalidOperationException("Đang có kế hoạch mở: hoàn tất hoặc hủy trước.");
-            if (Site().Length == 0 || string.IsNullOrWhiteSpace(_part.Text) || _qty.Value <= 0)
-                throw new InvalidOperationException("Nhập Site, mã linh kiện và SL cần > 0.");
-            AuthorizationGuard.DemandScope(Function, "SITE", Site(), Site());
-            DataTable plan = LotAllocationService.CreatePlan(Site(), "COMPONENT", _part.Text.Trim(), _qty.Value, _source.Text,
+            if (SelectedSite().Length == 0 || !_part.IsKnownCode || string.IsNullOrWhiteSpace(_part.Code) || _qty.Value <= 0)
+                throw new InvalidOperationException("Chọn Site hợp lệ, mã linh kiện thuộc Site và SL cần > 0.");
+            ValidateDemandSource();
+            AuthorizationGuard.DemandScope(Function, "SITE", SelectedSite(), SelectedSite());
+            DataTable plan = LotAllocationService.CreatePlan(SelectedSite(), "COMPONENT", _part.Code, _qty.Value, _source.Text,
                 string.IsNullOrWhiteSpace(_ref.Text) ? null : _ref.Text.Trim(), null, "LOTPLAN-" + Guid.NewGuid().ToString("N"));
             if (plan.Rows.Count == 0) throw new InvalidOperationException("Không lập được kế hoạch.");
             _planId = Convert.ToInt64(plan.Rows[0]["LotPlanId"]);
-            _planSite = Site();
+            _planSite = SelectedSite();
             Show(_lines, plan);
             decimal shortage = Convert.ToDecimal(plan.Rows[0]["ShortageQty"]);
             _status.Text = "Kế hoạch #" + _planId + (shortage > 0
                 ? " — THIẾU " + shortage.ToString("#,##0.###") + ", không hoàn tất được. Hủy và giảm SL nếu cần xuất phần có."
                 : " — lấy LOT theo thứ tự LineSeq.");
             _scan.Focus();
+        }
+
+        private void ValidateDemandSource()
+        {
+            string source = (_source.Text ?? string.Empty).Trim().ToUpperInvariant();
+            if (source != "MANUAL" && source != "PRODUCTION_REQUEST" && source != "ORDER" && source != "COMPONENT_SALE")
+                throw new InvalidOperationException("Chọn nguồn chuẩn bị hàng: MANUAL (FIFO), PRODUCTION_REQUEST, ORDER hoặc COMPONENT_SALE.");
+            if (source != "MANUAL" && string.IsNullOrWhiteSpace(_ref.Text))
+                throw new InvalidOperationException("Nguồn " + source + " cần có số yêu cầu / CORQ trong ô Số chứng từ.");
         }
 
         private void Scan()
@@ -110,6 +168,7 @@ namespace PCTP.Modules.MesPlanning.UI
         private void Finish()
         {
             if (_planId <= 0) throw new InvalidOperationException("Chưa lập kế hoạch.");
+            if (SelectedSite() != _planSite) throw new InvalidOperationException("Site hiện tại không khớp Site của kế hoạch đang mở.");
             string template = PCTP.Shared.Labels.FvnLabelCatalog.CartonCode;
             string result = LotAllocationService.Finish(_planId, _planSite, template, LabelLayoutStore.GetVersion(template),
                 draft => ComponentTemLabelPrinter.PrintDraftOnly(this, _service, _planSite, draft, "In tem ghép"));
@@ -130,8 +189,8 @@ namespace PCTP.Modules.MesPlanning.UI
         /// <summary>Kế hoạch đã ra tem kết quả nhưng không xuất nữa: hủy để tem được tách/ghép và cấp cho kế hoạch khác.</summary>
         private void ReleaseResult()
         {
-            if (Site().Length == 0) throw new InvalidOperationException("Nhập Site trước.");
-            AuthorizationGuard.DemandActionAndScope(Function, "CONFIRM", "SITE", Site(), Site());
+            if (SelectedSite().Length == 0) throw new InvalidOperationException("Nhập Site trước.");
+            AuthorizationGuard.DemandActionAndScope(Function, "CONFIRM", "SITE", SelectedSite(), SelectedSite());
             string input = (XtraInputBox.Show("Quét tem kết quả hoặc nhập số kế hoạch:", "Nhả tem kết quả", string.Empty) ?? string.Empty)
                 .Trim().TrimStart('#');
             if (input.Length == 0) return;
@@ -144,12 +203,12 @@ namespace PCTP.Modules.MesPlanning.UI
                 "FROM MES.FVN_LotPlan p WHERE p.SiteCode=@Site AND p.Kind='COMPONENT' AND p.PlanStatus='LINKED' " +
                 "AND (p.ResultQr=@Input OR CONVERT(nvarchar(20),p.LotPlanId)=@Input)", cn))
             {
-                da.SelectCommand.Parameters.Add("@Site", SqlDbType.NVarChar, 30).Value = Site();
+                da.SelectCommand.Parameters.Add("@Site", SqlDbType.NVarChar, 30).Value = SelectedSite();
                 da.SelectCommand.Parameters.Add("@Input", SqlDbType.NVarChar, 120).Value = input;
                 da.Fill(found);
             }
             if (found.Rows.Count == 0)
-                throw new InvalidOperationException("Không thấy kế hoạch linh kiện đã ra tem kết quả khớp \"" + input + "\" tại Site " + Site() + ".");
+                throw new InvalidOperationException("Không thấy kế hoạch linh kiện đã ra tem kết quả khớp \"" + input + "\" tại Site " + SelectedSite() + ".");
 
             // Một tem có thể là kết quả của nhiều kế hoạch cũ; chỉ xét kế hoạch còn đang giữ.
             DataRow[] held = found.Select("Held = true");
@@ -170,7 +229,7 @@ namespace PCTP.Modules.MesPlanning.UI
 
         private void Reconcile()
         {
-            AuthorizationGuard.DemandScope(Function, "SITE", Site(), Site());
+            AuthorizationGuard.DemandScope(Function, "SITE", SelectedSite(), SelectedSite());
             Show(_recon, Query("SELECT PartNo,LotNo,StockQty AS [Tồn LOT],TemQty AS [SL trên tem],DiffQty AS [Lệch]," +
                 "ActiveTem AS [Tem hiệu lực],PrintOverdueTem AS [Tem chờ in >24h] FROM MES.vw_FVN_LotStockVsTem " +
                 "WHERE Kind='COMPONENT' AND SiteCode=@Site AND (@Part=N'' OR PartNo=@Part) AND (DiffQty<>0 OR PrintOverdueTem>0) " +
@@ -190,8 +249,8 @@ namespace PCTP.Modules.MesPlanning.UI
             using (var da = new SqlDataAdapter(sql, cn))
             {
                 da.SelectCommand.Parameters.Add("@Plan", SqlDbType.BigInt).Value = planId;
-                da.SelectCommand.Parameters.Add("@Site", SqlDbType.NVarChar, 30).Value = Site();
-                da.SelectCommand.Parameters.Add("@Part", SqlDbType.NVarChar, 100).Value = (_part.Text ?? string.Empty).Trim();
+                da.SelectCommand.Parameters.Add("@Site", SqlDbType.NVarChar, 30).Value = SelectedSite();
+                da.SelectCommand.Parameters.Add("@Part", SqlDbType.NVarChar, 100).Value = _part.Code;
                 da.Fill(table);
             }
             return table;

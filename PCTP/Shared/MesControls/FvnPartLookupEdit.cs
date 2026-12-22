@@ -122,6 +122,8 @@ namespace PCTP.Shared.MesControls
                 if (_view.Columns.Contains("Description")) Properties.View.Columns.AddVisible("Description", "Mô tả");
                 if (_view.Columns.Contains("UnitMeas")) Properties.View.Columns.AddVisible("UnitMeas", "ĐVT");
                 if (_view.Columns.Contains("PartStatus")) Properties.View.Columns.AddVisible("PartStatus", "Trạng thái");
+                if (_view.Columns.Contains("AvailableQty")) Properties.View.Columns.AddVisible("AvailableQty", "Tồn khả dụng");
+                if (_view.Columns.Contains("AvailableLots")) Properties.View.Columns.AddVisible("AvailableLots", "LOT đang có tồn");
                 string stored = FvnLookupModel.Find(_view, CodeColumn, wanted);
                 EditValue = stored != null ? (object)stored : (_allowEmpty ? (object)string.Empty : null);
             }

@@ -67,22 +67,30 @@ namespace PCTP
                 Text = "Linh kiện PART",
                 Expanded = true
             };
-            _menuLinhKien.Elements.Add(CreateFlowItem(ModuleFlowCatalog.LinhKien));
+            var partOverview = new AccordionControlElement(ElementStyle.Group) { Name = "menuLinhKienOverview", Text = "Tổng quan & điều hành", Expanded = true };
+            partOverview.Elements.Add(CreateFlowItem(ModuleFlowCatalog.LinhKien));
+            _menuLinhKien.Elements.Add(partOverview);
             // Màn hình dựng từ layout đã duyệt (Bravo style); có nút Upload Excel PO. Chuột phải để khai báo dữ liệu / layout.
-            _menuLinhKien.Elements.Add(CreateMenuItem("menuPhieuDatHangLinhKienUi", "Đặt hàng linh kiện (Upload PO)", OpenPhieuDatHangLinhKienUi));
+            var partInbound = new AccordionControlElement(ElementStyle.Group) { Name = "menuLinhKienInbound", Text = "Đặt hàng & nhập kho", Expanded = true };
+            partInbound.Elements.Add(CreateMenuItem("menuPhieuDatHangLinhKienUi", "Đặt hàng linh kiện (Upload PO)", OpenPhieuDatHangLinhKienUi));
             // "Map Slot kho ↔ MES Location (IFS)" thuộc nhóm "Thiết lập master (IFS & Map)".
-            _menuLinhKien.Elements.Add(CreateMenuItem("menuNhanLinhKien", "Kiểm kê hàng về (QR)", OpenNhanLinhKien));
-            _menuLinhKien.Elements.Add(CreateMenuItem("menuKhoLinhKien", "Điều hành linh kiện MES (PO / Nhận hàng / Thùng / Tồn kho)", OpenKhoLinhKien));
+            partInbound.Elements.Add(CreateMenuItem("menuNhanLinhKien", "Kiểm kê hàng về (QR)", OpenNhanLinhKien));
+            partOverview.Elements.Add(CreateMenuItem("menuKhoLinhKien", "Điều hành linh kiện MES (PO / Nhận hàng / Thùng / Tồn kho)", OpenKhoLinhKien));
             // Vòng đời HU linh kiện dùng chung HandlingUnitOperationService; tách riêng điểm vào khỏi menu HU thành phẩm.
             // Cùng một khuôn menu cho cả hai kho (Tách / Ghép / Vòng đời); khác nhau chỉ ở mã quyền HU.COMPONENT.* và QR FVN|.
-            _menuLinhKien.Elements.Add(CreateHuLifecycleGroup(PCTP.Shared.HuDomain.Component));
-            _menuLinhKien.Elements.Add(CreateMenuItem("menuChungTuYeuCauLinhKien", "Chứng từ kho linh kiện (cấp NO_TRACK / bổ sung / trả thừa)", OpenChungTuYeuCauLinhKien));
-            _menuLinhKien.Elements.Add(CreateMenuItem("menuYeuCauXuatLinhKien", "Yêu cầu / Xuất linh kiện PART → WIP", OpenYeuCauXuatLinhKien));
-            _menuLinhKien.Elements.Add(CreateMenuItem("menuSoanTheoLot", "Soạn linh kiện theo LOT (FIFO)", OpenSoanTheoLot));
-            _menuLinhKien.Elements.Add(CreateMenuItem("menuCorqQueue", "Yêu cầu xuất PART theo đơn khách (CORQ)", OpenCorqQueue));
-            _menuLinhKien.Elements.Add(CreateMenuItem("menuCorqIssue", "Quét xuất PART → FG theo đơn khách", OpenCorqIssue));
+            _menuLinhKien.Elements.Add(partInbound);
+            var partPreparation = new AccordionControlElement(ElementStyle.Group) { Name = "menuLinhKienPreparation", Text = "Chuẩn bị & cấp phát", Expanded = true };
+            partPreparation.Elements.Add(CreateHuLifecycleGroup(PCTP.Shared.HuDomain.Component));
+            partPreparation.Elements.Add(CreateMenuItem("menuChungTuYeuCauLinhKien", "Chứng từ kho linh kiện (cấp NO_TRACK / bổ sung / trả thừa)", OpenChungTuYeuCauLinhKien));
+            partPreparation.Elements.Add(CreateMenuItem("menuSoanTheoLot", "Soạn linh kiện theo LOT (FIFO)", OpenSoanTheoLot));
+            partPreparation.Elements.Add(CreateMenuItem("menuYeuCauXuatLinhKien", "Yêu cầu / Xuất linh kiện PART → WIP", OpenYeuCauXuatLinhKien));
+            partPreparation.Elements.Add(CreateMenuItem("menuCorqQueue", "Yêu cầu xuất PART theo đơn khách (CORQ)", OpenCorqQueue));
+            partPreparation.Elements.Add(CreateMenuItem("menuCorqIssue", "Quét xuất PART → FG theo đơn khách", OpenCorqIssue));
+            _menuLinhKien.Elements.Add(partPreparation);
+            var partTrace = new AccordionControlElement(ElementStyle.Group) { Name = "menuLinhKienTrace", Text = "Truy xuất & giám sát", Expanded = false };
             // Control Tower / Điều hành linh kiện được thêm ở AddMesBomNavigation (kiểm quyền riêng từng mục).
-            _menuLinhKien.Elements.Add(CreateMenuItem("menuBcTruyXuatLinhKien", "Truy xuất linh kiện / LOT sản xuất", OpenBaoCaoTruyXuatLinhKien));
+            partTrace.Elements.Add(CreateMenuItem("menuBcTruyXuatLinhKien", "Truy xuất linh kiện / LOT sản xuất", OpenBaoCaoTruyXuatLinhKien));
+            _menuLinhKien.Elements.Add(partTrace);
 
             // ══ ĐƠN HÀNG KHÁCH HÀNG: upload tách khỏi phiếu giao hàng, có RBAC riêng ══════════════
             _menuDonHangKhachHang = new AccordionControlElement(ElementStyle.Group)

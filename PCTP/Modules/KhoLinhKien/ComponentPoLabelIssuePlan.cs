@@ -57,7 +57,19 @@ namespace PCTP.Modules.KhoLinhKien
             var t = new DataTable();
             t.Columns.Add("LabelId", typeof(string));
             t.Columns.Add("QrPayload", typeof(string));
-            foreach (FvnIssuedLabel l in labels) t.Rows.Add(l.Snapshot.LabelId, l.QrText);
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            foreach (FvnIssuedLabel l in labels)
+            {
+                if (l == null || l.Snapshot == null || string.IsNullOrWhiteSpace(l.Snapshot.LabelId) || string.IsNullOrWhiteSpace(l.QrText))
+                    throw new InvalidOperationException("Kế hoạch tem có LabelId hoặc QR rỗng; không gửi bảng phát hành.");
+                FvnLabelSnapshot qrSnapshot; string error;
+                if (!FvnLabelCodec.TryDecode(l.QrText, out qrSnapshot, out error) ||
+                    !string.Equals(qrSnapshot.LabelId, l.Snapshot.LabelId, StringComparison.Ordinal))
+                    throw new InvalidOperationException("QR không mang đúng LabelId của chính dòng kế hoạch " + l.Snapshot.LabelId + ": " + (error ?? "LabelId không khớp."));
+                if (!seen.Add(l.Snapshot.LabelId))
+                    throw new InvalidOperationException("Kế hoạch phát hành chứa LabelId trùng: " + l.Snapshot.LabelId + ".");
+                t.Rows.Add(l.Snapshot.LabelId, l.QrText);
+            }
             return t;
         }
 

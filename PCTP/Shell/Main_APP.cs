@@ -623,7 +623,9 @@ namespace PCTP
             AddMesMenuItem(_menuSanXuat, "menuMesProductionFlow", "MES Control Tower - Dòng chảy sản xuất",
                 "MES.PRODUCTION_FLOW", () => new FormMesProductionControlTower());
             // Dòng chảy linh kiện thuộc nhóm "Linh kiện PART" (cùng nhóm với Quản lý linh kiện MES), không thuộc "Sản xuất MES".
-            AddMesMenuItem(_menuLinhKien ?? _menuSanXuat, "menuMesComponentFlow", "MES Control Tower - Dòng chảy linh kiện",
+            AccordionControlElement componentTrace = _menuLinhKien == null ? _menuSanXuat : _menuLinhKien.Elements
+                .Cast<AccordionControlElement>().FirstOrDefault(x => x.Name == "menuLinhKienTrace") ?? _menuLinhKien;
+            AddMesMenuItem(componentTrace, "menuMesComponentFlow", "MES Control Tower - Dòng chảy linh kiện",
                 "WAREHOUSE.COMPONENT_STOCK", () => new FormMesComponentControlTower());
             // Kho thành phẩm: 2 màn hình chỉ đọc, quyền riêng SHIPPING.FG_TOWER (migration 087).
             // Thuộc module Kho thành phẩm; không gộp vào nhóm kiểm kê chung.

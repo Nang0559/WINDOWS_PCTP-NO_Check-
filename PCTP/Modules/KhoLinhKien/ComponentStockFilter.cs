@@ -65,11 +65,10 @@ JOIN dbo.FVN_Warehouse w ON w.SiteCode = r.SiteCode AND w.WarehouseId = r.Wareho
 OUTER APPLY (SELECT MIN(c.SupplierCode) AS SupplierCode
                FROM MES.FVN_ComponentLot c
               WHERE c.MaterialLotId = ml.MaterialLotId AND c.Status <> 'CANCELLED') cl
--- 234: số tem = số thùng còn hàng của LOT (tem nhận + tem con sau tách / tem đích sau ghép), không đếm tem đã VOID hoặc đã dùng hết.
+-- Count HU rows directly: migration 380 may remove vw_FVN_ComponentTemStatus.
 OUTER APPLY (SELECT COUNT(*) AS TemCount
-               FROM MES.vw_FVN_ComponentTemStatus t
-              WHERE t.MaterialLotId = ml.MaterialLotId AND t.HandlingUnitStatus <> 'VOID'
-                AND t.PartNotIssuedQty + t.WipRemainingQty > 0) tc
+               FROM MES.FVN_HandlingUnit hu
+              WHERE hu.MaterialLotId = ml.MaterialLotId AND hu.HandlingUnitStatus <> 'VOID') tc
 OUTER APPLY (SELECT STUFF((SELECT DISTINCT N', ' + h2.PurchaseOrderNo
                              FROM MES.FVN_ComponentLot c2
                              JOIN MES.FVN_ComponentPurchaseOrderLine l2 ON l2.PurchaseOrderLineId = c2.PurchaseOrderLineId

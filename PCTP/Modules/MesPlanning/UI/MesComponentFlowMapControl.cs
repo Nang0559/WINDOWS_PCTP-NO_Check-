@@ -4,7 +4,7 @@ namespace PCTP.Modules.MesPlanning.UI
 {
     /// <summary>
     /// Sơ đồ "Quy trình &amp; luồng dữ liệu quản lý linh kiện MES" 6 cột:
-    /// Upload PO → Tem thùng / pallet → Nhập kho → Tiếp nhận yêu cầu → Xuất linh kiện → Tồn theo LotNo &amp; toàn nhà máy.
+    /// Upload PO → Tem thùng / pallet → Nhập kho → Soạn hàng FIFO → Tiếp nhận yêu cầu → Xuất linh kiện → Tồn theo LotNo &amp; toàn nhà máy.
     /// Khóa ô lệnh: upload, validate, release, print, receive, stock, transfer, issue, wipmove, trace, qc, request, pack, other.
     /// Khóa nhãn: draft, validated, released, partial, received, closed, issued, stockctl.
     /// Ô qc / pack / other chưa có bảng dữ liệu trong schema nên luôn ở trạng thái không thao tác được.
@@ -25,7 +25,7 @@ namespace PCTP.Modules.MesPlanning.UI
             AddLane("UPLOAD PO LINH KIỆN", 0, 205);
             AddLane("PHÁT HÀNH TEM THÙNG / TEM PALLET", 205, 410);
             AddLane("NHẬP KHO LINH KIỆN", 410, 615);
-            AddLane("TIẾP NHẬN YÊU CẦU LINH KIỆN", 615, 900);
+            AddLane("CHUẨN BỊ & TIẾP NHẬN YÊU CẦU", 615, 900);
             AddLane("XUẤT LINH KIỆN", 900, 1090);
             AddLane("QUẢN LÝ TỒN THEO LOTNO & TỒN TOÀN NHÀ MÁY", 1090, MesFlowCanvasControl.CanvasWidth);
 
@@ -64,16 +64,17 @@ namespace PCTP.Modules.MesPlanning.UI
             AddConnector(false, 512, 298, 512, 308);
 
             // Cột 3 - Tiếp nhận yêu cầu
-            AddGroup(630, 56, 255, 330, "YÊU CẦU LINH KIỆN", "(Requests)");
-            AddNode("qc", "YÊU CẦU QC /\nKIỂM ĐỊNH", 645, 120, 225, 44, teal);
-            AddNote(648, 167, "Đạt chuẩn / Approved", false, note);
-            AddNode("request", "YÊU CẦU\nSẢN XUẤT", 645, 190, 225, 44, green);
-            AddNote(648, 237, "Theo BOM / Line", false, note);
-            AddNode("pack", "YÊU CẦU\nĐÓNG GÓI", 645, 260, 225, 44, orange);
-            AddNote(648, 307, "Vật liệu phụ trợ", false, note);
-            AddNode("other", "YÊU CẦU KHÁC\n(Bảo trì / R&D)", 645, 330, 225, 44, gray);
-            AddConnector(true, 594, 182, 630, 182);
-            AddConnector(true, 885, 182, 915, 182);
+            AddNode("pick", "SOẠN / CHUẨN BỊ HÀNG\nTHEO LOT FIFO", 645, 70, 225, 44, purple);
+            AddNote(648, 116, "Giữ hàng theo yêu cầu / CORQ", false, note);
+            AddConnector(true, 594, 182, 615, 182, 615, 92, 645, 92);
+            AddGroup(630, 145, 255, 245, "YÊU CẦU LINH KIỆN", "(Requests)");
+            AddNode("qc", "YÊU CẦU QC / KIỂM ĐỊNH", 645, 180, 225, 36, teal);
+            AddNode("request", "YÊU CẦU SẢN XUẤT", 645, 226, 225, 36, green);
+            AddNote(648, 264, "Theo BOM / Line", false, note);
+            AddNode("pack", "YÊU CẦU ĐÓNG GÓI", 645, 292, 225, 36, orange);
+            AddNode("other", "YÊU CẦU KHÁC (Bảo trì / R&D)", 645, 338, 225, 36, gray);
+            AddConnector(true, 870, 92, 890, 92, 890, 244, 900, 244);
+            AddConnector(true, 870, 244, 885, 244, 885, 182, 915, 182);
 
             // Cột 4 - Xuất linh kiện
             AddNode("issue", "XUẤT LINH KIỆN", 915, 160, 160, 44, teal);

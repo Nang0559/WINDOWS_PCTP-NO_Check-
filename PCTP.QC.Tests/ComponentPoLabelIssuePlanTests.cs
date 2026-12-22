@@ -76,6 +76,17 @@ public sealed class ComponentPoLabelIssuePlanTests
     }
 
     [Fact]
+    public void Label_qr_table_rejects_a_qr_mapped_to_another_plan_label_id()
+    {
+        var alloc = new FakeAllocator();
+        string id = alloc.Allocate("HN", "COMPONENT", "CARTON", "COMPPO-LINE:7:1", "a");
+        var labels = ComponentPoLabelIssuePlan.BuildLabels(new[] { Row(1, id) }, alloc, "u");
+        labels[0].Snapshot.LabelId = new Guid(99, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1).ToString("D");
+
+        Assert.Throws<InvalidOperationException>(() => ComponentPoLabelIssuePlan.ToLabelQrTable(labels));
+    }
+
+    [Fact]
     public void Reads_plan_result_set_of_migration_392()
     {
         var t = new DataTable();

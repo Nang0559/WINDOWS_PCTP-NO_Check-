@@ -42,6 +42,16 @@ namespace PCTP.Modules.KhoLinhKien
                 if (s.Contents == null || s.Contents.Count == 0)
                     throw new InvalidOperationException("Tem #" + index + " không có dòng LOT trong QR.");
 
+                string rowLabelId = Str(r, "LabelId");
+                if (rowLabelId.Length > 0 && !string.Equals(rowLabelId, s.LabelId, StringComparison.Ordinal))
+                    throw new InvalidOperationException("Tem #" + index + ": ComponentLot.LabelId khác LabelId nhúng trong QR.");
+                if (t.Columns.Contains("HandlingUnitLabelId"))
+                {
+                    string huLabelId = Str(r, "HandlingUnitLabelId");
+                    if (!string.Equals(huLabelId, s.LabelId, StringComparison.Ordinal))
+                        throw new InvalidOperationException("Tem #" + index + ": HandlingUnit.LabelId khác LabelId nhúng trong QR.");
+                }
+
                 // Chữ in phải khớp QR: lệch là lỗi, không in.
                 string rowPart = Str(r, "PartNo");
                 if (rowPart.Length > 0 && !string.Equals(rowPart, s.PartNo, StringComparison.OrdinalIgnoreCase))
