@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
   Runs FVN_PCTP migrations (05_MES/Migrations + 08_Security) one file at a time, in numeric order,
   against a COPY of the database, and stops at the first error.
@@ -47,10 +47,11 @@ param(
     # Files that are manual worksheets, not migrations. 142_ProfileMapping_Worksheet.sql is an explicit
     # initial-configuration worksheet (see its header) and must not run automatically.
     [string[]]$Exclude = @('142_ProfileMapping_Worksheet.sql'),
-    [string]$LogDir = (Join-Path $PSScriptRoot 'logs')
+    [string]$LogDir
 )
 
 $ErrorActionPreference = 'Stop'
+if ([string]::IsNullOrWhiteSpace($LogDir)) { $LogDir = Join-Path $PSScriptRoot 'logs' }
 $root = Split-Path $PSScriptRoot -Parent
 $folders = @('05_MES\Migrations', '08_Security')
 

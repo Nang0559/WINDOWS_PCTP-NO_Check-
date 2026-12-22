@@ -122,3 +122,50 @@ Phần ghi nhận ban đầu ở mục này đã được thay thế bởi cập
 2. Chạy 393 sau 392 trên DB cô lập; xác nhận CARTON-only tạo carton HU/LabelId, không tạo pallet giả, trong khi pallet cũ vẫn resolve/nhận bình thường.
 3. Nhận kho carton QR và kiểm tra KhoCore MOVE + ReceiptComplete chỉ ghi một lần khi retry; giữ nguyên lifecycle và đối soát tồn.
 4. Nghiệm thu tem 16/A4 với số lượng 15, 16, 17 và nhiều trang; kiểm tra QR, LOT, Qty/Uom.
+
+## 2026-12-22 — Tài liệu migration và diagnostics packaging 392/393
+
+### R4 — Hướng dẫn chuỗi và runner
+
+- Bổ sung hướng dẫn 391/392/393, prereq, tác động marker `QtyPerPallet` tạm của 391, cutover PO sang `FVN_PackagingSpec` ở 392 và CARTON-only sau 393 vào `SQL/FVN_PCTP/05_MES/Migrations/README.md`.
+- `Tools/Apply-MesMigrations.ps1` trước đây sort theo tên và không đọc migration ledger, nên có thể chạy lại 393 dù migration này tự từ chối version đã ghi nhận. Đổi sang sort numeric + suffix, bỏ file READONLY/PRECHECK, dừng khi có version trùng/không rõ và skip version đã có trong `MES.FVN_SchemaMigration`.
+- `SQL/FVN_PCTP/Tools/Run-MigrationChain.ps1` đã có numeric/suffix ordering, dry-run và ledger skip cho version đơn. Sửa lỗi `LogDir` default tham chiếu `$PSScriptRoot` quá sớm làm PowerShell 5.1 dừng ở bind tham số; runner vẫn báo duplicate version để người vận hành review, không tự suy diễn thứ tự giữa các migration trùng số.
+- Hai runner được lưu UTF-8 có BOM để Windows PowerShell 5.1 parse được thông báo tiếng Việt; nếu không, gọi `-File` trên file UTF-8 không BOM có thể giải mã chuỗi sai và làm parser fail.
+
+### R1 — Bảng reader/writer legacy và phân loại
+
+| File/Object | Cách dùng hiện tại | Phân loại / hành động |
+|---|---|---|
+| `ComponentPoStatus.cs` | PackQty và kiểm tra PO thiếu quy cách | Đã chuyển sang active/effective `FVN_PackagingSpec`, category COMPONENT và supplier-specific trước supplier chung. |
+| `ComponentSlipPrinter.cs` | Chọn supplier fallback từ quy cách | Đã chuyển sang `FVN_PackagingSpec` hiệu lực/category COMPONENT. |
+| `ComponentReceivingQuery.cs` | Hiển thị PackQty cho LOT PO | Đã chuyển sang UnitsPerCarton trong `FVN_PackagingSpec`, có filter supplier/effective dates. |
+| `HandlingUnitOperationService.cs` | Quy cách đóng gói cho operation HU | Đã chuyển reader sang UnitsPerCarton hiệu lực/category COMPONENT. |
+| `LotAllocationService.cs` | Chia LOT/kiểm pack qty | Đã chuyển reader sang UnitsPerCarton hiệu lực/category COMPONENT. |
+| `FormXuatLinhKienSanXuat.cs` | Quy cách thùng cho luồng top-up | Đã chuyển reader sang UnitsPerCarton hiệu lực/category COMPONENT. |
+| `ComponentPackSpec.cs` | CRUD/import Bravo trực tiếp trên bảng cũ | Giữ adapter/import để đối chiếu và nhập nguồn cũ; không xóa bảng hay writer. Cần chạy script reconciliation và duyệt dữ liệu DB test trước khi lập kế hoạch ngắt adapter. |
+
+- Tạo `SQL/FVN_PCTP/05_MES/Migrations/Diagnostics/392_PackagingSpec_Reconciliation_READONLY.sql`. Script đối chiếu từng source PackSpecId với bản ghi được migration 385 tạo, gồm supplier, category, UnitsPerCarton, UOM, MaxCloseQty, CartonsPerPallet và active flag; kết quả không ghi dữ liệu.
+- Reader PO ưu tiên đúng SupplierCode rồi fallback supplier chung. Các reader theo LOT không có PO context chọn spec COMPONENT active/effective mới nhất; xác nhận quy tắc này trên DB test với dữ liệu hiệu lực chồng lấn trước cutover hoàn toàn.
+
+### R3/R5 — Post-check sau 393
+
+- Tạo `SQL/FVN_PCTP/05_MES/Migrations/Diagnostics/393_CartonOnly_Postcheck_READONLY.sql`. Script báo trạng thái ledger và kiểm tra definition của Save/SaveWithLabels, PackagePlan/Build, print view, resolver nhận kho, slot resolver, worklist, receipt view và ReceiptClaimCartonOnly.
+- Script trả các dòng vi phạm nếu CARTON còn QtyPerPallet, voucher còn QR/LabelId, có PALLET row, hoặc carton thiếu liên kết trực tiếp DistributionLine. Không sửa dữ liệu/object và không thay đổi adapter `@PalletQr`.
+
+### File tạo/sửa trong lượt này
+
+- Sửa `SQL/FVN_PCTP/05_MES/Migrations/README.md`.
+- Sửa `SQL/FVN_PCTP/05_MES/Migrations/Tools/Apply-MesMigrations.ps1`.
+- Sửa `SQL/FVN_PCTP/Tools/Run-MigrationChain.ps1`.
+- Tạo `SQL/FVN_PCTP/05_MES/Migrations/Diagnostics/392_PackagingSpec_Reconciliation_READONLY.sql`.
+- Tạo `SQL/FVN_PCTP/05_MES/Migrations/Diagnostics/393_CartonOnly_Postcheck_READONLY.sql`.
+- Sửa `CHANGELOG_AI.md`.
+
+### Validation và checklist DB test
+
+- Chạy `dotnet build --no-restore` tại root: solution aggregate thất bại do `FVNMESSYS.sln` tham chiếu `PCTP/PCTP.csproj` không tồn tại và project test báo `NU1301` khi truy cập NuGet.
+- Chạy `dotnet build .\PCTP\PCTP.Net10.csproj --no-restore`: thành công, 0 lỗi; vẫn có `MSB3539` (`BaseIntermediateOutputPath`) và `DX1000` (DevExpress evaluation license).
+- `dotnet test .\PCTP.QC.Tests\PCTP.QC.Tests.csproj --no-restore`: chưa chạy được do `NU1301` / không truy cập `api.nuget.org:443`.
+- Checklist DB test: (1) chạy reconciliation 392 read-only và xử lý mọi `MISSING_385_CONVERSION`, `FIELD_DIFFERENCE`, `SOURCE_INVALID_OR_INCOMPLETE`; (2) xem dry-run runner và xác nhận chain theo số, không dùng `-Reapply`; (3) chạy migrations 391 → 392 → 393 theo ledger/prereq; (4) chạy 393 post-check, mong đợi các result set vi phạm rỗng và checks definition đều PASS; (5) thử CARTON-only không có voucher QR/LabelId/Pallet row và pallet lịch sử vẫn resolve/nhận; (6) giữ test nhận kho trong KhoCore/ReceiptComplete nguyên trạng; (7) nghiệm thu in 16 tem/A4 và trang tràn.
+- Dry-run runner đã thử không kết nối DB: `Apply-MesMigrations.ps1 -From 391 -To 393 -WhatIfOnly` liệt kê đúng 391, 392, 393; `Run-MigrationChain.ps1 -FromVersion 391 -ToVersion 393` cũng liệt kê đúng thứ tự. Không chạy `-Execute` và không chạy diagnostics trên DB trong lượt này.
+- Chưa chạy migration hay diagnostics trên DB thật/test trong lượt này.
