@@ -36,7 +36,9 @@ public sealed class WmsHelpMappingContractTests
         string viewer = Source("FormWmsHelp.source.cs");
 
         Assert.Contains("DisplayTitle", topic);
-        Assert.Contains("_topics.Items.Add(item.DisplayTitle)", viewer);
+        Assert.Contains("DisplayMember = nameof(WmsHelpTopic.DisplayTitle)", viewer);
+        Assert.Contains("_topics.Items.Add(item)", viewer);
+        Assert.Contains("override string ToString()", topic);
         Assert.Contains("Search_EditValueChanged", viewer);
         Assert.DoesNotContain("DisplayMember = \"WmsHelpTopic\"", viewer);
     }

@@ -41,7 +41,8 @@ internal sealed class FormWmsHelp : XtraForm
         _topics = new ListBoxControl
         {
             Dock = DockStyle.Fill,
-            HorizontalScrollbar = true
+            HorizontalScrollbar = true,
+            DisplayMember = nameof(WmsHelpTopic.DisplayTitle)
         };
         _topics.SelectedIndexChanged += Topics_SelectedIndexChanged;
         _search = new DevExpress.XtraEditors.TextEdit { Dock = DockStyle.Top, Height = 34 };
@@ -114,7 +115,7 @@ internal sealed class FormWmsHelp : XtraForm
 
         _allTopics = _service.GetAll();
         foreach (WmsHelpTopic item in _allTopics)
-            _topics.Items.Add(item.DisplayTitle);
+            _topics.Items.Add(item);
 
         SelectTopic(topic);
     }
@@ -137,7 +138,7 @@ internal sealed class FormWmsHelp : XtraForm
         try
         {
             _topics.Items.Clear();
-            foreach (WmsHelpTopic item in matches) _topics.Items.Add(item.DisplayTitle);
+            foreach (WmsHelpTopic item in matches) _topics.Items.Add(item);
             SelectTopicByKey(selectedKey);
         }
         finally { _topics.EndUpdate(); }
@@ -152,8 +153,7 @@ internal sealed class FormWmsHelp : XtraForm
     {
         for (int i = 0; i < _topics.Items.Count; i++)
         {
-            string title = Convert.ToString(_topics.Items[i]);
-            WmsHelpTopic item = _allTopics.FirstOrDefault(candidate => string.Equals(candidate.DisplayTitle, title, StringComparison.CurrentCultureIgnoreCase));
+            WmsHelpTopic item = _topics.Items[i] as WmsHelpTopic;
             if (item != null && string.Equals(item.Key, key, StringComparison.OrdinalIgnoreCase))
             {
                 _topics.SelectedIndex = i;
@@ -166,8 +166,7 @@ internal sealed class FormWmsHelp : XtraForm
 
     private WmsHelpTopic FindSelectedTopic()
     {
-        string title = Convert.ToString(_topics.SelectedItem);
-        return _allTopics.FirstOrDefault(item => string.Equals(item.DisplayTitle, title, StringComparison.CurrentCultureIgnoreCase));
+        return _topics.SelectedItem as WmsHelpTopic;
     }
 
     private void Render(WmsHelpTopic topic)

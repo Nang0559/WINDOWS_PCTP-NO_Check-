@@ -9,10 +9,25 @@ Các bài chi tiết: [MES production flow](mes-production-flow.md), [PART và c
 ## Chụp ảnh form
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\scripts\help\Capture-PctpWindow.ps1 `
-  -AppPath .\PCTP\bin-helpfinal\PCTP.exe `
-  -WindowTitle "MES CONTROL TOWER" `
-  -OutputPath .\docs\help\assets\mes-production-flow.png
+powershell -ExecutionPolicy Bypass -File .\tools\capture_help_ui.ps1 `
+  -ExePath .\PCTP\bin-helpverified\PCTP.exe `
+  -OutDir .\docs\help\assets
 ```
 
 Đăng nhập, mở đúng form, rồi nhấn Enter trong PowerShell. Chỉ gắn ảnh sau khi kiểm tra title/form, Site và dữ liệu hiển thị; che dữ liệu cá nhân/khách hàng trước khi commit. Ảnh dùng PNG native từ Win32 `PrintWindow`, không phóng đại bằng crop.
+
+## Chụp giao diện bằng công cụ có sẵn trên Windows
+
+Ảnh từng bài được đặt trong `docs/help/assets/` theo tên topic, ví dụ `mes-production-flow.png`, `mes-components.png`, `wms-components.png`. Help viewer tải ảnh tương ứng nếu file có trong output build; nếu thiếu, nó hiện hướng dẫn capture thay vì khung trống. Sau khi chụp, đổi tên PNG theo `ScreenshotFileName` trong `WmsHelpTopic` để viewer gắn tự động.
+
+Lệnh mặc định tự chọn `PCTP.exe` mới nhất trong `PCTP/bin-*`:
+
+```powershell
+.\tools\capture_help_ui.ps1
+```
+
+Hoặc chỉ định exe/output:
+
+```powershell
+.\tools\capture_help_ui.ps1 -ExePath .\PCTP\bin-helpverified\PCTP.exe -OutDir .\docs\help\assets
+```

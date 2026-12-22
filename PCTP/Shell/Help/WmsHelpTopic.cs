@@ -35,7 +35,7 @@ namespace PCTP.Shell.Help
         public string Title { get; private set; }
         public string Group { get { return GetGroup(Key); } }
         public string DisplayTitle { get { return "[" + GetShortGroup(Key) + "] " + Title; } }
-        public string ScreenshotFileName { get { return string.Empty; } }
+        public string ScreenshotFileName { get { return GetScreenshotFileName(Key); } }
         public string Purpose { get; private set; }
         public string Preconditions { get; private set; }
         public string Steps { get; private set; }
@@ -43,6 +43,27 @@ namespace PCTP.Shell.Help
         public string CommonErrors { get; private set; }
         public string Troubleshooting { get; private set; }
         public string Mermaid { get; private set; }
+
+        public override string ToString()
+        {
+            return DisplayTitle;
+        }
+
+        private static string GetScreenshotFileName(string key)
+        {
+            if (string.Equals(key, "MES.ProductionFlow", StringComparison.OrdinalIgnoreCase)) return "mes-production-flow.png";
+            if (string.Equals(key, "MES.Components", StringComparison.OrdinalIgnoreCase)) return "mes-components.png";
+            if (string.Equals(key, "MES.CORQ", StringComparison.OrdinalIgnoreCase)) return "mes-corq.png";
+            if (string.Equals(key, "MES.Planning", StringComparison.OrdinalIgnoreCase)) return "mes-planning.png";
+            if (string.Equals(key, "MES.Execution", StringComparison.OrdinalIgnoreCase)) return "mes-execution.png";
+            if (string.Equals(key, "MES.FinishedGoods", StringComparison.OrdinalIgnoreCase)) return "mes-finished-goods.png";
+            if (string.Equals(key, "WMS.Components", StringComparison.OrdinalIgnoreCase)) return "wms-components.png";
+            if (string.Equals(key, "WMS.Stocktake", StringComparison.OrdinalIgnoreCase)) return "wms-stocktake.png";
+            if (string.Equals(key, "WMS.Storage", StringComparison.OrdinalIgnoreCase)) return "wms-storage.png";
+            if (string.Equals(key, "GiaoHang.HVN", StringComparison.OrdinalIgnoreCase)) return "delivery-hvn-corq.png";
+            if (string.Equals(key, "Dashboard", StringComparison.OrdinalIgnoreCase)) return "wms-dashboard.png";
+            return string.Empty;
+        }
 
         private static string GetGroup(string key)
         {
