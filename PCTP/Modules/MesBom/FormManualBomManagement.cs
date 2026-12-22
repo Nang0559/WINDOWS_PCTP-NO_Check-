@@ -1,4 +1,4 @@
-using DevExpress.XtraEditors;
+﻿using DevExpress.XtraEditors;
 using DevExpress.XtraGrid;
 using DevExpress.XtraGrid.Views.Grid;
 using DevExpress.XtraTab;
@@ -12,6 +12,7 @@ using System.Linq;
 using System.Windows.Forms;
 using Newtonsoft.Json;
 using PCTP.Infrastructure.Security;
+using PCTP.Shared.MesControls;
 
 namespace PCTP.Modules.MesBom
 {
@@ -31,7 +32,7 @@ namespace PCTP.Modules.MesBom
         private readonly ComboBoxEdit _supply = new ComboBoxEdit();
         private readonly ComboBoxEdit _tracking = new ComboBoxEdit();
         private readonly GridControl _partsGrid = new GridControl();
-        private readonly GridView _partsView = new GridView();
+        private readonly GridView _partsView = FvnGridLocalizer.Attach(new GridView());
         private readonly TextEdit _parent = new TextEdit();
         private readonly TextEdit _previewParent = new TextEdit();
         private readonly TextEdit _revision = new TextEdit();
@@ -40,15 +41,15 @@ namespace PCTP.Modules.MesBom
         private readonly CheckEdit _hasEffectiveTo = new CheckEdit();
         private readonly DateEdit _effectiveTo = new DateEdit();
         private readonly GridControl _revisionGrid = new GridControl();
-        private readonly GridView _revisionView = new GridView();
+        private readonly GridView _revisionView = FvnGridLocalizer.Attach(new GridView());
         private readonly GridControl _linesGrid = new GridControl();
-        private readonly GridView _linesView = new GridView();
+        private readonly GridView _linesView = FvnGridLocalizer.Attach(new GridView());
         private readonly SpinEdit _plannedQty = new SpinEdit();
         private readonly DateEdit _asOf = new DateEdit();
         private readonly TextEdit _previewAlternate = new TextEdit();
         private readonly MemoEdit _preview = new MemoEdit();
         private readonly GridControl _demandGrid = new GridControl();
-        private readonly GridView _demandView = new GridView();
+        private readonly GridView _demandView = FvnGridLocalizer.Attach(new GridView());
         private long? _selectedRevisionId;
         private bool _loading;
 
@@ -219,7 +220,7 @@ namespace PCTP.Modules.MesBom
                     WHERE d.SiteCode=@Site ORDER BY h.PlanNo,l.[LineNo],x.NodeNo", cn))
                 {
                     da.SelectCommand.Parameters.Add("@Site", SqlDbType.NVarChar, 30).Value = SiteCode;
-                    var t = new DataTable(); da.Fill(t); _demandGrid.DataSource = t;
+                    var t = new DataTable(); da.Fill(t); _demandGrid.DataSource = t; FvnGridLocalizer.Apply(_demandView);
                 }
                 SetStatus("Đã tải demand MANUAL từ kế hoạch đã FIRM. Demand này chưa có tồn kho khả dụng và chưa được phép xuất WIP.", false);
             }
@@ -344,12 +345,12 @@ namespace PCTP.Modules.MesBom
                     using (var da = new SqlDataAdapter("SELECT SiteCode,PartNo,Description,UnitMeas,PartKind,SupplyMode,TrackingMode,IsActive FROM MES.FVN_ManualPart WHERE SiteCode=@Site ORDER BY PartNo", cn))
                     {
                         da.SelectCommand.Parameters.Add("@Site", SqlDbType.NVarChar, 30).Value = SiteCode;
-                        var t = new DataTable(); da.Fill(t); _partsGrid.DataSource = t;
+                        var t = new DataTable(); da.Fill(t); _partsGrid.DataSource = t; FvnGridLocalizer.Apply(_partsView);
                     }
                     using (var da = new SqlDataAdapter(@"SELECT ManualBomRevisionId,ParentPartNo,RevisionCode,AlternateNo,BomStatus,EffectiveFrom,EffectiveTo,ApprovedBy FROM MES.FVN_ManualBomRevision WHERE SiteCode=@Site ORDER BY ParentPartNo,EffectiveFrom DESC,RevisionCode", cn))
                     {
                         da.SelectCommand.Parameters.Add("@Site", SqlDbType.NVarChar, 30).Value = SiteCode;
-                        var t = new DataTable(); da.Fill(t); _revisionGrid.DataSource = t;
+                        var t = new DataTable(); da.Fill(t); _revisionGrid.DataSource = t; FvnGridLocalizer.Apply(_revisionView);
                     }
                 }
                 SetStatus("Đã tải Manual Part và BOM tại Site " + SiteCode + ".", false);
@@ -463,7 +464,7 @@ namespace PCTP.Modules.MesBom
                 using (var da = new SqlDataAdapter(@"SELECT LineNo,ComponentPartNo,QtyPer,UomCode,OperationNo,ScrapFactor FROM MES.FVN_ManualBomComponent WHERE ManualBomRevisionId=@Id ORDER BY LineNo", cn))
                 {
                     da.SelectCommand.Parameters.Add("@Id", SqlDbType.BigInt).Value = _selectedRevisionId.Value;
-                    var t = new DataTable(); da.Fill(t); _linesGrid.DataSource = t;
+                    var t = new DataTable(); da.Fill(t); _linesGrid.DataSource = t; FvnGridLocalizer.Apply(_linesView);
                 }
                 SetStatus("Đã nạp BOM #" + _selectedRevisionId + " (" + Convert.ToString(row["BomStatus"]) + ").", false);
             }

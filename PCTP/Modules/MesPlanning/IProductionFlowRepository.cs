@@ -7,6 +7,6 @@ namespace PCTP.Modules.MesPlanning
         DataTable GetDashboard(string siteCode, DateTime? fromDate, DateTime? toDate, string departmentScopeXml);
         DataTable GetExtra(string siteCode, DateTime? fromDate, DateTime? toDate);
         long GetChangeVersion();
-        DataTable GetComponentDemandLines(long productionPlanLineId);
+        DataTable GetComponentDemandLines(string siteCode, long productionPlanLineId);
     }
 }

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Data;
 using System.Data.SqlClient;
 using System.Configuration;
@@ -32,6 +32,18 @@ namespace PCTP.Modules.MesPlanning
                 cmd.Parameters.Add("@CreatedBy",SqlDbType.NVarChar,100).Value=user;
                 cn.Open(); using(var rd=cmd.ExecuteReader())
                 { if(!rd.Read()) throw new InvalidOperationException("Không nhận được mã yêu cầu linh kiện."); return Convert.ToInt64(rd["ComponentDemandId"]); }
+            }
+        }
+        public bool IsManualPlanLine(string siteCode,long planLineId)
+        {
+            using(var cn=new SqlConnection(_cs))
+            using(var cmd=new SqlCommand(@"DECLARE @Source varchar(8)='IFS'; IF COL_LENGTH(N'MES.FVN_ProductionPlanLine',N'ProductPartSource') IS NOT NULL EXEC sys.sp_executesql N'SELECT @Out=ProductPartSource FROM MES.FVN_ProductionPlanLine WHERE SiteCode=@Site AND ProductionPlanLineId=@Id;',N'@Site nvarchar(30),@Id bigint,@Out varchar(8) OUTPUT',@Site=@Site,@Id=@Id,@Out=@Source OUTPUT; SELECT @Source;",cn))
+            {
+                cmd.Parameters.Add("@Site",SqlDbType.NVarChar,30).Value=siteCode;
+                cmd.Parameters.Add("@Id",SqlDbType.BigInt).Value=planLineId;
+                cn.Open(); var source=cmd.ExecuteScalar();
+                if(source==null||source==DBNull.Value) throw new InvalidOperationException("Không tìm thấy dòng kế hoạch sản xuất.");
+                return string.Equals(Convert.ToString(source),"MANUAL",StringComparison.OrdinalIgnoreCase);
             }
         }
         public DataTable GetDemandLines(long planLineId)

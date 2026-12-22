@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Configuration;
 using System.Data;
 using System.Data.SqlClient;
@@ -8,6 +8,7 @@ namespace PCTP.Modules.MesPlanning
     public interface IComponentRequestRepository
     {
         DataTable Create(long productionPlanLineId, string requestedBy, DateTime? neededAtUtc, string note);
+        bool IsManualPlanLine(string siteCode, long productionPlanLineId);
         DataTable List(string siteCode, string status);
         DataTable GetLines(string siteCode, long componentRequestId);
         DataTable GetOpenRequestedByPlanLine(string siteCode, long productionPlanLineId);
@@ -39,6 +40,19 @@ namespace PCTP.Modules.MesPlanning
                 cmd.Parameters.Add("@NeededAtUtc", SqlDbType.DateTime2).Value = neededAtUtc.HasValue ? (object)neededAtUtc.Value : DBNull.Value;
                 cmd.Parameters.Add("@Note", SqlDbType.NVarChar, 500).Value = string.IsNullOrWhiteSpace(note) ? (object)DBNull.Value : note.Trim();
             });
+        }
+
+        public bool IsManualPlanLine(string siteCode,long productionPlanLineId)
+        {
+            using(var cn=new SqlConnection(_connectionString))
+            using(var cmd=new SqlCommand("DECLARE @Source varchar(8)='IFS'; IF COL_LENGTH(N'MES.FVN_ProductionPlanLine',N'ProductPartSource') IS NOT NULL EXEC sys.sp_executesql N'SELECT @Out=ProductPartSource FROM MES.FVN_ProductionPlanLine WHERE SiteCode=@Site AND ProductionPlanLineId=@Id;',N'@Site nvarchar(30),@Id bigint,@Out varchar(8) OUTPUT',@Site=@Site,@Id=@Id,@Out=@Source OUTPUT; SELECT @Source;",cn))
+            {
+                cmd.Parameters.Add("@Site",SqlDbType.NVarChar,30).Value=siteCode;
+                cmd.Parameters.Add("@Id",SqlDbType.BigInt).Value=productionPlanLineId;
+                cn.Open(); object source=cmd.ExecuteScalar();
+                if(source==null||source==DBNull.Value) throw new InvalidOperationException("Không tìm thấy dòng kế hoạch sản xuất.");
+                return string.Equals(Convert.ToString(source),"MANUAL",StringComparison.OrdinalIgnoreCase);
+            }
         }
 
         public DataTable List(string siteCode, string status)

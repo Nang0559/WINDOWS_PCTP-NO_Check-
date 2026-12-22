@@ -5,6 +5,7 @@ namespace PCTP.Modules.MesPlanning
     public interface IComponentDemandRepository
     {
         DataTable GetPlanLines(string siteCode);
+        bool IsManualPlanLine(string siteCode, long planLineId);
         long GenerateDemand(long planLineId,string user);
         DataTable GetDemandLines(long planLineId);
         DataTable GetPartLots(string site,string partNo,string areaCode);

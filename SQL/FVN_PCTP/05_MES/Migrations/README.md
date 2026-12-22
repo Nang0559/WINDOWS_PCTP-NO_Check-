@@ -1770,3 +1770,9 @@ GROUP BY C.LabelCategory ORDER BY C.LabelCategory;
 
 SELECT MigrationVersion,MigrationName FROM MES.FVN_SchemaMigration WHERE MigrationVersion IN('395','396','397','398','399','400','401') ORDER BY TRY_CONVERT(int,MigrationVersion);
 ```
+
+### Migration 402 — block MANUAL plan demand from shared request/review
+
+Apply after 401 and require migration 337. It adds SQL-side triggers on FVN_ComponentRequest and FVN_ComponentDemandReview to reject inserts/updates linked to a ProductPartSource='MANUAL' plan line. The application service also rejects MANUAL demand detail, review and reclassification before invoking the common IFS workflow. MANUAL BOM preview and its separate demand snapshot remain readable in the Manual BOM screen. No inventory, HU, receipt or IFS behavior changes.
+
+Apply with the batch-aware runner. Verify ledger 402, then on an isolated DB confirm an IFS plan can still open and submit a request review, while MANUAL plan request/review attempts fail with the explicit guard message. Do not test by inserting stock or request rows directly into production.

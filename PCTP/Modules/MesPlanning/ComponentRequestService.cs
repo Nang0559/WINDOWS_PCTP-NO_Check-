@@ -62,6 +62,7 @@ namespace PCTP.Modules.MesPlanning
             siteCode = Site(siteCode);
             AuthorizationGuard.DemandActionAndScope(Function, "CREATE", "SITE", siteCode, siteCode);
             if (productionPlanLineId <= 0) throw new ArgumentException("ProductionPlanLineId không hợp lệ.");
+            if (_repository.IsManualPlanLine(siteCode,productionPlanLineId)) throw new InvalidOperationException("Không thể mở request linh kiện cho kế hoạch MANUAL: demand snapshot chưa có tồn/LOT/HU và chưa hỗ trợ xuất WIP.");
             string actor = AuthorizationGuard.ActorCode;
             if (string.IsNullOrWhiteSpace(actor)) throw new ArgumentException("Thiếu người thao tác.");
             DateTime? neededUtc = neededAtLocal.HasValue ? (DateTime?)neededAtLocal.Value.ToUniversalTime() : null;
@@ -103,6 +104,7 @@ namespace PCTP.Modules.MesPlanning
             siteCode = Site(siteCode);
             AuthorizationGuard.DemandActionAndScope(Function, "CREATE", "SITE", siteCode, siteCode);
             if (productionPlanLineId <= 0) throw new ArgumentException("ProductionPlanLineId không hợp lệ.");
+            if (_repository.IsManualPlanLine(siteCode,productionPlanLineId)) throw new InvalidOperationException("Không thể phân loại lại demand MANUAL qua luồng IFS; dùng demand snapshot BOM MANUAL chỉ đọc.");
             string actor = AuthorizationGuard.ActorCode;
             if (string.IsNullOrWhiteSpace(actor)) throw new ArgumentException("Thiếu người thao tác.");
             return _repository.ReclassifyDemand(productionPlanLineId, actor.Trim(), apply);

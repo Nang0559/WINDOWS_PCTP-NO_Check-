@@ -17,7 +17,13 @@ namespace PCTP.Modules.MesPlanning
             if(string.IsNullOrWhiteSpace(user)) throw new ArgumentException("Thiếu người thao tác.");
             return _repo.GenerateDemand(id,user.Trim());
         }
-        public DataTable GetDemandLines(long id,string siteCode){AuthorizationGuard.DemandScope("MES.COMPONENT_DEMAND","SITE",siteCode,siteCode);return _repo.GetDemandLines(id);}
+        public DataTable GetDemandLines(long id,string siteCode)
+        {
+            AuthorizationGuard.DemandScope("MES.COMPONENT_DEMAND","SITE",siteCode,siteCode);
+            if(id<=0) throw new ArgumentException("ProductionPlanLineId không hợp lệ.");
+            if(_repo.IsManualPlanLine(siteCode,id)) throw new InvalidOperationException("Kế hoạch MANUAL chỉ có demand snapshot trong quản lý BOM MANUAL; chưa hỗ trợ request hoặc xuất kho.");
+            return _repo.GetDemandLines(id);
+        }
         public DataTable GetPartLots(string site,string part,string areaCode){AuthorizationGuard.DemandScope("MES.COMPONENT_ISSUE","SITE",site,site);return _repo.GetPartLots(site,part,areaCode);}
         public DataTable GetWipSlots(string site){AuthorizationGuard.DemandScope("MES.COMPONENT_ISSUE","SITE",site,site);return _repo.GetWipSlots(site);}
         public DataTable GetScannedLot(string site,string lotNo){AuthorizationGuard.DemandScope("MES.COMPONENT_ISSUE","SITE",site,site);return _repo.GetScannedLot(site,lotNo);}

@@ -1,5 +1,19 @@
 ﻿# CHANGELOG_AI
 
+## 2026-12-22 — Rà soát Sản xuất MES khớp Linh kiện PART
+
+- Rà source theo luồng BOM → kế hoạch/FIRM → demand/request → xuất kho/HU; ghi kết quả và checklist DB test tại `MES_PRODUCTION_PART_REVIEW.md`.
+- Luồng IFS đi qua common demand/request services và giữ cấp phát PART → WIP trong dịch vụ/procedure hiện hữu. Reader quy cách PART đã theo `FVN_PackagingSpec` category COMPONENT; WIP/FG và số liệu demand/stock vẫn cần xác minh dữ liệu/runtime trên DB test.
+- MANUAL Part/BOM (336/337) mới tạo preview và demand snapshot riêng; chưa có tồn/LOT/order/genealogy nội bộ và bị chặn tạo ProductionOrder. Cần nghiệm thu các màn dùng common demand procedures để chắc anchor MANUAL không bị hiểu là demand có thể request/issue.
+- Không sửa migration 386–394, KhoCore/ReceiptComplete, QR adapter/constraint hoặc SQL nghiệp vụ; không chạy DB. Đây là rà source, không phải UAT.
+## 2026-12-22 — MANUAL demand guard and production screen audit
+
+- Added application guards: common demand detail returns explicit MANUAL unsupported status; Control Tower demand panel is empty for MANUAL anchors; request review and BUY→MAKE reclassification reject MANUAL lines after Site-scoped source checks. Existing IFS paths are unchanged.
+- Added forward-only migration 402 to reject MANUAL plan inserts/updates at `FVN_ComponentRequest` and `FVN_ComponentDemandReview` SQL boundaries. Not applied to any DB.
+- Audit Matrix / decisions are in `MES_PRODUCTION_PART_REVIEW.md`. No files were deleted: only FormUploadKeHoachSanXuat had no internal caller/menu, but its public form remains for compatibility. No SQL was confirmed safe to isolate.
+- Standardized all four Manual BOM grids on `FvnGridLocalizer`. Source sweep of Sơ đồ chức năng, MES Control Tower, Kế hoạch sản xuất, Live Execution Console and BOM found no `MaterialLotId` SQL reference/dead view in those forms; the flow map is a canvas, not a grid.
+- `FVN_PackagingSpec` defines COMPONENT/WIP/FG and its screen counts categories. Source has COMPONENT production readers but no WIP/FG spec reader in production output/execution; kept that as an explicit gap pending Site data/DB test, with no guessed packaging policy.
+- Requested exact build `dotnet build .\\PCTP\\PCTP.Net10.csproj -c Release`: failed before compile because SourceLink could not write `obj-net10\\Release\\net10.0-windows\\PCTP.Net10.sourcelink.json` (Access denied), not because `PCTP.exe` was locked. Retry with `-p:EnableSourceLink=false` reached CSC but the existing ignored `obj-net10` denied writing `PCTP.dll`. Isolated `dotnet build .\\PCTP\\PCTP.Net10.csproj -c Release --no-restore -p:IntermediateOutputPath=obj-autofixcheck\\Release\\net10.0-windows\\ -p:OutDir=bin-autofixcheck\\` succeeded: 0 errors; existing MSB3539 and DX1000 warnings. SQL Server integration/UAT not run.
 ## 2026-12-21 — Review tem FVN v3
 
 ### Lệch chuẩn đã xác nhận

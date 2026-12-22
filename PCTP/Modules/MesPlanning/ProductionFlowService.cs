@@ -41,7 +41,7 @@ namespace PCTP.Modules.MesPlanning
             // Cùng phạm vi phòng ban với dashboard; ID dòng kế hoạch phải nằm trong tập dòng dashboard đã lọc theo phạm vi này.
             string scopeXml = BuildDepartmentScope(session, siteCode);
             EnsureLineInScope(session, siteCode, productionPlanLineId, scopeXml);
-            return _repository.GetComponentDemandLines(productionPlanLineId);
+            return _repository.GetComponentDemandLines(siteCode, productionPlanLineId);
         }
 
         public ProductionFlowScopeSummary GetScopeSummary(string siteCode)
