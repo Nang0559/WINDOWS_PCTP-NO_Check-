@@ -166,6 +166,9 @@ namespace PCTP.Modules.KhoLinhKien
             var service = new ComponentPoLabelService(new ComponentPoLabelRepository());
             service.IssueMissing(purchaseOrderId);
             DataTable labels = service.GetLabels(purchaseOrderId, false);
+            // Mã tem cho người vận hành được dựng từ dữ liệu PO hiện có; LabelId/QR vẫn là định danh nội bộ.
+            if (!labels.Columns.Contains("PurchaseOrderNo")) labels.Columns.Add("PurchaseOrderNo", typeof(string));
+            foreach (DataRow row in labels.Rows) row["PurchaseOrderNo"] = poNo ?? string.Empty;
             if (selectedComponentLotId.HasValue)
             {
                 DataTable selected = labels.Clone();

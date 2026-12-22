@@ -74,7 +74,7 @@ namespace PCTP.Modules.KhoLinhKien.UI
 
         // Tab 2 - Stock
         private readonly PCTP.Shared.MesControls.FvnSiteLookupEdit _site = new PCTP.Shared.MesControls.FvnSiteLookupEdit();
-        private readonly TextEdit _partNo = new TextEdit();
+        private readonly LookUpEdit _partNo = new LookUpEdit();
         private readonly TextEdit _lotNo = new TextEdit();
         private readonly TextEdit _slotText = new TextEdit();
         private readonly CheckEdit _includeZero = new CheckEdit();
@@ -83,6 +83,8 @@ namespace PCTP.Modules.KhoLinhKien.UI
         private readonly SimpleButton _btnToTransfer = new SimpleButton();
         private readonly SimpleButton _btnToTrace = new SimpleButton();
         private readonly SimpleButton _btnShowTems = new SimpleButton();
+        private readonly SimpleButton _btnHuLifecycle = new SimpleButton();
+        private readonly LabelControl _stockSummary = new LabelControl();
 
         // Tab 3 - Transfer
         private readonly LabelControl _xferSource = new LabelControl();
@@ -93,6 +95,14 @@ namespace PCTP.Modules.KhoLinhKien.UI
         private readonly SimpleButton _btnTransfer = new SimpleButton();
         private readonly GridControl _xferGrid = new GridControl();
         private readonly GridView _xferView = FvnGridLocalizer.Attach(new GridView());
+        private readonly PCTP.Shared.MesControls.FvnSiteLookupEdit _xferSite = new PCTP.Shared.MesControls.FvnSiteLookupEdit { SyncActiveSite = false };
+        private readonly TextEdit _xferPartFilter = new TextEdit();
+        private readonly TextEdit _xferLotFilter = new TextEdit();
+        private readonly GridControl _xferCandidatesGrid = new GridControl();
+        private readonly GridView _xferCandidatesView = FvnGridLocalizer.Attach(new GridView());
+        private SimpleButton _btnXferChooseSource;
+        private SimpleButton _btnXferRefreshHistory;
+        private SimpleButton _btnXferHistoryDetail;
         private DataRow _xferRow;
         private string _xferKey = Guid.NewGuid().ToString("N");
         private string _xferFingerprint = string.Empty;
@@ -105,6 +115,11 @@ namespace PCTP.Modules.KhoLinhKien.UI
         private readonly GridView _traceView = FvnGridLocalizer.Attach(new GridView());
 
         private XtraTabPage _tabPo, _tabReceipt, _tabStock, _tabTransfer, _tabIssue, _tabTrace, _tabFlow;
+        private readonly LabelControl _receiptContext = new LabelControl();
+        private readonly LabelControl _receiptPermission = new LabelControl();
+        private readonly TextEdit _receiptPoInput = new TextEdit();
+        private SimpleButton _btnReceiptOpenSelected;
+        private SimpleButton _btnReceiptReprint;
 
         // Tab "Sơ đồ quy trình"
         private readonly MesComponentFlowMapControl _flowMap = new MesComponentFlowMapControl();
@@ -163,6 +178,14 @@ namespace PCTP.Modules.KhoLinhKien.UI
             if (Can(FnTrace, "VIEW")) { _tabTrace = new XtraTabPage { Text = "Truy vết LotNo vật tư" }; BuildTraceTab(_tabTrace); _tabs.TabPages.Add(_tabTrace); }
 
             _opsTabs.Dock = DockStyle.Fill;
+            _opsTabs.SelectedPageChanged += (s, e) =>
+            {
+                if (_opsTabs.SelectedTabPage == _tabStock && !string.IsNullOrWhiteSpace(ComboText(_site)))
+                {
+                    LoadStockPartLookup();
+                    LoadStock();
+                }
+            };
             _tabOps = new XtraTabPage { Text = "Nhập xuất tồn linh kiện" };
             _tabOps.Controls.Add(_opsTabs);
             _tabs.TabPages.Insert(1, _tabOps);   // sau tab Component Flow Console, trước tab Truy vết
@@ -769,47 +792,164 @@ namespace PCTP.Modules.KhoLinhKien.UI
 
         private void BuildReceiptTab(XtraTabPage page)
         {
-            var panel = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, Padding = new Padding(16), WrapContents = false };
-            panel.Controls.Add(InfoLabel(
-                "Chọn PO trong tab 0 để mở trực tiếp tab Nhận hàng của Hồ sơ PO. Mọi xác nhận receipt dùng cùng một màn Kiểm kê hàng về; tab này không có luồng ghi nhận riêng."));
-            panel.Controls.Add(InfoLabel(Can(FnReceipt, "CONFIRM")
-                ? "Quyền xác nhận nhận hàng: có."
-                : "Quyền xác nhận nhận hàng: KHÔNG (chỉ xem danh sách)."));
-            panel.Controls.Add(MakeButton("Mở PO đang chọn → Nhận hàng", 280, (s, e) => OpenSelectedPoForReceiving(), _tabPo != null));
-            panel.Controls.Add(MakeButton("Danh sách Kiểm kê hàng về (shortcut cũ)", 340, (s, e) =>
-                OpenGuarded(() => FormWindowManager.ShowSingle(this, () => new FormKiemKeHangVeList()), "Kiểm kê hàng về")));
-            if (Can(FnReceipt, "CONFIRM"))
-                panel.Controls.Add(MakeButton("In lại tem HU theo QR…", 220, (s, e) =>
-                    OpenGuarded(() => new FormComponentHuLabelReprint(_siteCodes).ShowDialog(this), "In lại tem HU linh kiện")));
+            var panel = new TableLayoutPanel
+            {
+                Dock = DockStyle.Fill, AutoScroll = true, Padding = new Padding(12),
+                ColumnCount = 1, RowCount = 3, AutoSize = false
+            };
+            panel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            panel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            panel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            panel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+
+            var contextCard = new GroupControl { Text = "PO nhận hàng", Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(8), Margin = new Padding(0, 0, 0, 8) };
+            var contextLayout = new TableLayoutPanel
+            {
+                Dock = DockStyle.Top, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                ColumnCount = 2, RowCount = 2, Padding = new Padding(6, 4, 6, 4)
+            };
+            contextLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            contextLayout.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            contextLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            contextLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            _receiptContext.AutoSizeMode = LabelAutoSizeMode.Vertical;
+            _receiptContext.Dock = DockStyle.Fill;
+            _receiptContext.Appearance.Font = new Font("Tahoma", 10F, FontStyle.Bold);
+            _receiptContext.Appearance.Options.UseFont = true;
+            _receiptPermission.AutoSizeMode = LabelAutoSizeMode.Vertical;
+            _receiptPermission.Dock = DockStyle.Fill;
+            _receiptPermission.Appearance.ForeColor = Can(FnReceipt, "CONFIRM") ? Color.DarkGreen : Color.DarkOrange;
+            _receiptPermission.Appearance.Options.UseForeColor = true;
+            _receiptPermission.Text = Can(FnReceipt, "CONFIRM") ? "● Có quyền xác nhận nhận hàng" : "● Chỉ xem — không có quyền xác nhận";
+            contextLayout.Controls.Add(_receiptContext, 0, 0);
+            contextLayout.Controls.Add(_receiptPermission, 1, 0);
+            var quickRow = new FlowLayoutPanel
+            {
+                Dock = DockStyle.Top, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                WrapContents = true, FlowDirection = FlowDirection.LeftToRight, Margin = new Padding(0, 5, 0, 0), Padding = new Padding(0)
+            };
+            quickRow.Controls.Add(new LabelControl { Text = "Mở PO theo số:", AutoSizeMode = LabelAutoSizeMode.Vertical, Margin = new Padding(0, 6, 5, 0) });
+            _receiptPoInput.Width = 240;
+            _receiptPoInput.MinimumSize = new Size(180, 0);
+            _receiptPoInput.Properties.NullValuePrompt = "Nhập / quét số PO";
+            _receiptPoInput.Properties.NullValuePromptShowForEmptyValue = true;
+            _receiptPoInput.KeyDown += (s, e) => { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; OpenReceiptPoByNumber(); } };
+            quickRow.Controls.Add(_receiptPoInput);
+            var openByNumber = MakeButton("Mở PO", 90, (s, e) => OpenReceiptPoByNumber(), Can(FnReceipt, "CONFIRM"));
+            openByNumber.Margin = new Padding(0, 0, 0, 2);
+            quickRow.Controls.Add(openByNumber);
+            contextLayout.Controls.Add(quickRow, 0, 1);
+            contextLayout.SetColumnSpan(quickRow, 2);
+            contextCard.Controls.Add(contextLayout);
+            panel.Controls.Add(contextCard, 0, 0);
+
+            var actionCard = new GroupControl { Text = "Hành động nhận PO", Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(8), Margin = new Padding(0, 0, 0, 8) };
+            var primary = new FlowLayoutPanel
+            {
+                Dock = DockStyle.Top, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                WrapContents = true, FlowDirection = FlowDirection.LeftToRight, Padding = new Padding(2), Margin = new Padding(0)
+            };
+            _btnReceiptOpenSelected = MakeButton("Mở PO đang chọn → Nhận hàng", 300, (s, e) => OpenSelectedPoForReceiving(), false);
+            _btnReceiptOpenSelected.Appearance.Font = new Font("Tahoma", 9.5F, FontStyle.Bold);
+            _btnReceiptOpenSelected.Appearance.Options.UseFont = true;
+            _btnReceiptReprint = MakeButton("In lại tem HU theo QR…", 230, (s, e) =>
+                OpenGuarded(() => new FormComponentHuLabelReprint(_siteCodes).ShowDialog(this), "In lại tem HU linh kiện"), Can(FnReceipt, "CONFIRM"));
+            primary.Controls.Add(_btnReceiptOpenSelected);
+            primary.Controls.Add(_btnReceiptReprint);
+            actionCard.Controls.Add(primary);
+            panel.Controls.Add(actionCard, 0, 1);
+
+            var secondaryCard = new GroupControl { Text = "Tra cứu", Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(8), Margin = new Padding(0) };
+            var secondary = new FlowLayoutPanel
+            {
+                Dock = DockStyle.Top, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                WrapContents = true, FlowDirection = FlowDirection.LeftToRight, Margin = new Padding(0), Padding = new Padding(2)
+            };
+            var note = InfoLabel("Xác nhận nhận hàng trong tab Nhận hàng của Hồ sơ PO.");
+            note.AutoSizeMode = LabelAutoSizeMode.Vertical;
+            note.Margin = new Padding(0, 3, 14, 2);
+            secondary.Controls.Add(note);
+            var listLink = new LinkLabel { Text = "Mở danh sách Kiểm kê hàng về", AutoSize = true, Anchor = AnchorStyles.Left, Padding = new Padding(2, 6, 0, 0), Margin = new Padding(0, 2, 0, 0) };
+            listLink.LinkClicked += (s, e) => OpenGuarded(() => FormWindowManager.ShowSingle(this, () => new FormKiemKeHangVeList()), "Kiểm kê hàng về");
+            secondary.Controls.Add(listLink);
+            secondaryCard.Controls.Add(secondary);
+            panel.Controls.Add(secondaryCard, 0, 2);
             page.Controls.Add(panel);
+            UpdateReceiptContext();
+        }
+
+        private void UpdateReceiptContext()
+        {
+            if (_receiptContext == null) return;
+            DataRow row = _tabPo == null || _poView.FocusedRowHandle < 0 ? null : _poView.GetFocusedDataRow();
+            if (row == null)
+            {
+                _receiptContext.Text = "Chưa chọn PO trong Tab 0. Nhập số PO bên dưới để mở trực tiếp.";
+                if (_btnReceiptOpenSelected != null) _btnReceiptOpenSelected.Enabled = false;
+                return;
+            }
+            string poNo = Convert.ToString(row["PurchaseOrderNo"]);
+            string supplier = row.Table.Columns.Contains("SupplierName") && row["SupplierName"] != DBNull.Value ? Convert.ToString(row["SupplierName"]) : Convert.ToString(row["SupplierCode"]);
+            string site = Convert.ToString(row["SiteCode"]);
+            string status = row.Table.Columns.Contains("StatusText") ? Convert.ToString(row["StatusText"]) : ComponentPoStatus.Text(Convert.ToInt32(row["StatusCode"]));
+            _receiptContext.Text = "PO " + poNo + "    |    NCC: " + supplier + "    |    Site: " + site + "    |    " + status;
+            if (_btnReceiptOpenSelected != null) _btnReceiptOpenSelected.Enabled = Can(FnReceipt, "CONFIRM");
+        }
+
+        private void OpenReceiptPoByNumber()
+        {
+            if (!Can(FnReceipt, "CONFIRM")) { XtraMessageBox.Show(this, "Tài khoản hiện không có quyền xác nhận nhận hàng."); return; }
+            string poNo = (_receiptPoInput.Text ?? string.Empty).Trim();
+            if (poNo.Length == 0) { XtraMessageBox.Show(this, "Nhập số PO cần mở."); return; }
+            try
+            {
+                DataTable orders = _po.ListOrders();
+                DataRow[] matches = orders.Select("PurchaseOrderNo = '" + poNo.Replace("'", "''") + "'");
+                if (matches.Length == 0) { XtraMessageBox.Show(this, "Không tìm thấy PO trong phạm vi Site được cấp quyền: " + poNo, "Nhận PO", MessageBoxButtons.OK, MessageBoxIcon.Information); return; }
+                if (matches.Length > 1) { XtraMessageBox.Show(this, "Số PO trùng giữa nhiều Site. Mở PO từ Tab 0 để chọn đúng Site.", "Nhận PO", MessageBoxButtons.OK, MessageBoxIcon.Warning); return; }
+                OpenPoForReceiving(matches[0]);
+            }
+            catch (Exception ex) { XtraMessageBox.Show(this, ex.GetBaseException().Message, "Không mở được PO", MessageBoxButtons.OK, MessageBoxIcon.Warning); }
         }
 
         // ── Tab 2: Tồn kho ──
 
         private void BuildStockTab(XtraTabPage page)
         {
-            var filters = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = false, Padding = new Padding(4, 2, 0, 0) };
+            var filters = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 48, WrapContents = true, Padding = new Padding(4, 2, 0, 0) };
             filters.Controls.Add(Cap("Site"));
-            _site.Width = 150; filters.Controls.Add(_site);
+            _site.Width = 125; filters.Controls.Add(_site);
+            _site.SiteChanged += (s, e) => { _partNo.EditValue = null; _lotNo.Text = string.Empty; _slotText.Text = string.Empty; LoadStockPartLookup(); LoadStock(); };
             filters.Controls.Add(Cap("PartNo"));
-            _partNo.Width = 150; filters.Controls.Add(_partNo);
+            _partNo.Width = 220;
+            _partNo.Properties.DisplayMember = "PartNo";
+            _partNo.Properties.ValueMember = "PartNo";
+            _partNo.Properties.TextEditStyle = TextEditStyles.Standard;
+            _partNo.Properties.SearchMode = DevExpress.XtraEditors.Controls.SearchMode.AutoComplete;
+            _partNo.Properties.PopupFilterMode = DevExpress.XtraEditors.PopupFilterMode.Contains;
+            _partNo.Properties.NullText = "(All PART in Site)";
+            filters.Controls.Add(_partNo);
             filters.Controls.Add(Cap("LOT"));
-            _lotNo.Width = 200; filters.Controls.Add(_lotNo);
+            _lotNo.Width = 150; filters.Controls.Add(_lotNo);
             filters.Controls.Add(Cap("Slot / giá đỡ / vị trí"));
-            _slotText.Width = 160; filters.Controls.Add(_slotText);
+            _slotText.Width = 150; filters.Controls.Add(_slotText);
             _includeZero.Text = "Gồm tồn = 0"; _includeZero.Width = 110; _includeZero.Margin = new Padding(8, 4, 0, 0);
             filters.Controls.Add(_includeZero);
             filters.Controls.Add(MakeButton("Tìm", 80, (s, e) => LoadStock()));
-            foreach (var box in new[] { _partNo, _lotNo, _slotText })
+            filters.Controls.Add(MakeButton("Xóa lọc", 90, (s, e) => { _partNo.EditValue = null; _partNo.Text = string.Empty; _lotNo.Text = string.Empty; _slotText.Text = string.Empty; _includeZero.Checked = false; LoadStock(); }));
+            foreach (Control box in new Control[] { _partNo, _lotNo, _slotText })
                 box.KeyDown += (s, e) => { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; LoadStock(); } };
-            var filterGroup = new GroupControl { Text = "Tra cứu tồn kho theo PartNo / LOT / Site / Slot", Dock = DockStyle.Top, Height = 74 };
-            filters.Dock = DockStyle.Fill;
+            var filterGroup = new GroupControl { Text = "Tra cứu tồn kho theo PartNo / LOT / Site / Slot", Dock = DockStyle.Top, Height = 100 };
+            _stockSummary.Dock = DockStyle.Bottom; _stockSummary.Height = 24; _stockSummary.Padding = new Padding(7, 2, 4, 2);
             filterGroup.Controls.Add(filters);
+            filterGroup.Controls.Add(_stockSummary);
 
-            var actions = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 44, WrapContents = false, Padding = new Padding(4, 6, 0, 0) };
+            var actions = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 46, WrapContents = true, Padding = new Padding(4, 6, 0, 0) };
             SetupButton(_btnToTransfer, "Điều chuyển LOT đã chọn →", 200, (s, e) => StartTransferFromSelection(), false);
             SetupButton(_btnToTrace, "Truy xuất LOT đã chọn →", 200, (s, e) => StartTraceFromSelection(), false);
             SetupButton(_btnShowTems, "Xem tem của LOT đã chọn", 200, (s, e) => ShowTemsOfSelection(), false);
+            SetupButton(_btnHuLifecycle, "Mở vòng đời HU / QR…", 190, (s, e) => OpenHuLifecycleForSelection(), false);
+            actions.Controls.Add(_btnHuLifecycle);
             actions.Controls.Add(_btnToTransfer);
             actions.Controls.Add(_btnToTrace);
             actions.Controls.Add(_btnShowTems);
@@ -819,7 +959,7 @@ namespace PCTP.Modules.KhoLinhKien.UI
             _stockView.OptionsView.ShowFooter = true;
             _stockView.FocusedRowChanged += (s, e) => UpdateStockButtons();
             _stockView.RowCellStyle += StockRowCellStyle;
-            _stockView.DoubleClick += (s, e) => { if (_btnToTransfer.Enabled) StartTransferFromSelection(); };
+            _stockView.DoubleClick += (s, e) => { if (_btnHuLifecycle.Enabled) OpenHuLifecycleForSelection(); else if (_btnToTransfer.Enabled) StartTransferFromSelection(); };
 
             page.Controls.Add(_stockGrid);
             page.Controls.Add(actions);
@@ -842,41 +982,92 @@ namespace PCTP.Modules.KhoLinhKien.UI
 
         private void BuildTransferTab(XtraTabPage page)
         {
+            page.AutoScroll = true;
             _xferSource.Dock = DockStyle.Top;
-            _xferSource.AutoSizeMode = LabelAutoSizeMode.None;
-            _xferSource.Height = 54;
+            _xferSource.AutoSizeMode = LabelAutoSizeMode.Vertical;
+            _xferSource.MinimumSize = new Size(0, 48);
             _xferSource.Padding = new Padding(8);
             _xferSource.Appearance.TextOptions.WordWrap = DevExpress.Utils.WordWrap.Wrap;
-            _xferSource.Text = "Chưa chọn LOT nguồn. Vào tab \"2. Tồn kho PART\", chọn một dòng tồn rồi bấm \"Điều chuyển LOT đã chọn\".";
+            _xferSource.Text = "Chọn LOT nguồn PART bên dưới hoặc chuyển LOT đã chọn từ Tab 2.";
 
-            var form = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 48, WrapContents = false, Padding = new Padding(4, 8, 0, 0) };
-            form.Controls.Add(Cap("Slot đích"));
-            _toSlot.Width = 340;
-            _toSlot.Properties.NullText = "Chọn slot PART đích";
-            _toSlot.Properties.Columns.Add(new LookUpColumnInfo("SlotDisplay", "Slot"));
+            var editBar = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = true, FlowDirection = FlowDirection.LeftToRight, Padding = new Padding(4, 7, 4, 7), Margin = new Padding(0) };
+            editBar.Controls.Add(Cap("Slot đích PART"));
+            _toSlot.Width = 330;
+            _toSlot.Properties.NullText = "Chọn slot đích PART";
+            _toSlot.Properties.Columns.Clear();
+            _toSlot.Properties.Columns.Add(new LookUpColumnInfo("SlotDisplay", "Kho / Kệ / Khu vực / Slot", 310));
+            _toSlot.Properties.Columns.Add(new LookUpColumnInfo("LocationNo", "Vị trí MES", 120));
             _toSlot.Properties.DisplayMember = "SlotDisplay";
             _toSlot.Properties.ValueMember = "SlotId";
-            _toSlot.Properties.ShowHeader = false;
+            _toSlot.Properties.ShowHeader = true;
             _toSlot.Properties.SearchMode = SearchMode.AutoComplete;
-            form.Controls.Add(_toSlot);
-            form.Controls.Add(Cap("Số lượng"));
-            _xferQty.Width = 110; ConfigureQty(_xferQty); form.Controls.Add(_xferQty);
-            form.Controls.Add(Cap("Lý do"));
-            _xferReason.Width = 260; _xferReason.Properties.MaxLength = 300; form.Controls.Add(_xferReason);
-            form.Controls.Add(Cap("Số phiếu"));
-            _xferNo.Width = 190; _xferNo.Properties.ReadOnly = true; form.Controls.Add(_xferNo);
-            SetupButton(_btnTransfer, "ĐIỀU CHUYỂN", 140, TransferClick, false);
-            _btnTransfer.Height = 32;
-            form.Controls.Add(_btnTransfer);
+            _toSlot.Properties.PopupFilterMode = DevExpress.XtraEditors.PopupFilterMode.Contains;
+            _toSlot.EditValueChanged += (s, e) => UpdateTransferContext();
+            editBar.Controls.Add(_toSlot);
+            editBar.Controls.Add(Cap("SL chuyển"));
+            _xferQty.Width = 105; ConfigureQty(_xferQty); editBar.Controls.Add(_xferQty);
+            _xferQty.EditValueChanged += (s, e) => UpdateTransferContext();
+            editBar.Controls.Add(Cap("Lý do (tùy chọn)"));
+            _xferReason.Width = 200; _xferReason.Properties.MaxLength = 300; editBar.Controls.Add(_xferReason);
+            editBar.Controls.Add(Cap("Số phiếu"));
+            _xferNo.Width = 170; _xferNo.Properties.ReadOnly = true; editBar.Controls.Add(_xferNo);
+            SetupButton(_btnTransfer, "XÁC NHẬN ĐIỀU CHUYỂN", 190, TransferClick, false);
+            _btnTransfer.MinimumSize = new Size(170, 32);
+            editBar.Controls.Add(_btnTransfer);
 
+            var sourceGroup = new GroupControl { Text = "LOT nguồn PART tại Site", Dock = DockStyle.Top, Height = 300, MinimumSize = new Size(0, 260) };
+            var sourceBar = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = true, Padding = new Padding(4, 5, 4, 5), Margin = new Padding(0) };
+            _xferSite.Width = 120;
+            _xferSite.LoadForFunctions(new[] { FnTransfer, FnStock }, false);
+            _xferSite.SiteChanged += (s, e) =>
+            {
+                _xferRow = null; _btnTransfer.Enabled = false;
+                _xferPartFilter.Text = string.Empty; _xferLotFilter.Text = string.Empty;
+                LoadTransferSiteData(_xferSite.SiteCode);
+            };
+            sourceBar.Controls.Add(Cap("Site")); sourceBar.Controls.Add(_xferSite);
+            sourceBar.Controls.Add(Cap("Mã hàng")); _xferPartFilter.Width = 180; _xferPartFilter.Properties.NullValuePrompt = "Lọc mã linh kiện PART"; _xferPartFilter.Properties.NullValuePromptShowForEmptyValue = true; sourceBar.Controls.Add(_xferPartFilter);
+            sourceBar.Controls.Add(Cap("LOT")); _xferLotFilter.Width = 170; _xferLotFilter.Properties.NullValuePrompt = "Lọc số LOT"; _xferLotFilter.Properties.NullValuePromptShowForEmptyValue = true; sourceBar.Controls.Add(_xferLotFilter);
+            sourceBar.Controls.Add(MakeButton("Tìm LOT PART", 125, (s, e) => LoadTransferCandidates(_xferSite.SiteCode)));
+            sourceBar.Controls.Add(MakeButton("Xóa lọc", 85, (s, e) => { _xferPartFilter.Text = string.Empty; _xferLotFilter.Text = string.Empty; LoadTransferCandidates(_xferSite.SiteCode); }));
+            foreach (Control c in new Control[] { _xferPartFilter, _xferLotFilter })
+                c.KeyDown += (s, e) => { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; LoadTransferCandidates(_xferSite.SiteCode); } };
+
+            ConfigureView(_xferCandidatesGrid, _xferCandidatesView);
+            _xferCandidatesView.OptionsView.ShowAutoFilterRow = true;
+            _xferCandidatesView.OptionsView.ColumnAutoWidth = false;
+            _xferCandidatesView.HorzScrollVisibility = DevExpress.XtraGrid.Views.Base.ScrollVisibility.Always;
+            _xferCandidatesView.FocusedRowChanged += (s, e) => UpdateTransferCandidateButton();
+            _xferCandidatesView.DoubleClick += (s, e) => ChooseTransferCandidate();
+            _btnXferChooseSource = MakeButton("Dùng LOT nguồn đã chọn", 220, (s, e) => ChooseTransferCandidate(), false);
+            _btnXferChooseSource.Dock = DockStyle.Bottom;
+            sourceGroup.Controls.Add(_xferCandidatesGrid);
+            sourceGroup.Controls.Add(_btnXferChooseSource);
+            sourceGroup.Controls.Add(sourceBar);
+
+            var historyGroup = new GroupControl { Text = "Phiếu điều chuyển gần đây của Site", Dock = DockStyle.Fill };
+            var historyBar = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = true, Padding = new Padding(4), Margin = new Padding(0) };
+            _btnXferRefreshHistory = MakeButton("Làm mới lịch sử", 130, (s, e) => LoadTransferHistory(_xferSite.SiteCode));
+            _btnXferHistoryDetail = MakeButton("Xem dòng đã chuyển", 175, (s, e) => ShowTransferHistoryDetail(), false);
+            historyBar.Controls.Add(_btnXferRefreshHistory);
+            historyBar.Controls.Add(_btnXferHistoryDetail);
             ConfigureView(_xferGrid, _xferView);
+            _xferView.OptionsView.ShowAutoFilterRow = true;
+            _xferView.OptionsView.ColumnAutoWidth = false;
+            _xferView.HorzScrollVisibility = DevExpress.XtraGrid.Views.Base.ScrollVisibility.Always;
+            _xferView.FocusedRowChanged += (s, e) => { _btnXferHistoryDetail.Enabled = _xferView.GetFocusedDataRow() != null; };
+            _xferView.DoubleClick += (s, e) => ShowTransferHistoryDetail();
+            historyGroup.Controls.Add(_xferGrid);
+            historyGroup.Controls.Add(historyBar);
 
-            page.Controls.Add(Group("Phiếu điều chuyển gần đây của Site", _xferGrid));
-            page.Controls.Add(form);
+            page.Controls.Add(historyGroup);
+            page.Controls.Add(sourceGroup);
+            page.Controls.Add(editBar);
             page.Controls.Add(_xferSource);
+            if (!string.IsNullOrWhiteSpace(_xferSite.SiteCode)) LoadTransferSiteData(_xferSite.SiteCode);
         }
 
-        // ── Tab 4: Xuất theo nhu cầu ──
+        // Tab 4: production demand issue
 
         private void BuildIssueTab(XtraTabPage page)
         {
@@ -927,11 +1118,12 @@ namespace PCTP.Modules.KhoLinhKien.UI
             try
             {
                 DataTable sites = _stock.ListSites();
-                FillSiteCombo(_site, sites, true);
+                FillSiteCombo(_site, sites, false);
                 FillSiteCombo(_traceSite, sites, false);
                 _siteCodes.Clear();
                 foreach (DataRow row in sites.Rows) _siteCodes.Add(Convert.ToString(row["SiteCode"]));
                 if (_tabPo != null) LoadPoOrders();
+                LoadStockPartLookup();
                 LoadStock();
                 ApplyPendingContext();
                 RequestBadgeReload();
@@ -1067,6 +1259,7 @@ namespace PCTP.Modules.KhoLinhKien.UI
             _btnReceiveSelected.Enabled = row != null && Can(FnReceipt, "CONFIRM")
                 && (status == ComponentPoStatus.Released || status == ComponentPoStatus.PartiallyReceived);
             _btnClose.Text = status == ComponentPoStatus.PartiallyReceived ? "Đóng sớm PO" : "Đóng PO";
+            UpdateReceiptContext();
         }
 
         private void OpenSelectedPoDetail(object sender, EventArgs e)
@@ -1082,6 +1275,16 @@ namespace PCTP.Modules.KhoLinhKien.UI
         private void OpenSelectedPoDetail(bool selectReceivingTab)
         {
             DataRow row = _poView.FocusedRowHandle < 0 ? null : _poView.GetFocusedDataRow();
+            OpenPoDetail(row, selectReceivingTab);
+        }
+
+        private void OpenPoForReceiving(DataRow row)
+        {
+            OpenPoDetail(row, true);
+        }
+
+        private void OpenPoDetail(DataRow row, bool selectReceivingTab)
+        {
             if (row == null) return;
             try
             {
@@ -1220,6 +1423,7 @@ namespace PCTP.Modules.KhoLinhKien.UI
                 _stockGrid.DataSource = table;
                 FormatStockColumns();
                 decimal onHand = table.AsEnumerable().Sum(r => Convert.ToDecimal(r["OnHandQty"]));
+                _stockSummary.Text = string.Format(CultureInfo.CurrentCulture, "{0:N0} dòng  |  Tổng tồn: {1:N3}", table.Rows.Count, onHand);
                 string siteText = ComboText(_site) ?? "tất cả Site được phép";
                 SetStatus(table.Rows.Count == 0
                     ? "Không có balance PART theo Site/bộ lọc hiện tại (" + siteText + "). Kiểm tra LocationArea=PART, bộ lọc tồn=0 và map Slot nếu cần điều chuyển."
@@ -1230,25 +1434,44 @@ namespace PCTP.Modules.KhoLinhKien.UI
             catch (Exception ex) { SetStatus(ex.Message); }
         }
 
+        private void LoadStockPartLookup()
+        {
+            string site = ComboText(_site);
+            DataTable table = string.IsNullOrWhiteSpace(site) ? new DataTable("StockPart") : _stock.ListParts(site);
+            _partNo.Properties.DataSource = table;
+            _partNo.Properties.Columns.Clear();
+            _partNo.Properties.Columns.Add(new LookUpColumnInfo("PartNo", "PartNo", 130));
+            _partNo.Properties.Columns.Add(new LookUpColumnInfo("PartDescription", "Part description", 240));
+            _partNo.Properties.Columns.Add(new LookUpColumnInfo("UnitMeas", "UOM", 55));
+        }
+
         private void FormatStockColumns()
         {
             HideAll(_stockView);
             Cfg(_stockView, "SiteCode", "Site", 60, null, 0);
             Cfg(_stockView, "PartNo", "PartNo", 150, null, 1);
-            Cfg(_stockView, "LotNo", "LOT", 220, null, 2);
-            Cfg(_stockView, "LotStatus", "Trạng thái LOT", 100, null, 3);
-            Cfg(_stockView, "SupplierCode", "Mã NCC", 80, null, 4);
-            Cfg(_stockView, "PurchaseOrderNo", "Số PO", 140, null, 5);
-            Cfg(_stockView, "TemCount", "Số tem còn hàng", 80, "#,##0", 6);
-            Cfg(_stockView, "WarehouseName", "Kho", 120, null, 7);
-            Cfg(_stockView, "RackName", "Giá đỡ", 90, null, 8);
+            Cfg(_stockView, "PartDescription", "Part description", 220, null, 2);
+            Cfg(_stockView, "PartArea", "Area", 60, null, 3);
+            Cfg(_stockView, "LotNo", "LOT", 190, null, 4);
+            Cfg(_stockView, "ContainerCode", "Mã thùng HU", 165, null, 5);
+            Cfg(_stockView, "HuQrPayload", "HU / QR", 260, null, 6);
+            Cfg(_stockView, "LabelId", "LabelId (kỹ thuật)", 120, null, 23);
+            Cfg(_stockView, "WarehouseName", "Warehouse", 110, null, 7);
+            Cfg(_stockView, "RackName", "Rack", 90, null, 8);
             Cfg(_stockView, "SlotNumber", "Slot", 60, null, 9);
-            Cfg(_stockView, "LocationNo", "Vị trí MES", 110, null, 10);
-            Cfg(_stockView, "StockState", "Trạng thái tồn", 100, null, 11);
-            Cfg(_stockView, "OnHandQty", "Tồn", 90, "#,##0.###", 12);
-            Cfg(_stockView, "ReservedQty", "Giữ chỗ", 90, "#,##0.###", 13);
-            Cfg(_stockView, "AvailableQty", "Khả dụng", 90, "#,##0.###", 14);
-            Cfg(_stockView, "UpdatedAtUtc", "Cập nhật (UTC)", 130, "dd/MM/yyyy HH:mm", 15);
+            Cfg(_stockView, "LocationNo", "MES location", 110, null, 10);
+            Cfg(_stockView, "OnHandQty", "On hand", 95, "#,##0.###", 11);
+            Cfg(_stockView, "UnitMeas", "UOM", 65, null, 12);
+            Cfg(_stockView, "FifoDate", "Receipt / FIFO date", 135, "dd/MM/yyyy", 13);
+            Cfg(_stockView, "LotStatus", "LOT status", 105, null, 14);
+            Cfg(_stockView, "HandlingUnitStatus", "HU status", 110, null, 15);
+            Cfg(_stockView, "TemCount", "HU count", 70, "#,##0", 16);
+            Cfg(_stockView, "SupplierCode", "Supplier", 90, null, 17);
+            Cfg(_stockView, "PurchaseOrderNo", "PO no.", 150, null, 18);
+            Cfg(_stockView, "ReservedQty", "Reserved", 90, "#,##0.###", 19);
+            Cfg(_stockView, "AvailableQty", "Available", 95, "#,##0.###", 20);
+            Cfg(_stockView, "StockState", "Stock status", 105, null, 21);
+            Cfg(_stockView, "UpdatedAtUtc", "Updated (UTC)", 130, "dd/MM/yyyy HH:mm", 22);
 
             foreach (string name in new[] { "OnHandQty", "ReservedQty", "AvailableQty" })
             {
@@ -1268,7 +1491,19 @@ namespace PCTP.Modules.KhoLinhKien.UI
             _btnToTransfer.Enabled = available && _tabTransfer != null && Can(FnTransfer, "CONFIRM");
             _btnToTrace.Enabled = row != null && _tabTrace != null && row["LotNo"] != DBNull.Value;
             _btnShowTems.Enabled = row != null && row["MaterialLotId"] != DBNull.Value;
+            _btnHuLifecycle.Enabled = row != null && ((row.Table.Columns.Contains("HuQrPayload") && row["HuQrPayload"] != DBNull.Value && !string.IsNullOrWhiteSpace(Convert.ToString(row["HuQrPayload"]))) || (row.Table.Columns.Contains("LabelId") && row["LabelId"] != DBNull.Value));
             UpdateContextPanel();
+        }
+
+        private void OpenHuLifecycleForSelection()
+        {
+            DataRow row = _stockView.FocusedRowHandle < 0 ? null : _stockView.GetFocusedDataRow();
+            if (row == null) return;
+            string qr = row.Table.Columns.Contains("HuQrPayload") && row["HuQrPayload"] != DBNull.Value ? Convert.ToString(row["HuQrPayload"]) : string.Empty;
+            if (string.IsNullOrWhiteSpace(qr) && row.Table.Columns.Contains("LabelId") && row["LabelId"] != DBNull.Value)
+                qr = Convert.ToString(row["LabelId"]);
+            if (string.IsNullOrWhiteSpace(qr)) { XtraMessageBox.Show(this, "Selected stock row has no HU/QR to resolve."); return; }
+            OpenGuarded(() => { using (var form = new PCTP.Shared.Labels.FormFvnLabelInspector(qr)) form.ShowDialog(this); }, "HU / QR lifecycle");
         }
 
         /// <summary>221: một LOT gom nhiều tem; hộp thoại này liệt kê từng tem (số tem, PO/dòng, SL phát hành/đã nhận).</summary>
@@ -1319,51 +1554,167 @@ namespace PCTP.Modules.KhoLinhKien.UI
         {
             DataRow row = _stockView.FocusedRowHandle < 0 ? null : _stockView.GetFocusedDataRow();
             if (row == null || _tabTransfer == null) return;
+            PrepareTransfer(row);
+        }
+
+        private void LoadTransferSiteData(string site)
+        {
+            if (string.IsNullOrWhiteSpace(site))
+            {
+                _xferCandidatesGrid.DataSource = null;
+                _xferGrid.DataSource = null;
+                _toSlot.Properties.DataSource = null;
+                return;
+            }
+            try
+            {
+                LoadTransferCandidates(site);
+                LoadTransferHistory(site);
+                BindTransferDestinationSlots(site, null);
+            }
+            catch (Exception ex) { SetStatus(ex.GetBaseException().Message); }
+        }
+
+        private void LoadTransferCandidates(string site)
+        {
+            if (string.IsNullOrWhiteSpace(site)) return;
+            try
+            {
+                var table = _stock.Search(new ComponentStockFilter
+                {
+                    SiteCode = site,
+                    PartNo = _xferPartFilter.Text,
+                    LotNo = _xferLotFilter.Text,
+                    IncludeZero = false
+                });
+                _xferCandidatesGrid.DataSource = table;
+                HideAll(_xferCandidatesView);
+                Cfg(_xferCandidatesView, "SiteCode", "Mã Site", 75, null, 0);
+                Cfg(_xferCandidatesView, "PartNo", "Mã hàng", 140, null, 1);
+                Cfg(_xferCandidatesView, "PartDescription", "Tên hàng", 210, null, 2);
+                Cfg(_xferCandidatesView, "LotNo", "Số LOT", 170, null, 3);
+                Cfg(_xferCandidatesView, "ContainerCode", "Mã thùng HU", 160, null, 4);
+                Cfg(_xferCandidatesView, "WarehouseName", "Kho nguồn", 105, null, 5);
+                Cfg(_xferCandidatesView, "RackName", "Kệ nguồn", 100, null, 6);
+                Cfg(_xferCandidatesView, "SlotNumber", "Từ slot", 75, null, 7);
+                Cfg(_xferCandidatesView, "AvailableQty", "SL khả dụng", 100, "#,##0.###", 8);
+                Cfg(_xferCandidatesView, "UnitMeas", "ĐVT", 60, null, 9);
+                Cfg(_xferCandidatesView, "FifoDate", "Ngày nhập / FIFO", 135, "dd/MM/yyyy", 10);
+                Cfg(_xferCandidatesView, "LotStatus", "Trạng thái LOT", 115, null, 11);
+                Cfg(_xferCandidatesView, "StockState", "Trạng thái tồn", 110, null, 12);
+                Cfg(_xferCandidatesView, "LabelId", "LabelId (kỹ thuật)", 120, null, 13);
+                Cfg(_xferCandidatesView, "HuQrPayload", "QR HU (kỹ thuật)", 220, null, 14);
+                _btnXferChooseSource.Enabled = false;
+                _xferSource.Text = table.Rows.Count == 0 ? "Không tìm thấy LOT PART có tồn khả dụng theo Site/bộ lọc." : table.Rows.Count + " dòng tồn PART. Chọn LOT nguồn để chuẩn bị điều chuyển.";
+            }
+            catch (Exception ex) { SetStatus(ex.GetBaseException().Message); }
+        }
+
+        private void UpdateTransferCandidateButton()
+        {
+            DataRow row = _xferCandidatesView.GetFocusedDataRow();
+            _btnXferChooseSource.Enabled = row != null && row["SlotId"] != DBNull.Value && Convert.ToDecimal(row["AvailableQty"]) > 0 && Can(FnTransfer, "CONFIRM");
+        }
+
+        private void ChooseTransferCandidate()
+        {
+            DataRow row = _xferCandidatesView.FocusedRowHandle < 0 ? null : _xferCandidatesView.GetFocusedDataRow();
+            if (row != null) PrepareTransfer(row);
+        }
+
+        private void PrepareTransfer(DataRow row)
+        {
+            if (row == null || _tabTransfer == null) return;
             try
             {
                 string site = Convert.ToString(row["SiteCode"]);
-                decimal available = Convert.ToDecimal(row["AvailableQty"]);
-
-                DataTable slots = _stock.ListSlots(site);
+                bool siteChanged = !string.Equals(_xferSite.SiteCode, site, StringComparison.OrdinalIgnoreCase);
+                if (!string.Equals(_xferSite.SiteCode, site, StringComparison.OrdinalIgnoreCase)) _xferSite.SiteCode = site;
+                if (siteChanged) LoadTransferSiteData(site);
+                if (row["SlotId"] == DBNull.Value) throw new InvalidOperationException("LOT nguồn chưa được ánh xạ tới slot PART.");
                 int fromSlot = Convert.ToInt32(row["SlotId"]);
-                var view = new DataView(slots) { RowFilter = "SlotId <> " + fromSlot.ToString(CultureInfo.InvariantCulture) };
-                _toSlot.Properties.DataSource = view;
-                _toSlot.EditValue = null;
-
+                decimal available = Convert.ToDecimal(row["AvailableQty"]);
+                if (available <= 0) throw new InvalidOperationException("LOT nguồn không còn số lượng khả dụng.");
                 _xferRow = row;
-                _xferSource.Text = "Nguồn: Site " + site + "  |  PartNo " + row["PartNo"] + "  |  LOT " + row["LotNo"] + "\r\n" +
-                    "Vị trí: " + row["WarehouseName"] + " / " + row["RackName"] + " / Slot " + row["SlotNumber"] +
-                    "  |  Khả dụng: " + available.ToString("N3", CultureInfo.CurrentCulture);
-                // Tồn khả dụng có thể nhỏ hơn 0.001 (decimal 19,6) nên MinValue không được lớn hơn MaxValue.
+                BindTransferDestinationSlots(site, fromSlot);
                 _xferQty.Properties.MinValue = Math.Min(0.001M, available);
                 _xferQty.Properties.MaxValue = available;
                 _xferQty.Value = available;
                 _xferReason.Text = string.Empty;
                 _xferKey = Guid.NewGuid().ToString("N");
                 _xferFingerprint = string.Empty;
-                _xferNo.Text = "CLT-" + DateTime.Now.ToString("yyyyMMddHHmmss", CultureInfo.InvariantCulture) +
-                    "-" + _xferKey.Substring(0, 4).ToUpperInvariant();
+                _xferNo.Text = "CLT-" + DateTime.Now.ToString("yyyyMMddHHmmss", CultureInfo.InvariantCulture) + "-" + _xferKey.Substring(0, 4).ToUpperInvariant();
                 _btnTransfer.Enabled = Can(FnTransfer, "CONFIRM");
+                UpdateTransferContext();
                 LoadTransferHistory(site);
                 GoTab(_tabTransfer);
             }
-            catch (Exception ex) { SetStatus(ex.Message); }
+            catch (Exception ex) { SetStatus(ex.GetBaseException().Message); XtraMessageBox.Show(this, ex.GetBaseException().Message, "Điều chuyển LOT", MessageBoxButtons.OK, MessageBoxIcon.Warning); }
+        }
+
+        private void BindTransferDestinationSlots(string site, int? fromSlot)
+        {
+            if (!Can(FnTransfer, "CONFIRM")) { _toSlot.Properties.DataSource = null; return; }
+            DataTable slots = _stock.ListSlots(site);
+            DataView view = slots.DefaultView;
+            if (fromSlot.HasValue) view = new DataView(slots) { RowFilter = "SlotId <> " + fromSlot.Value.ToString(CultureInfo.InvariantCulture) };
+            _toSlot.Properties.DataSource = view;
+            _toSlot.EditValue = null;
+        }
+
+        private void UpdateTransferContext()
+        {
+            if (_xferRow == null) return;
+            string destination = _toSlot.EditValue == null ? "(chưa chọn slot đích)" : _toSlot.Text;
+            decimal available = Convert.ToDecimal(_xferRow["AvailableQty"]);
+            decimal quantity = _xferQty.Value;
+            string qr = _xferRow.Table.Columns.Contains("HuQrPayload") && _xferRow["HuQrPayload"] != DBNull.Value ? Convert.ToString(_xferRow["HuQrPayload"]) : Convert.ToString(_xferRow["LabelId"]);
+            string warning = _toSlot.EditValue == null ? "Chưa chọn slot đích." : quantity <= 0 || quantity > available ? "SL chuyển vượt tồn khả dụng." : "Sẵn sàng điều chuyển.";
+            int sourceSlot = Convert.ToInt32(_xferRow["SlotId"]);
+            int destinationSlot = _toSlot.EditValue == null || _toSlot.EditValue == DBNull.Value ? 0 : Convert.ToInt32(_toSlot.EditValue);
+            if (destinationSlot == sourceSlot) warning = "Slot đích phải khác slot nguồn.";
+            _btnTransfer.Enabled = Can(FnTransfer, "CONFIRM") && destinationSlot > 0 && destinationSlot != sourceSlot && quantity > 0 && quantity <= available;
+            string container = _xferRow.Table.Columns.Contains("ContainerCode") ? Convert.ToString(_xferRow["ContainerCode"]) : string.Empty;
+            _xferSource.Text = "Site " + _xferRow["SiteCode"] + " | " + _xferRow["PartNo"] + " — " + _xferRow["PartDescription"] + " | LOT " + _xferRow["LotNo"] + " | HU " + container + "\r\nTừ slot " + _xferRow["WarehouseName"] + " / " + _xferRow["RackName"] + " / " + _xferRow["SlotNumber"] + " | Khả dụng " + available.ToString("N3", CultureInfo.CurrentCulture) + " | SL chuyển " + quantity.ToString("N3", CultureInfo.CurrentCulture) + " | Đến " + destination + " | " + warning;
         }
 
         private void LoadTransferHistory(string site)
         {
+            if (string.IsNullOrWhiteSpace(site)) { _xferGrid.DataSource = null; return; }
             _xferGrid.DataSource = _stock.ListTransfers(site);
             HideAll(_xferView);
-            Cfg(_xferView, "TransferredAtUtc", "Lúc (UTC)", 130, "dd/MM/yyyy HH:mm", 0);
-            Cfg(_xferView, "TransferNo", "Số phiếu", 170, null, 1);
-            Cfg(_xferView, "SiteCode", "Site", 60, null, 2);
-            Cfg(_xferView, "PartNo", "PartNo", 140, null, 3);
-            Cfg(_xferView, "LotNo", "LOT", 200, null, 4);
-            Cfg(_xferView, "Quantity", "SL", 90, "#,##0.###", 5);
-            Cfg(_xferView, "FromSlot", "Từ slot", 200, null, 6);
-            Cfg(_xferView, "ToSlot", "Đến slot", 200, null, 7);
-            Cfg(_xferView, "Reason", "Lý do", 220, null, 8);
-            Cfg(_xferView, "TransferredBy", "Người thực hiện", 120, null, 9);
+            Cfg(_xferView, "TransferredAtUtc", "Thời gian chuyển (UTC)", 145, "dd/MM/yyyy HH:mm", 0);
+            Cfg(_xferView, "TransferNo", "Số phiếu", 150, null, 1);
+            Cfg(_xferView, "SiteCode", "Mã Site", 75, null, 2);
+            Cfg(_xferView, "PartNo", "Mã hàng", 130, null, 3);
+            Cfg(_xferView, "PartDescription", "Tên hàng", 190, null, 4);
+            Cfg(_xferView, "LotNo", "Số LOT", 170, null, 5);
+            Cfg(_xferView, "Quantity", "Số lượng", 90, "#,##0.###", 6);
+            Cfg(_xferView, "UnitMeas", "ĐVT", 55, null, 7);
+            Cfg(_xferView, "FromSlot", "Từ slot", 210, null, 8);
+            Cfg(_xferView, "ToSlot", "Đến slot", 210, null, 9);
+            Cfg(_xferView, "Reason", "Lý do", 180, null, 10);
+            Cfg(_xferView, "TransferredBy", "Người chuyển", 115, null, 11);
+            Cfg(_xferView, "InventoryTransactionId", "Mã giao dịch kho", 120, null, 12);
+            Cfg(_xferView, "ComponentLotTransferId", "Mã dòng điều chuyển", 140, null, 13);
+            _btnXferHistoryDetail.Enabled = _xferView.GetFocusedDataRow() != null;
+        }
+
+        private void ShowTransferHistoryDetail()
+        {
+            DataRow row = _xferView.FocusedRowHandle < 0 ? null : _xferView.GetFocusedDataRow();
+            if (row == null) return;
+            var fields = new Dictionary<string, string>
+            {
+                { "TransferNo", "Số phiếu" }, { "SiteCode", "Mã Site" }, { "PartNo", "Mã hàng" },
+                { "PartDescription", "Tên hàng" }, { "LotNo", "Số LOT" }, { "Quantity", "Số lượng" },
+                { "UnitMeas", "ĐVT" }, { "FromSlot", "Từ slot" }, { "ToSlot", "Đến slot" },
+                { "Reason", "Lý do" }, { "TransferredBy", "Người chuyển" }, { "TransferredAtUtc", "Thời gian chuyển" },
+                { "InventoryTransactionId", "Mã giao dịch kho" }, { "ComponentLotTransferId", "Mã dòng điều chuyển" }
+            };
+            var lines = new List<string>();
+            foreach (var field in fields) if (row.Table.Columns.Contains(field.Key)) lines.Add(field.Value + ": " + Convert.ToString(row[field.Key]));
+            XtraMessageBox.Show(this, string.Join(Environment.NewLine, lines), "Chi tiết điều chuyển (chỉ xem)", MessageBoxButtons.OK, MessageBoxIcon.Information);
         }
 
         private void TransferClick(object sender, EventArgs e)
@@ -1379,6 +1730,9 @@ namespace PCTP.Modules.KhoLinhKien.UI
                 int fromSlot = Convert.ToInt32(_xferRow["SlotId"]);
                 int toSlot = Convert.ToInt32(_toSlot.EditValue);
                 decimal qty = _xferQty.Value;
+                decimal available = Convert.ToDecimal(_xferRow["AvailableQty"]);
+                if (toSlot == fromSlot) throw new InvalidOperationException("Slot đích phải khác slot nguồn.");
+                if (qty <= 0 || qty > available) throw new InvalidOperationException("SL chuyển phải lớn hơn 0 và không vượt SL khả dụng (" + available.ToString("N3", CultureInfo.CurrentCulture) + ").");
 
                 string ask = "Điều chuyển " + qty.ToString("N3", CultureInfo.CurrentCulture) + " của LOT " + lot +
                     "\r\nđến: " + _toSlot.Text + "?";
@@ -1400,10 +1754,12 @@ namespace PCTP.Modules.KhoLinhKien.UI
                 SetStatus("Đã điều chuyển phiếu " + _xferNo.Text + " (giao dịch MES #" + result.Rows[0]["InventoryTransactionId"] + ").");
                 _xferRow = null;
                 _btnTransfer.Enabled = false;
-                _xferSource.Text = "Đã điều chuyển xong. Chọn dòng tồn khác ở tab \"2. Tồn kho PART\" để tiếp tục.";
+                _xferSource.Text = "Đã điều chuyển xong. Chọn dòng tồn khác ở tab \"2. Tồn kho PART / LOT / HU\" để tiếp tục.";
                 _xferKey = Guid.NewGuid().ToString("N");
                 _xferFingerprint = string.Empty;
                 LoadTransferHistory(site);
+                LoadTransferCandidates(site);
+                BindTransferDestinationSlots(site, null);
                 LoadStock();
                 RequestBadgeReload();
             }

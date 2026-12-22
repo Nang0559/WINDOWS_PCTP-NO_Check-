@@ -36,11 +36,15 @@ namespace PCTP.Modules.KhoLinhKien
             t.Columns.Add("QrPayload", typeof(string));
             t.Columns.Add("SupplierCode", typeof(string));
             t.Columns.Add("SupplierName", typeof(string));
+            t.Columns.Add("PurchaseOrderNo", typeof(string));
+            t.Columns.Add("ContainerCode", typeof(string));
             t.Columns.Add("LotIssueDate", typeof(DateTime));
             for (int i = 1; i <= 16; i++)
+            {
                 t.Rows.Add((long)i, 10, i, "23123-KPH-9002", "RETAINER SPRING", "261207A0021A02E3", 2400m,
                     FvnLabelSampleQr.Build(FvnLabelCodec.CategoryComponent, FvnLabelCodec.TypeCarton, "23123-KPH-9002", "261207A0021A02E3", 2400m, "PCS", i),
-                    "100018", "Cong ty co phan Xich Lip Dong Anh", DateTime.Today);
+                    "100018", "Cong ty co phan Xich Lip Dong Anh", "PO-SAMPLE", "TEM-PO-SAMPLE-" + i, DateTime.Today);
+            }
             return t;
         }
     }

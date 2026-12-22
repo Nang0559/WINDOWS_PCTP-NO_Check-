@@ -382,3 +382,85 @@ varchar(850)`. Gate 120 cùng biến cục bộ 500 trong helper cũ không tư�
 | 4. Production issue | Keep | Opens `FormYeuCauVaXuatLinhKien`, the owning demand/issue service workflow with separate permissions | Existing route remains available; no stock write is moved into Console |
 
 - `dotnet build .\PCTP\PCTP.Net10.csproj -c Release` reached CSC without C# errors, then failed at apphost copy with MSB3027/MSB3021 because `PCTP.exe` in Release output is held by a running process. Close PCTP and rerun the build to confirm packaging. DB/UI validation remains pending. No migration, KhoCore/ReceiptComplete, QR uniqueness, or pallet adapter changes are in scope.
+# HU v3 template registry and packaging category visibility (2026-12-22)
+
+## Decision Log
+
+| Quyết định | Lý do | Phạm vi ảnh hưởng | Rủi ro / Rollback |
+|---|---|---|---|
+| Giữ nguyên query theo Site và enum `COMPONENT/WIP/FG`; bổ sung đếm tổng và active/effective theo từng loại. | Query hiện không lọc `IsActive`/effective date khi liệt kê. WIP/FG trống do không có row cho Site/category (hoặc DB chưa seed), không do enum alias hay hiệu lực bị lọc. | `FormFvnPackagingSpec`; đọc `MES.FVN_PackagingSpec`. | Không seed dữ liệu nghiệp vụ giả. Nếu quyền DB thiếu, trạng thái query sẽ báo lỗi; bỏ phần summary là rollback UI-only. Giữ nguyên các dòng COMPONENT hiện hữu (880 không bị cập nhật/xóa). |
+| Thêm migration 401 để đăng ký JSON tem HU theo Site/category/version, không tái dùng PackagingSpec làm template store. | PackagingSpec lưu quy cách số lượng/LOT, không phải định nghĩa JSON/phiên bản tem HU. Repo trước đó chỉ có renderer/layout tĩnh, chưa có DB registry. | Migration 401: `MES.FVN_HuLabelTemplate` và 4 SP quản lý; yêu cầu ledger 400. | Chưa seed WIP/FG/COMPONENT template; DB phải được migration trước UI. Rollback vận hành bằng deactivate template; schema migration forward-only, không drop table. |
+| Draft là phiên bản có thể sửa; Active/Inactive sửa thành phiên bản mới. Chỉ một Active default theo Site/category. | Giữ lịch sử và ngăn sửa âm thầm định nghĩa đang dùng; tránh nhiều default mơ hồ. | Catalog UI/SP/index filtered unique. | Nếu phiên bản được tạo sai, deactivate và tạo version tiếp; không xóa lịch sử. |
+| Giữ `QR mẫu v3` làm công cụ chẩn đoán; thêm link catalog ở inspector và màn quy cách. Validate JSON v3 offline và payload qua live SQL UDF trước preview thành công. | Mẫu `PART-SAMPLE-01` không đại diện catalog theo Site/loại; cần hai mục đích tách bạch. | Inspector, `FormFvnHuTemplateCatalog`, packaging-spec screen. | Catalog hiện lưu metadata JSON, chưa thay renderer/in tem; rollback bằng ẩn nút/menu, dữ liệu catalog vẫn giữ. |
+
+## Implementation / validation
+
+- Migration 401 (`SQL/FVN_PCTP/05_MES/Migrations/401_MES_FvnHuLabelTemplateCatalog.sql`, already present on this branch) is idempotent after 400. No edits to 386–394; no changes to KhoCore/ReceiptComplete, `@PalletQr`/`PalletQr`, or `UQ_FVN_HandlingUnit_Qr`.
+- New: `PCTP/Shared/Labels/FormFvnHuTemplateCatalog.cs`; add/edit Draft/new version, activate, set default, deactivate, JSON/codec/live-UDF validation.
+- `FormFvnPackagingSpec` reports counts by COMPONENT/WIP/FG and explicitly marks categories with no rows. No automatic seed was added because Site/Part/UOM and packaging policy are business data.
+- Build command requested: `dotnet build .\PCTP\PCTP.Net10.csproj -c Release` — compilation completed but final copy failed with MSB3027/MSB3021 because the running app held `PCTP.exe` and `PCTP.dll`. The same Release build succeeded with `-p:OutDir=H:\95 - Project\09. QRcode\MESSYS\PCTP\bin-buildcheck\` (0 errors; existing MSB3539 and DevExpress DX1000 warnings). Close the running PCTP application, then rerun the exact requested command to refresh the normal output directory.
+- DB/UAT: apply 401 after ledger 400; run quick checks in migration README for each Site; verify WIP/FG counts, create approved Draft definitions, validate FVN JSON and eligible COMPONENT compact QR with live UDFs, activate/default/deactivate and confirm version history. Confirm existing 880 COMPONENT rows remain unchanged.
+
+## UX Decision Log — Interactive Component Console, Tab 1 Nhận PO (QR)
+
+| Quyết định | Lý do | Phạm vi ảnh hưởng | Rủi ro / Rollback |
+|---|---|---|---|
+| Giữ Hồ sơ PO 8 tab là luồng chuẩn; nút chính mở đúng PO tại tab Nhận hàng. | Tab Console không được tạo đường nhận/ghi receipt thứ hai. | `FormKhoLinhKien.OpenPoDetail`, Tab 1. | Điều hướng vẫn phụ thuộc quyền/view của form Hồ sơ PO; rollback UI bằng cách bỏ card mới, không ảnh hưởng nghiệp vụ receipt. |
+| Hiển thị PO đang focus ở Tab 0 cùng NCC, Site, trạng thái và badge quyền `CONFIRM`. | Cho người dùng biết rõ ngữ cảnh và quyền trước khi thao tác. | Context card Tab 1, đồng bộ theo `FocusedRowChanged`. | Context rỗng khi chưa chọn PO là trạng thái chủ ý; selection vẫn thuộc Tab 0. |
+| Thêm ô nhập/quét số PO để mở trực tiếp; chỉ mở khi tìm được duy nhất một PO trong tập `ListOrders()` đã giới hạn quyền. | Tab 0 có thể chưa chọn hoặc bị ẩn theo quyền; số PO trùng giữa Site cần được xử lý tường minh. | Tab 1, tra cứu read-only `IComponentPurchaseOrderService.ListOrders`. | PO trùng yêu cầu chọn ở Tab 0; truy vấn theo service được scope hiện hữu. Có thể bỏ entry point mà không đổi luồng receipt. |
+| Đưa “Mở PO đang chọn → Nhận hàng” và “In lại tem HU theo QR…” lên cụm primary; chuyển danh sách Kiểm kê hàng về thành link phụ và bỏ chữ “shortcut cũ”. | Tách hành động chính khỏi màn tra cứu, giảm ba nút rời rạc xếp dọc. | Layout Tab 1; danh sách giữ nguyên form/caller. | Link phụ tiếp tục mở cùng `FormKiemKeHangVeList`; không thay đổi menu cũ. |
+
+Build: `dotnet build .\PCTP\PCTP.Net10.csproj -c Release` biên dịch nhưng thất bại ở bước copy `PCTP.exe` vì process PCTP đang mở (MSB3027/MSB3021); build cùng cấu hình Release với `-p:OutDir=H:\95 - Project\09. QRcode\MESSYS\PCTP\bin-buildcheck\` thành công, 0 lỗi. Đóng app rồi chạy lại lệnh chuẩn để cập nhật output mặc định. UAT: chọn PO từ Tab 0, kiểm tra card cập nhật; thử quét số PO hợp lệ/không tồn tại/trùng Site; xác nhận badge và nút theo quyền; mở Hồ sơ PO đúng tab Nhận hàng; thử in lại tem và link danh sách; resize cửa sổ để kiểm tra wrap/dock.
+
+## Decision Log — Tab 2 Tồn kho PART / LOT / HU
+
+| Quyết định | Lý do | Phạm vi ảnh hưởng | Rủi ro / Rollback |
+|---|---|---|---|
+| Bắt buộc chọn Site được phép (mặc định Site đang hoạt động/đầu tiên); tự nạp tồn và Part lookup lúc mở tab/đổi Site, vẫn giữ nút Tìm và thêm Xóa lọc. | Tránh mở màn hình rỗng vì Site null/toàn Site; giảm thao tác lặp và giữ quyền scope hiện có. | Tab 2 trong `FormKhoLinhKien`; `IComponentStockService`. | Nếu query Site lỗi, status bar hiện lỗi; refresh thủ công vẫn còn. |
+| Part lookup đọc IFS master theo Site nhưng chỉ trả mã có inventory balance thuộc location area duy nhất `PART`. | Danh mục IFS chung có thể chứa FG/WIP; tồn hiện tại đã lọc bằng `MES.vw_FVN_LocationArea` nên dùng cùng ranh giới. | `ComponentStockRepository.ListParts` và `StockSql`. | Mã chưa có balance PART không nằm trong gợi ý; có thể gõ mã thủ công, truy vấn tồn vẫn fail-closed theo khu PART. Không gọi `MES.vw_FVN_ComponentTemStatus`. |
+| Grid trả header rõ cho mã/tên/area/LOT/HU-QR/slot/tồn/UOM/ngày nhập-FIFO/trạng thái; summary hiển thị số dòng và tổng tồn. | Dữ liệu đọc trước đây có ít cột định danh ở grid và khó phân biệt HU/LOT. | Read-only SQL `StockSql`, grid Tab 2. QR hiển thị là một HU đại diện cho LOT để tránh nhân dòng/tồn. | Dòng có nhiều HU vẫn xem đầy đủ ở “Xem tem của LOT”; bỏ cột đại diện không ảnh hưởng số dư. |
+| Thêm mở vòng đời HU qua inspector với QR/LabelId dòng chọn; giữ chuyển sang Tab 3 qua selected-row flow hiện hữu. | Dùng nguồn QR trong inventory row, không tạo luồng lifecycle hoặc transfer ghi dữ liệu mới. | Inspector chỉ đọc/resolve; Tab 3 điều chuyển giữ service/KhoCore hiện có. | Nếu dòng chưa có HU/QR, nút vòng đời bị khóa; điều chuyển vẫn theo quyền và available quantity. |
+
+Build Tab 2: lệnh chuẩn `dotnet build .\PCTP\PCTP.Net10.csproj -c Release` được chạy; compilation qua nhưng bước copy `PCTP.exe` bị khóa bởi app đang mở (MSB3027/MSB3021). Build Release trạng thái cuối sang `PCTP\bin-stock-final\` thành công, 0 lỗi (cảnh báo MSB3539 và DevExpress DX1000). Đóng PCTP rồi chạy lại lệnh chuẩn để cập nhật output mặc định. UAT: Site được chọn mặc định; đổi Site reset Part/LOT/Slot và tự nạp; Part lookup chỉ gồm PART; thử tồn 0, Enter/Tìm/Xóa lọc; kiểm tra cột và tổng; mở HU/QR; chuyển LOT sang Tab 3 và xác nhận Site/Part/LOT/Slot nguồn đúng.
+
+## Decision Log — Tab 3 Điều chuyển LOT
+
+| Quyết định | Lý do | Phạm vi ảnh hưởng | Rủi ro / Rollback |
+|---|---|---|---|
+| Dùng cùng `IComponentStockService.Search` để hiển thị LOT nguồn; Tab 2 chuyển dòng hiện hành vào cùng flow, Tab 3 cho tìm lại theo Site + PartNo + LOT trong khu PART. | Không tạo danh mục FG hoặc nguồn tồn thứ hai; search tiếp tục áp dụng phạm vi Site/stock service. | `FormKhoLinhKien`, Tab 3 và query stock read-only. | LOT không có balance dương/map Slot không thể chọn ghi transfer; caller Tab 2 vẫn được giữ. |
+| Slot đích dùng `GetActiveSlots` theo Site, giới hạn slot active thuộc area PART và có mapping primary MES; lookup tìm theo display gồm kho/kệ/area/slot và Location. Loại Slot nguồn khỏi lựa chọn. | Đây là master/contract đang được service xác nhận trong SP transfer. | Slot lookup dùng chung `ComponentSlotLookupRepository`; thêm các cột mô tả, giữ nguyên `SlotId/SlotDisplay/LocationNo`. | Thay đổi chỉ thêm cột; callers cũ vẫn đọc cùng key. SP vẫn là chốt cuối. |
+| Kiểm tra destination khác source và `0 < TransferQty <= AvailableQty` ở UI; Reason để tùy chọn. | Stored procedure 043 đã chặn source=destination và thiếu tồn; `@Reason` có default NULL, không có quy tắc bắt buộc. | Tab 3 và form/service transfer hiện hành. | DB/service vẫn validate độc lập; không đổi quy tắc nghiệp vụ Reason. |
+| History tự nạp theo Site, có refresh và xem chi tiết; query trả Part description/UOM, hai Slot, reason, actor và InventoryTransactionId. | Giúp đối soát phiếu và giao dịch mà không rời tab. | `ComponentStockRepository.TransferSql`, grid history. | Read-only; giới hạn gần đây TOP 200 như hiện tại. |
+
+Build Tab 3: `dotnet build .\PCTP\PCTP.Net10.csproj -c Release` thành công, 0 lỗi; không bị khóa EXE/DLL (cảnh báo MSB3539 và DevExpress DX1000). UAT: chuyển LOT từ Tab 2; tìm LOT trực tiếp ở Tab 3; đổi Site và xác nhận source/history/destination refresh; xác nhận FG không xuất hiện; thử chọn Slot nguồn, quantity 0/vượt available, Slot không thuộc PART hoặc chưa map; kiểm tra reason tùy chọn; refresh và mở chi tiết history.
+
+## Decision Log — Mã hiển thị tem HU và tra cứu
+
+| Quyết định | Lý do | Phạm vi ảnh hưởng | Rủi ro / Rollback |
+|---|---|---|---|
+| Giữ nguyên `LabelId` UUID/ULID trong QR v3, DB và luồng validate; không thay `@PalletQr`, `PalletQr` hoặc unique constraint HU. | Đây là khóa nội bộ và thành phần QR bắt buộc; thay đổi mã đọc trên giấy không cần migration. | `ComponentPoLabelData`, report tem COMPONENT_CARTON, lookup HU. | Mã hiển thị được dựng từ ContainerCode hiện có hoặc PO + TemNo; nếu dữ liệu gốc thiếu, dòng tem vẫn có UUID nội bộ nhưng cần bổ sung PO context trước khi in. |
+| Tem A4 16 ô ưu tiên `Số PO | Mã thùng HU`, giữ PartNo/LOT/SL như layout, không in UUID thô ở vùng đọc chính. | Người nhận hàng tra theo PO và thùng; UUID khó đọc và vẫn tồn tại trong QR. | `ComponentCartonLabelReport`, data preparation trước in. | QR vẫn đủ LabelId để nhận hàng/đối soát; rollback chỉ cần phục hồi text binding ở report. |
+| Lưới nhận hàng hiển thị thêm mã thùng HU cạnh PO/Tem; lưới tồn hiển thị ContainerCode, để LabelId thành cột kỹ thuật phụ. | Đối chiếu theo mã thùng giảm nhầm lẫn giữa PO nhiều Part/LOT. | Query nhận hàng và Tab tồn PART/HU. | Nếu ContainerCode trống ở dữ liệu cũ, vẫn còn PO + LOT + TemNo và QR/LabelId cho tra cứu kỹ thuật. |
+| Inspector chấp nhận mã ContainerCode hoặc cú pháp `PO|LOT|TemNo`, rồi resolve sang QR chuẩn; LabelId vẫn được chấp nhận như cũ. | Cho phép tra cứu nhanh mà không đổi contract DB hoặc matcher. | `FormFvnLabelInspector` và SELECT read-only từ HU/PO/ComponentLot. | Mã mơ hồ bị từ chối; nếu schema database cũ thiếu cột liên kết, thao tác trả lỗi rõ và LabelId vẫn dùng được. |
+
+Build Release được chạy sau thay đổi; kết quả và mọi khóa file được ghi ở phần tổng kết cuối phiên. UAT: in/reprint một PO nhiều Part, xác nhận từng ô có PO + ContainerCode + PartNo/LOT/SL; quét QR kiểm tra nhận hàng vẫn khớp LabelId; tìm HU bằng ContainerCode và `PO|LOT|TemNo`; kiểm tra UUID chỉ còn ở QR/chi tiết kỹ thuật.
+
+## Decision Log — Badge tồn PART và layout Tab 1 Nhận PO
+
+| Quyết định | Lý do | Phạm vi ảnh hưởng | Rủi ro / Rollback |
+|---|---|---|---|
+| Giữ `FVN_InventoryBalance` + `FVN_MaterialLot` làm nguồn lượng/LOT chuẩn, nhưng bỏ phụ thuộc `MaterialLotId` ở các APPLY đọc `FVN_ComponentLot` và `FVN_HandlingUnit`; nối descriptive data bằng Site + PartNo + LotNo, HU qua ComponentLotId. | Các database có thể chưa backfill/triển khai `MaterialLotId` đồng đều trên bảng phụ; những cột này chỉ phục vụ PO, ngày nhận, mã HU, không làm thay đổi số lượng tồn canonical. | `ComponentStockRepository.StockSql`, dùng bởi badge sơ đồ và lưới tồn PART. | Khóa nối vẫn gồm Site + Part + Lot, tránh trộn cùng LotNo ở Part/Site khác. Nếu cần quay lại, có thể phục hồi APPLY cũ; số dư chính không đổi. |
+| Đổi Tab 1 sang các card AutoSize với hàng quick-open wrap được; đưa link danh sách Kiểm kê vào card Tra cứu cạnh hướng dẫn. | Row height cố định cắt control khi DPI/chiều cao font thay đổi; link trôi dưới cùng do chiếm một hàng riêng. | `BuildReceiptTab` trong `FormKhoLinhKien`. | Nội dung có thể chiếm thêm chiều cao ở cửa sổ thấp; tab có AutoScroll và các cụm nút chính vẫn ở trên. Rollback layout độc lập nghiệp vụ. |
+
+Build Release: lệnh chuẩn `dotnet build .\PCTP\PCTP.Net10.csproj -c Release` compile qua nhưng copy EXE lỗi MSB3027/MSB3021 vì PCTP.exe đang được process hiện tại sử dụng. Build lại sang `PCTP\bin-layout-check\` thành công, 0 lỗi (MSB3539 còn hiện); đóng PCTP rồi chạy lại lệnh chuẩn để cập nhật output mặc định. UAT: mở sơ đồ ở Site có PART tồn, xác nhận badge stock có số và không báo Invalid column; thử Tab 1 ở cửa sổ/DPI nhỏ và lớn, xác nhận quick-open không cắt, hai nút chính cùng card, link danh sách nằm trong Tra cứu.
+
+## Decision Log — Tab 3 Điều chuyển LOT: schema, tiếng Việt và bố cục
+
+| Quyết định | Lý do | Phạm vi ảnh hưởng | Rủi ro / Rollback |
+|---|---|---|---|
+| Dùng chung `ComponentStockRepository.Search` cho danh sách nguồn PART của Tab 3 và badge Console; các thuộc tính PO/HU đọc qua `ComponentLot` theo Site + PartNo + LotNo, không yêu cầu `MaterialLotId` ở các bảng phụ. Số dư và khóa điều chuyển vẫn lấy từ `FVN_InventoryBalance`/`FVN_MaterialLot` chuẩn. | Môi trường có thể còn thiếu backfill khóa trên ComponentLot/HU; dữ liệu hiển thị vẫn ghép đúng theo bộ khóa nghiệp vụ đầy đủ. | `ComponentStockFilter.StockSql`, luồng badge và Tab 3. | Nếu bảng canonical balance thiếu MaterialLotId thì ghi chuyển bị chặn bởi query/Stored Procedure hiện hành; không suy đoán khóa để ghi sổ. Rollback read-only bằng cách phục hồi các APPLY cũ. |
+| Lịch sử điều chuyển dùng query chuẩn khi có MaterialLotId; nếu SQL báo 207 thì fallback sang lịch sử chỉ đọc không hiển thị LOT. | Cho phép xem phiếu cũ ở schema chưa đồng bộ mà không bỏ qua validation của thao tác ghi. | `ListTransfers` và history grid. | Dòng lịch sử fallback thiếu LOT; số phiếu, Site, Part, lượng, slot, lý do và người chuyển vẫn xem được. |
+| Việt hóa caption, placeholder, cảnh báo, nút và chi tiết; giữ `_xferPartFilter` là bộ lọc text nhưng chỉ search từ tồn thuộc area PART theo Site. | Giữ nhập nhanh và không nạp danh mục FG/WIP vào luồng điều chuyển. | Tab 3, lookup Slot đích, hai GridView. | Slot lookup tiếp tục lấy master PART active theo Site và loại slot nguồn; quy tắc ghi không đổi. |
+| Bật horizontal scrollbar cho lưới, wrap action bar, và bật AutoScroll cho Tab 3. | Tổng chiều rộng cột lớn hơn cửa sổ; nút/nhãn dài cần không gian co giãn. | FormKhoLinhKien Tab 3. | Cửa sổ thấp có thể cuộn dọc; thao tác chính và lịch sử vẫn giữ nguyên. |
+
+Build Release: `dotnet build .\PCTP\PCTP.Net10.csproj -c Release` thành công, 0 lỗi; không bị khóa DLL/EXE (cảnh báo MSB3539 và DevExpress DX1000). UAT: thử Site có LOT PART còn tồn; lọc mã Part/LOT bằng Enter, xóa lọc, chọn nguồn từ Tab 2; đổi Site kiểm tra nguồn/history/Slot đích refresh; xác nhận slot nguồn bị loại, SL chuyển 0/vượt tồn bị chặn; kéo ngang cả hai lưới và xem chi tiết lịch sử.

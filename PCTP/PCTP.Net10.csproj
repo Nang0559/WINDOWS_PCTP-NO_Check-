@@ -453,6 +453,9 @@
     <Compile Include="Shared\Labels\FormFvnLabelInspector.cs">
       <SubType>Form</SubType>
     </Compile>
+    <Compile Include="Shared\Labels\FormFvnHuTemplateCatalog.cs">
+      <SubType>Form</SubType>
+    </Compile>
     <Compile Include="Modules\KhoLinhKien\ExcelNumberParser.cs" />
     <Compile Include="Modules\KhoLinhKien\UI\FormComponentPackSpec.cs">
       <SubType>Form</SubType>

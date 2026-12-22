@@ -469,7 +469,8 @@ namespace PCTP.Modules.KhoLinhKien.UI
                 Col("OrderQty", "SL đặt", 80, 8, "#,##0.###");
                 Col("LotNo", "Mã LOT nội bộ", 160, 9);
                 Col("TemNo", "Tem", 50, 10, "#,##0");
-                Col("ArrivalDateUtc", "Ngày về", 95, 11, "dd/MM/yyyy");
+                Col("ContainerCode", "Mã thùng HU", 150, 11);
+                Col("ArrivalDateUtc", "Ngày về", 95, 12, "dd/MM/yyyy");
                 GridColumn issued = Col("IssuedQty", "SL theo LOT", 85, 13, "#,##0.###");
                 GridColumn received = Col("ReceivedQty", "SL thực tế", 85, 14, "#,##0.###");
                 GridColumn diff = Col("DiffQty", "Chênh lệch", 85, 15, "#,##0.###");

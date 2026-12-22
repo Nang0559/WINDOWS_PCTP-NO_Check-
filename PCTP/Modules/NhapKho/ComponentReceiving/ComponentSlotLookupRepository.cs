@@ -17,8 +17,8 @@ namespace PCTP.Modules.NhapKho.ComponentReceiving
             var table = new DataTable();
             using (var cn = new SqlConnection(_connectionString))
             using (var cmd = new SqlCommand(@"
-SELECT s.SlotId,
-       CONCAT(w.Name, N' / ', r.RackName, N' / Slot ', s.SlotNumber,
+SELECT s.SlotId, s.SlotNumber, w.Name AS WarehouseName, r.RackName, CONVERT(varchar(10),'PART') AS AreaCode,
+       CONCAT(w.Name, N' / ', r.RackName, N' / PART / Slot ', s.SlotNumber,
               N' / ', sm.LocationNo) AS SlotDisplay,
        sm.LocationNo
 FROM dbo.FVN_Slot s

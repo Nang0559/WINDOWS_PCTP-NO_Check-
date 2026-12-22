@@ -1744,3 +1744,29 @@ SELECT MES.ufn_FVN_QrV3Check(@Qr,'00000000-0000-0000-0000-000000000001') AS Matc
        MES.ufn_FVN_QrV3Check(@Qr,'00000000-0000-0000-0000-000000000002') AS DifferentIdResult,
        MES.ufn_FVN_QrV3Json(@Qr) AS NormalizedJson;
 ```
+
+### Migration 401 — Site/category HU v3 JSON template catalog
+
+Apply after 400. 401 creates `MES.FVN_HuLabelTemplate` as a versioned catalog scoped by Site and `COMPONENT`/`WIP`/`FG`, with Draft/Active/Inactive state, effective dates and one active default per Site/category. JSON is checked with `ISJSON`; edits to non-Draft rows must be saved as a new version. The migration requires the MES ledger, 400 and both live v3 QR UDFs. It does not seed sample business templates and does not modify `MES.FVN_PackagingSpec`, the 880 existing COMPONENT packaging specifications, the static label renderer/layout store, HU/QR data, `@PalletQr`/`PalletQr`, or KhoCore/ReceiptComplete.
+
+Run the whole file with the repository's batch-aware migration runner. The ledger insert is guarded, so rerunning after a successful 401 is idempotent. Inspect the migration's postcheck and the `401` ledger row. If the catalog has no rows, that is an unseeded catalog, not a failed migration; only add templates approved for that Site/category. The UI is available from the FVN v3 QR inspector (`Quản lý mẫu HU v3…`) and packaging-spec screen (`Mẫu tem HU v3…`). Active catalog rows are versioned JSON definitions and do not automatically replace the existing production print renderer.
+
+Quick read-only checks on `FVN_PCTP` (replace `VN2W` with the target Site):
+
+```sql
+DECLARE @Site nvarchar(30)=N'VN2W';
+SELECT C.LabelCategory,COUNT_BIG(P.PackagingSpecId) AS SpecCount,
+       SUM(CASE WHEN P.IsActive=1 AND P.EffectiveFromUtc<=SYSUTCDATETIME() AND (P.EffectiveToUtc IS NULL OR P.EffectiveToUtc>SYSUTCDATETIME()) THEN CONVERT(bigint,1) ELSE CONVERT(bigint,0) END) AS ActiveEffectiveCount
+FROM (VALUES('COMPONENT'),('WIP'),('FG')) C(LabelCategory)
+LEFT JOIN MES.FVN_PackagingSpec P ON P.SiteCode=@Site AND P.LabelCategory=C.LabelCategory
+GROUP BY C.LabelCategory ORDER BY C.LabelCategory;
+
+SELECT C.LabelCategory,COUNT_BIG(T.TemplateId) AS TemplateCount,
+       SUM(CASE WHEN T.TemplateStatus='ACTIVE' THEN CONVERT(bigint,1) ELSE CONVERT(bigint,0) END) AS ActiveCount,
+       SUM(CASE WHEN T.TemplateStatus='ACTIVE' AND T.IsDefault=1 THEN CONVERT(bigint,1) ELSE CONVERT(bigint,0) END) AS ActiveDefaultCount
+FROM (VALUES('COMPONENT'),('WIP'),('FG')) C(LabelCategory)
+LEFT JOIN MES.FVN_HuLabelTemplate T ON T.SiteCode=@Site AND T.LabelCategory=C.LabelCategory
+GROUP BY C.LabelCategory ORDER BY C.LabelCategory;
+
+SELECT MigrationVersion,MigrationName FROM MES.FVN_SchemaMigration WHERE MigrationVersion IN('395','396','397','398','399','400','401') ORDER BY TRY_CONVERT(int,MigrationVersion);
+```

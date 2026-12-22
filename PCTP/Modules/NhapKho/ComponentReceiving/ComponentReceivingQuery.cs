@@ -53,7 +53,7 @@ SELECT l.ComponentLotId, p.PurchaseOrderLineId, h.PurchaseOrderId, h.SiteCode, h
        COALESCE(NULLIF(LTRIM(RTRIM(p.PartDescription)), N''), ip.Description) AS PartDescription, p.UnitCode,
        COALESCE(p.OrderDate, h.OrderDate) AS OrderDate, p.NeedByDate, p.OrderQty,
        l.LotNo, l.TemNo, l.QrPayload, l.LabelId, l.HandlingUnitId,
-       hu.LabelId AS HandlingUnitLabelId, hu.QrPayload AS HandlingUnitQrPayload, l.Status AS LotStatus,
+       hu.LabelId AS HandlingUnitLabelId, hu.ContainerCode, hu.QrPayload AS HandlingUnitQrPayload, l.Status AS LotStatus,
        r.LastReceivedAtUtc AS ArrivalDateUtc,
        ps.PackQty,
        l.IssuedQty, l.ReceivedQty,

@@ -97,12 +97,14 @@ namespace PCTP.Shared.Labels
 
             _categoryFilter.Width = 130;
             _categoryFilter.Properties.TextEditStyle = TextEditStyles.DisableTextEditor;
-            _categoryFilter.Properties.Items.AddRange(new object[] { "(Tất cả)", "COMPONENT", "WIP", "FG" });
+            _categoryFilter.Properties.Items.AddRange(new object[] { "(Tất cả)", "COMPONENT / PART", "WIP", "FG" });
             _categoryFilter.SelectedIndex = 0;
             _categoryFilter.SelectedIndexChanged += (s, e) => Reload();
 
             var btnReload = new SimpleButton { Text = "Tải lại (F5)", Width = 100, Height = 32 };
+            var btnHuTemplates = new SimpleButton { Text = "Mẫu tem HU v3…", Width = 125, Height = 32 };
             btnReload.Click += (s, e) => Reload();
+            btnHuTemplates.Click += (s, e) => { using (var f = new FormFvnHuTemplateCatalog(_site)) f.ShowDialog(this); };
             _btnAdd.Click += (s, e) => Edit(null);
             _btnEdit.Click += (s, e) => EditFocused();
             _btnDeactivate.Click += (s, e) => DeactivateFocused();
@@ -121,6 +123,7 @@ namespace PCTP.Shared.Labels
             bar.Controls.Add(_btnEdit);
             bar.Controls.Add(_btnDeactivate);
             bar.Controls.Add(_btnResolve);
+            bar.Controls.Add(btnHuTemplates);
 
             _grid.MainView = _view;
             _grid.ViewCollection.Add(_view);
@@ -150,7 +153,7 @@ namespace PCTP.Shared.Labels
             }
             try
             {
-                string cat = _categoryFilter.SelectedIndex <= 0 ? null : Convert.ToString(_categoryFilter.EditValue, CultureInfo.InvariantCulture);
+                string cat = _categoryFilter.SelectedIndex <= 0 ? null : _categoryFilter.SelectedIndex == 1 ? "COMPONENT" : Convert.ToString(_categoryFilter.EditValue, CultureInfo.InvariantCulture);
                 var table = new DataTable();
                 using (var cn = new SqlConnection(SQLPROVIDER.GetConfiguredConnection()))
                 using (var cmd = new SqlCommand(@"
@@ -169,16 +172,37 @@ ORDER BY LabelCategory, PartNo, SpecCode, SpecVersion DESC;", cn))
                     using (var da = new SqlDataAdapter(cmd)) da.Fill(table);
                 }
 
+                var counts = new DataTable();
+                using (var cn = new SqlConnection(SQLPROVIDER.GetConfiguredConnection()))
+                using (var cmd = new SqlCommand(@"SELECT LabelCategory,COUNT_BIG(*) AS SpecCount,SUM(CASE WHEN IsActive=1 AND EffectiveFromUtc<=SYSUTCDATETIME() AND (EffectiveToUtc IS NULL OR EffectiveToUtc>SYSUTCDATETIME()) THEN CONVERT(bigint,1) ELSE CONVERT(bigint,0) END) AS ActiveEffectiveCount FROM MES.FVN_PackagingSpec WHERE SiteCode=@SiteCode GROUP BY LabelCategory;", cn))
+                {
+                    cmd.Parameters.Add("@SiteCode", SqlDbType.NVarChar, 30).Value = _site;
+                    using (var da = new SqlDataAdapter(cmd)) da.Fill(counts);
+                }
                 bool first = _grid.DataSource == null;
                 _grid.DataSource = table;
                 if (first) ConfigureColumns();
-                SetStatus(table.Rows.Count + " quy cách v3 (Site " + _site + ")." +
+                SetStatus(table.Rows.Count + " dòng đang lọc (Site " + _site + "). " + CategorySummary(counts) +
                     (_canEdit ? string.Empty : "  (chỉ xem: cần quyền EDIT ADMIN.DOCUMENT_DESIGNER hoặc CREATE/EDIT WAREHOUSE.COMPONENT_PO)"), false);
             }
             catch (Exception ex)
             {
                 SetStatus("Không tải được MES.FVN_PackagingSpec: " + ex.GetBaseException().Message, true);
             }
+        }
+
+        private static string CategorySummary(DataTable counts)
+        {
+            var sb = new System.Text.StringBuilder("Quy cách theo loại: ");
+            foreach (string category in new[] { "COMPONENT", "WIP", "FG" })
+            {
+                DataRow[] rows = counts.Select("LabelCategory='" + category + "'");
+                sb.Append(category).Append('=');
+                if (rows.Length == 0) sb.Append("0 (chưa có dữ liệu)");
+                else sb.Append(rows[0]["SpecCount"]).Append(" tổng/").Append(rows[0]["ActiveEffectiveCount"]).Append(" active-hiệu lực");
+                sb.Append("; ");
+            }
+            return sb.ToString();
         }
 
         private void ConfigureColumns()

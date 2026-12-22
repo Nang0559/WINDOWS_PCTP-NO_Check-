@@ -73,16 +73,17 @@ namespace PCTP.Shared.Labels
             top.Controls.Add(lbl, 0, 0);
 
             var row = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = false, Margin = new Padding(0) };
-            _txtInput.Width = 390;
+            _txtInput.Width = 285;
             _txtInput.Properties.NullValuePrompt = "FVN|eyJ... / FVN3C|LabelId|Site|Part|Lot|Qty|Uom hoặc UUID LabelId";
             _txtInput.Properties.NullValuePromptShowForEmptyValue = true;
             _txtInput.KeyDown += (s, e) => { if (e.KeyCode == Keys.Enter) { e.Handled = true; e.SuppressKeyPress = true; DecodeOffline(); } };
 
-            var btnDecode = new SimpleButton { Text = "Giải mã Offline", Width = 120, Height = 28 };
-            var btnResolve = new SimpleButton { Text = "Resolve Online", Width = 120, Height = 28 };
-            var btnPreview = new SimpleButton { Text = "Xem trước tem", Width = 120, Height = 28 };
-            var btnSample = new SimpleButton { Text = "QR mẫu v3", Width = 100, Height = 28 };
-            var btnSqlCheck = new SimpleButton { Text = "Kiểm tra SQL v3", Width = 120, Height = 28 };
+            var btnDecode = new SimpleButton { Text = "Giải mã Offline", Width = 100, Height = 28 };
+            var btnResolve = new SimpleButton { Text = "Resolve Online", Width = 100, Height = 28 };
+            var btnPreview = new SimpleButton { Text = "Xem trước tem", Width = 100, Height = 28 };
+            var btnSample = new SimpleButton { Text = "QR mẫu v3", Width = 85, Height = 28 };
+            var btnSqlCheck = new SimpleButton { Text = "Kiểm tra SQL v3", Width = 105, Height = 28 };
+            var btnCatalog = new SimpleButton { Text = "Quản lý mẫu HU v3…", Width = 130, Height = 28 };
             btnDecode.Click += (s, e) => DecodeOffline();
             btnResolve.Click += (s, e) => ResolveOnline();
             btnPreview.Click += (s, e) => PreviewLabel();
@@ -93,7 +94,8 @@ namespace PCTP.Shared.Labels
             };
 
             btnSqlCheck.Click += (s, e) => ValidateSqlFunctions();
-            row.Controls.AddRange(new Control[] { _txtInput, btnDecode, btnResolve, btnPreview, btnSample, btnSqlCheck });
+            btnCatalog.Click += (s, e) => { using (var f = new FormFvnHuTemplateCatalog()) f.ShowDialog(this); };
+            row.Controls.AddRange(new Control[] { _txtInput, btnDecode, btnResolve, btnPreview, btnSample, btnSqlCheck, btnCatalog });
             top.Controls.Add(row, 0, 1);
 
             var tabs = new XtraTabControl { Dock = DockStyle.Fill };
@@ -175,6 +177,27 @@ namespace PCTP.Shared.Labels
             _lastValidQr = null;
             if (raw.Length == 0) { SetStatus("Chưa nhập QR hoặc LabelId.", true); return; }
 
+            // Human-facing HU code or PO|LOT|TemNo can be used for a quick online lookup;
+            // the resolved QR/LabelId remains the canonical identity used below.
+            if (!raw.StartsWith(FvnLabelCodec.Prefix, StringComparison.Ordinal) &&
+                !raw.StartsWith(FvnLabelCodec.CompactComponentPrefix, StringComparison.Ordinal) &&
+                !FvnLabelCodec.IsValidLabelId(raw))
+            {
+                string resolvedQr;
+                try { resolvedQr = ResolveHumanLookup(raw); }
+                catch (Exception ex) { SetStatus("Không tra được mã HU: " + ex.GetBaseException().Message, true); return; }
+                if (!string.IsNullOrWhiteSpace(resolvedQr))
+                {
+                    _txtInput.Text = resolvedQr;
+                    raw = resolvedQr;
+                }
+                else
+                {
+                    SetStatus("Không tìm thấy HU theo mã thùng hoặc PO|LOT|SốTem. Ví dụ: TEM-PO-2026-0102-1 hoặc PO-2026-0102|LOT-001|1.", true);
+                    return;
+                }
+            }
+
             if (FvnLabelCodec.IsValidLabelId(raw) && !raw.StartsWith(FvnLabelCodec.Prefix, StringComparison.Ordinal) &&
                 !raw.StartsWith(FvnLabelCodec.CompactComponentPrefix, StringComparison.Ordinal))
             {
@@ -231,6 +254,39 @@ namespace PCTP.Shared.Labels
             _gridContents.DataSource = dt;
             _viewContents.BestFitColumns();
             SetStatus("Giải mã Offline OK (" + snap.Contents.Count + " dòng LOT). Bấm Resolve Online để xác minh lifecycle.", false);
+        }
+
+        private static string ResolveHumanLookup(string value)
+        {
+            string[] parts = value.Split('|');
+            using (var cn = new SqlConnection(SQLPROVIDER.GetConfiguredConnection()))
+            using (var cmd = new SqlCommand(@"
+SELECT TOP (2) hu.QrPayload
+FROM MES.FVN_HandlingUnit hu
+LEFT JOIN MES.FVN_ComponentLot cl ON cl.HandlingUnitId=hu.HandlingUnitId
+LEFT JOIN MES.FVN_ComponentPurchaseOrderLine pol ON pol.PurchaseOrderLineId=cl.PurchaseOrderLineId
+LEFT JOIN MES.FVN_ComponentPurchaseOrder po ON po.PurchaseOrderId=pol.PurchaseOrderId
+WHERE hu.ContainerCode=@ContainerCode
+   OR (@PurchaseOrderNo IS NULL AND po.PurchaseOrderNo IS NOT NULL
+       AND N'TEM-' + po.PurchaseOrderNo + N'-' + CONVERT(nvarchar(20), cl.TemNo)=@ContainerCode)
+   OR (@PurchaseOrderNo IS NOT NULL AND po.PurchaseOrderNo=@PurchaseOrderNo AND cl.LotNo=@LotNo AND cl.TemNo=@TemNo)
+ORDER BY hu.HandlingUnitId DESC;", cn))
+            {
+                int temNo = 0;
+                bool tuple = parts.Length == 3 && int.TryParse(parts[2].Trim(), out temNo);
+                cmd.Parameters.Add("@ContainerCode", SqlDbType.NVarChar, 120).Value = value;
+                cmd.Parameters.Add("@PurchaseOrderNo", SqlDbType.NVarChar, 80).Value = tuple ? (object)parts[0].Trim() : DBNull.Value;
+                cmd.Parameters.Add("@LotNo", SqlDbType.NVarChar, 120).Value = tuple ? (object)parts[1].Trim() : DBNull.Value;
+                cmd.Parameters.Add("@TemNo", SqlDbType.Int).Value = tuple ? (object)temNo : DBNull.Value;
+                cn.Open();
+                using (var reader = cmd.ExecuteReader())
+                {
+                    if (!reader.Read()) return null;
+                    string qr = reader.IsDBNull(0) ? null : reader.GetString(0);
+                    if (reader.Read()) throw new InvalidOperationException("Mã tra cứu khớp nhiều HU; hãy dùng mã thùng đầy đủ hoặc LabelId.");
+                    return qr;
+                }
+            }
         }
 
         private void ValidateSqlFunctions()

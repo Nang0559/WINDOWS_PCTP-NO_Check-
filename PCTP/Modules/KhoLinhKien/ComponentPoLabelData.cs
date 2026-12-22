@@ -27,7 +27,7 @@ namespace PCTP.Modules.KhoLinhKien
             DataTable t = source.Copy();
             foreach (string c in new[] { "DateText", "SeqText", "TimeText", "QtyText", "LotDisplayText", "LotListMultiline" })
                 if (!t.Columns.Contains(c)) t.Columns.Add(c, typeof(string));
-            foreach (string c in new[] { "PartDescription", "SupplierCode", "SupplierName", "LotNo", "LabelId", "SiteCode" })
+            foreach (string c in new[] { "PartDescription", "SupplierCode", "SupplierName", "LotNo", "LabelId", "SiteCode", "ContainerCode", "PurchaseOrderNo" })
                 if (!t.Columns.Contains(c)) t.Columns.Add(c, typeof(string));
             if (!t.Columns.Contains("LineNo")) t.Columns.Add("LineNo", typeof(string));
 
@@ -65,6 +65,9 @@ namespace PCTP.Modules.KhoLinhKien
 
                 r["PartNo"] = s.PartNo;
                 r["LabelId"] = s.LabelId;
+                // LabelId stays in the QR/database contract. The printed identifier is the readable PO/HU pair.
+                r["ContainerCode"] = Str(r, "ContainerCode").Length > 0
+                    ? Str(r, "ContainerCode") : "TEM-" + Str(r, "PurchaseOrderNo") + "-" + Str(r, "TemNo");
                 r["SiteCode"] = s.Site;
                 r["SupplierCode"] = Str(r, "SupplierCode");
                 r["SupplierName"] = Str(r, "SupplierName");

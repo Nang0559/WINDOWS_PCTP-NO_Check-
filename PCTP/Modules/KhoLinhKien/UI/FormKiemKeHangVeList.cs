@@ -244,7 +244,8 @@ namespace PCTP.Modules.KhoLinhKien.UI
             foreach (GridColumn c in v.Columns) c.Visible = false;
             Cfg(v, "LotNo", "Mã LOT nội bộ", 150, null, 0);
             Cfg(v, "TemNo", "Tem", 50, "#,##0", 1);
-            Cfg(v, "PurchaseOrderNo", "Số PO", 80, null, 2);
+            Cfg(v, "ContainerCode", "Mã thùng HU", 150, null, 2);
+            Cfg(v, "PurchaseOrderNo", "Số PO", 80, null, 3);
             Cfg(v, "OrderDate", "Ngày PO", 90, "dd/MM/yyyy", 3);
             Cfg(v, "SupplierName", "Nhà cung cấp", 250, null, 4);
             Cfg(v, "SupplierCode", "Mã maker", 80, null, 5);

@@ -21,6 +21,7 @@ namespace PCTP.Modules.KhoLinhKien
     public interface IComponentStockRepository
     {
         DataTable Search(ComponentStockFilter filter);
+        DataTable ListParts(string siteCode);
         DataTable ListSites();
         DataTable ListTransfers(string siteCode);
         DataTable ListTems(long materialLotId);
@@ -32,6 +33,7 @@ namespace PCTP.Modules.KhoLinhKien
     {
         /// <summary>Tồn kho linh kiện PART theo PartNo / LOT / Site / Slot (WAREHOUSE.COMPONENT_STOCK).</summary>
         DataTable Search(ComponentStockFilter filter);
+        DataTable ListParts(string siteCode);
         DataTable ListSites();
         /// <summary>Slot PART đang hoạt động của Site (đích điều chuyển).</summary>
         DataTable ListSlots(string siteCode);
@@ -50,30 +52,48 @@ namespace PCTP.Modules.KhoLinhKien
         // (Slot/Rack hiển thị là Slot đại diện của Location) — không nối tồn với từng Slot để tránh nhân số lượng (migration 096).
         private const string StockSql = @"
 SELECT TOP (5000)
-       b.SiteCode, b.PartNo, ml.MaterialLotId, ml.LotNo, ml.LotStatus,
+       b.SiteCode, b.PartNo, ip.Description AS PartDescription, CONVERT(varchar(10),'PART') AS PartArea, ip.UnitMeas,
+       ml.MaterialLotId, ml.LotNo, ml.LotStatus,
        cl.SupplierCode, po.PurchaseOrderNo, ISNULL(tc.TemCount, 0) AS TemCount,
        s.SlotId, w.Name AS WarehouseName, r.RackName, s.SlotNumber, b.LocationNo,
        b.StockState, b.OnHandQty, b.ReservedQty, b.OnHandQty - b.ReservedQty AS AvailableQty,
-       b.UpdatedAtUtc
+       COALESCE(receipt.ArrivalDateUtc,cl.LotIssueDate) AS FifoDate, b.UpdatedAtUtc,
+       huInfo.ContainerCode, huInfo.LabelId, huInfo.QrPayload AS HuQrPayload, huInfo.HandlingUnitStatus
 FROM MES.FVN_InventoryBalance b
+JOIN IFS.FVN_InventoryPart ip ON ip.SiteCode=b.SiteCode AND ip.PartNo=b.PartNo
 LEFT JOIN MES.FVN_MaterialLot ml ON ml.SiteCode = b.SiteCode AND ml.PartNo = b.PartNo AND ml.MaterialLotId = b.MaterialLotId
 JOIN MES.vw_FVN_LocationArea la ON la.SiteCode = b.SiteCode AND la.LocationNo = b.LocationNo
  AND la.AreaCount = 1 AND la.AreaCode = 'PART'
 LEFT JOIN dbo.FVN_Slot s ON s.SiteCode = la.SiteCode AND s.SlotId = la.RepresentativeSlotId
 LEFT JOIN dbo.FVN_Rack r ON r.SiteCode = s.SiteCode AND r.RackId = s.RackId
 LEFT JOIN dbo.FVN_Warehouse w ON w.SiteCode = r.SiteCode AND w.WarehouseId = r.WarehouseId
-OUTER APPLY (SELECT MIN(c.SupplierCode) AS SupplierCode
+OUTER APPLY (SELECT MIN(c.SupplierCode) AS SupplierCode, MIN(c.LotIssueDate) AS LotIssueDate
                FROM MES.FVN_ComponentLot c
-              WHERE c.MaterialLotId = ml.MaterialLotId AND c.Status <> 'CANCELLED') cl
+              WHERE c.SiteCode=b.SiteCode AND c.PartNo=b.PartNo AND c.LotNo=ml.LotNo
+                AND c.Status <> 'CANCELLED') cl
+OUTER APPLY (SELECT MAX(cr.ReceivedAtUtc) AS ArrivalDateUtc
+               FROM MES.FVN_ComponentLot c
+               JOIN MES.FVN_ComponentReceiptLine cr ON cr.ComponentLotId=c.ComponentLotId
+              WHERE c.SiteCode=b.SiteCode AND c.PartNo=b.PartNo AND c.LotNo=ml.LotNo) receipt
 -- Count HU rows directly: migration 380 may remove vw_FVN_ComponentTemStatus.
-OUTER APPLY (SELECT COUNT(*) AS TemCount
-               FROM MES.FVN_HandlingUnit hu
-              WHERE hu.MaterialLotId = ml.MaterialLotId AND hu.HandlingUnitStatus <> 'VOID') tc
+-- ComponentLot is the compatibility bridge for databases where HU/ComponentLot MaterialLotId backfill is incomplete.
+OUTER APPLY (SELECT COUNT(DISTINCT hu.HandlingUnitId) AS TemCount
+               FROM MES.FVN_ComponentLot c
+               JOIN MES.FVN_HandlingUnit hu ON hu.HandlingUnitId=c.HandlingUnitId
+              WHERE c.SiteCode=b.SiteCode AND c.PartNo=b.PartNo AND c.LotNo=ml.LotNo
+                AND hu.HandlingUnitStatus <> 'VOID') tc
+OUTER APPLY (SELECT TOP (1) hu.ContainerCode,hu.LabelId,hu.QrPayload,hu.HandlingUnitStatus
+               FROM MES.FVN_ComponentLot c
+               JOIN MES.FVN_HandlingUnit hu ON hu.HandlingUnitId=c.HandlingUnitId
+              WHERE c.SiteCode=b.SiteCode AND c.PartNo=b.PartNo AND c.LotNo=ml.LotNo
+                AND hu.HandlingUnitStatus<>'VOID'
+              ORDER BY hu.HandlingUnitId DESC) huInfo
 OUTER APPLY (SELECT STUFF((SELECT DISTINCT N', ' + h2.PurchaseOrderNo
                              FROM MES.FVN_ComponentLot c2
                              JOIN MES.FVN_ComponentPurchaseOrderLine l2 ON l2.PurchaseOrderLineId = c2.PurchaseOrderLineId
                              JOIN MES.FVN_ComponentPurchaseOrder h2 ON h2.PurchaseOrderId = l2.PurchaseOrderId
-                            WHERE c2.MaterialLotId = ml.MaterialLotId AND c2.Status <> 'CANCELLED'
+                            WHERE c2.SiteCode=b.SiteCode AND c2.PartNo=b.PartNo AND c2.LotNo=ml.LotNo
+                              AND c2.Status <> 'CANCELLED'
                               FOR XML PATH(N''), TYPE).value('.', 'nvarchar(400)'), 1, 2, N'') AS PurchaseOrderNo) po
 WHERE (@SiteCode IS NULL OR b.SiteCode = @SiteCode)
   AND (@PartNo IS NULL OR b.PartNo LIKE @PartNo ESCAPE N'\')
@@ -86,14 +106,30 @@ ORDER BY b.SiteCode, b.PartNo, ml.LotNo, w.Name, r.RackName, s.SlotNumber;";
         private const string SiteSql =
             "SELECT SiteCode, SiteName FROM dbo.vFVN_Site WHERE SiteStatus = N'OK' ORDER BY SiteCode;";
 
+        private const string PartSql = @"
+SELECT DISTINCT ip.PartNo, ip.Description AS PartDescription, ip.UnitMeas
+FROM IFS.FVN_InventoryPart ip
+WHERE ip.SiteCode=@SiteCode
+  AND EXISTS
+  (
+      SELECT 1
+      FROM MES.FVN_InventoryBalance b
+      JOIN MES.vw_FVN_LocationArea la ON la.SiteCode=b.SiteCode AND la.LocationNo=b.LocationNo
+          AND la.AreaCount=1 AND la.AreaCode='PART'
+      WHERE b.SiteCode=ip.SiteCode AND b.PartNo=ip.PartNo
+  )
+ORDER BY ip.PartNo;";
+
         private const string TransferSql = @"
 SELECT TOP (200)
-       t.TransferredAtUtc, t.TransferNo, t.SiteCode, t.PartNo, ml.LotNo, t.Quantity,
+       t.ComponentLotTransferId, t.InventoryTransactionId, t.TransferredAtUtc, t.TransferNo, t.SiteCode,
+       t.PartNo, ip.Description AS PartDescription, ip.UnitMeas, ml.LotNo, t.Quantity,
        fw.Name + N' / ' + fr.RackName + N' / ' + CONVERT(nvarchar(30), fs.SlotNumber) AS FromSlot,
        tw.Name + N' / ' + tr.RackName + N' / ' + CONVERT(nvarchar(30), ts.SlotNumber) AS ToSlot,
-       t.Reason, t.TransferredBy, t.InventoryTransactionId
+       t.Reason, t.TransferredBy
 FROM MES.FVN_ComponentLotTransfer t
-JOIN MES.FVN_MaterialLot ml ON ml.MaterialLotId = t.MaterialLotId
+JOIN MES.FVN_MaterialLot ml ON ml.SiteCode=t.SiteCode AND ml.PartNo=t.PartNo AND ml.MaterialLotId=t.MaterialLotId
+LEFT JOIN IFS.FVN_InventoryPart ip ON ip.SiteCode=t.SiteCode AND ip.PartNo=t.PartNo
 JOIN dbo.FVN_Slot fs ON fs.SiteCode = t.SiteCode AND fs.SlotId = t.FromSlotId
 JOIN dbo.FVN_Rack fr ON fr.SiteCode = fs.SiteCode AND fr.RackId = fs.RackId
 JOIN dbo.FVN_Warehouse fw ON fw.SiteCode = fr.SiteCode AND fw.WarehouseId = fr.WarehouseId
@@ -102,6 +138,24 @@ JOIN dbo.FVN_Rack tr ON tr.SiteCode = ts.SiteCode AND tr.RackId = ts.RackId
 JOIN dbo.FVN_Warehouse tw ON tw.SiteCode = tr.SiteCode AND tw.WarehouseId = tr.WarehouseId
 WHERE t.SiteCode = @SiteCode
 ORDER BY t.TransferredAtUtc DESC, t.ComponentLotTransferId DESC;";
+
+        private const string TransferHistoryWithoutLotKeySql = @"
+SELECT TOP (200)
+       t.ComponentLotTransferId, t.InventoryTransactionId, t.TransferredAtUtc, t.TransferNo, t.SiteCode,
+       t.PartNo, ip.Description AS PartDescription, ip.UnitMeas, CAST(NULL AS nvarchar(120)) AS LotNo, t.Quantity,
+       fw.Name + N' / ' + fr.RackName + N' / ' + CONVERT(nvarchar(30), fs.SlotNumber) AS FromSlot,
+       tw.Name + N' / ' + tr.RackName + N' / ' + CONVERT(nvarchar(30), ts.SlotNumber) AS ToSlot,
+       t.Reason, t.TransferredBy
+FROM MES.FVN_ComponentLotTransfer t
+LEFT JOIN IFS.FVN_InventoryPart ip ON ip.SiteCode=t.SiteCode AND ip.PartNo=t.PartNo
+JOIN dbo.FVN_Slot fs ON fs.SiteCode=t.SiteCode AND fs.SlotId=t.FromSlotId
+JOIN dbo.FVN_Rack fr ON fr.SiteCode=fs.SiteCode AND fr.RackId=fs.RackId
+JOIN dbo.FVN_Warehouse fw ON fw.SiteCode=fr.SiteCode AND fw.WarehouseId=fr.WarehouseId
+JOIN dbo.FVN_Slot ts ON ts.SiteCode=t.SiteCode AND ts.SlotId=t.ToSlotId
+JOIN dbo.FVN_Rack tr ON tr.SiteCode=ts.SiteCode AND tr.RackId=ts.RackId
+JOIN dbo.FVN_Warehouse tw ON tw.SiteCode=tr.SiteCode AND tw.WarehouseId=tr.WarehouseId
+WHERE t.SiteCode=@SiteCode
+ORDER BY t.TransferredAtUtc DESC,t.ComponentLotTransferId DESC;";
 
         private const string TemSql = @"
 -- 234: danh sách tem đọc theo THÙNG (tem nhận hàng, tem con sau tách, tem đích sau ghép) để thấy SL còn lại và quan hệ tem gốc → tem con.
@@ -183,6 +237,11 @@ ORDER BY TemNo, QrPayload;";
 
         public DataTable ListSites() { return Fill(SiteSql, null); }
 
+        public DataTable ListParts(string siteCode)
+        {
+            return Fill(PartSql, c => c.Parameters.Add("@SiteCode", SqlDbType.NVarChar, 30).Value = siteCode);
+        }
+
         public DataTable ListTems(long materialLotId)
         {
             try
@@ -198,7 +257,17 @@ ORDER BY TemNo, QrPayload;";
 
         public DataTable ListTransfers(string siteCode)
         {
-            return Fill(TransferSql, c => c.Parameters.Add("@SiteCode", SqlDbType.NVarChar, 30).Value = siteCode);
+            try
+            {
+                return Fill(TransferSql, c => c.Parameters.Add("@SiteCode", SqlDbType.NVarChar, 30).Value = siteCode);
+            }
+            catch (SqlException ex) when (ex.Number == 207)
+            {
+                // Legacy/partially upgraded transfer tables may not expose the canonical LOT key yet.
+                // Keep the read-only history visible; transfer writes still require the canonical key and SP validation.
+                return Fill(TransferHistoryWithoutLotKeySql,
+                    c => c.Parameters.Add("@SiteCode", SqlDbType.NVarChar, 30).Value = siteCode);
+            }
         }
 
         public DataTable Transfer(string siteCode, string transferNo, long materialLotId, int fromSlotId, int toSlotId,
@@ -302,6 +371,14 @@ ORDER BY TemNo, QrPayload;";
             }
             table.AcceptChanges();
             return table;
+        }
+
+        public DataTable ListParts(string siteCode)
+        {
+            string site = (siteCode ?? string.Empty).Trim().ToUpperInvariant();
+            if (site.Length == 0) return new DataTable();
+            AuthorizationGuard.DemandScope(StockFunction, "SITE", site, site);
+            return _repository.ListParts(site);
         }
 
         public DataTable ListSlots(string siteCode)
