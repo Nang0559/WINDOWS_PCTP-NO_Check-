@@ -62,6 +62,8 @@ namespace PCTP.Shared.Labels
     public static class FvnLabelCodec
     {
         public const string Prefix = "FVN|";
+        /// <summary>Compact v3 form for one-LOT COMPONENT/CARTON PO labels. Fields are LabelId|Site|PartNo|LotNo|Qty|Uom.</summary>
+        public const string CompactComponentPrefix = "FVN3C|";
         public const string Schema = "FVN";
         public const int Version = 3;
         /// <summary>Độ dài tối đa chuỗi QR = 850 ký tự (nvarchar(850) = 1700 byte, giới hạn khoá index nonclustered/UNIQUE của SQL Server). Payload v3 tối đa lý thuyết ~759 ký tự, điển hình ~270; cột/tham số 120 cũ KHÔNG đủ. Đổi giá trị này phải đổi cả @QrWidth trong migration 375 (FvnQrV3ColumnWidth).</summary>
@@ -98,6 +100,13 @@ namespace PCTP.Shared.Labels
         {
             string error;
             if (!TryValidate(s, out error)) throw new ArgumentException(error, "s");
+
+            if (CanEncodeCompactComponent(s))
+            {
+                var content = s.Contents[0];
+                return CompactComponentPrefix + string.Join("|", s.LabelId, s.Site, s.PartNo, content.LotNo,
+                    FormatQuantity(content.Quantity), content.Uom);
+            }
 
             var sb = new StringBuilder(256);
             using (var sw = new StringWriter(sb, CultureInfo.InvariantCulture))
@@ -154,6 +163,8 @@ namespace PCTP.Shared.Labels
             string text = (raw ?? string.Empty).Trim();
             if (text.Length == 0) { error = "QR trống."; return false; }
             if (text.Length > MaxQrLength) { error = "QR vượt quá " + MaxQrLength + " ký tự."; return false; }
+            if (text.StartsWith(CompactComponentPrefix, StringComparison.Ordinal))
+                return TryDecodeCompactComponent(text, out snapshot, out error);
             if (!text.StartsWith(Prefix, StringComparison.Ordinal))
             { error = "Không phải QR FVN v3: thiếu tiền tố \"" + Prefix + "\" (tem/QR cũ không còn được hỗ trợ)."; return false; }
 
@@ -202,6 +213,52 @@ namespace PCTP.Shared.Labels
             if (!TryString(obj, "labelId", 36, out labelId, out error)) return false;
             s.LabelId = labelId;
             return Finish(obj, s, out snapshot, out error);
+        }
+
+        private static bool CanEncodeCompactComponent(FvnLabelSnapshot s)
+        {
+            if (s.LabelCategory != CategoryComponent || s.LabelType != TypeCarton || s.Contents.Count != 1 ||
+                s.PackageSpecCode == null || s.IssuedAtUtc.HasValue) return false;
+            return HasCompactComponentFields(s);
+        }
+
+        private static bool HasCompactComponentFields(FvnLabelSnapshot s)
+        {
+            return IsCompactToken(s.LabelId, 36) && IsCompactToken(s.Site, MaxSiteLength) &&
+                   IsCompactToken(s.PartNo, MaxPartNoLength) && IsCompactToken(s.Contents[0].LotNo, MaxLotNoLength) &&
+                   IsCompactToken(FormatQuantity(s.Contents[0].Quantity), 20) &&
+                   IsCompactToken(s.Contents[0].Uom, MaxUomLength);
+        }
+
+        private static bool TryDecodeCompactComponent(string text, out FvnLabelSnapshot snapshot, out string error)
+        {
+            snapshot = null; error = null;
+            string[] fields = text.Split('|');
+            if (fields.Length != 7 || fields[0] != "FVN3C")
+            { error = "QR FVN3C phải có LabelId, Site, PartNo, LotNo, Qty và Uom."; return false; }
+            decimal quantity;
+            if (!decimal.TryParse(fields[5], NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out quantity))
+            { error = "Qty trong QR FVN3C không hợp lệ."; return false; }
+            var s = new FvnLabelSnapshot
+            {
+                LabelId = fields[1], LabelCategory = CategoryComponent, LabelType = TypeCarton,
+                Site = fields[2], PartNo = fields[3],
+                Contents = new List<FvnLabelContent> { new FvnLabelContent(fields[4], quantity, fields[6]) }
+            };
+            if (!TryValidate(s, out error)) return false;
+            if (!HasCompactComponentFields(s))
+            { error = "QR FVN3C chứa trường rỗng, ký tự không hỗ trợ hoặc không đúng tem COMPONENT/CARTON một LOT."; return false; }
+            snapshot = s;
+            return true;
+        }
+
+        private static bool IsCompactToken(string value, int maxLength)
+        {
+            if (string.IsNullOrEmpty(value) || value.Length > maxLength || value != value.Trim()) return false;
+            foreach (char c in value)
+                if (!((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-' || c == '_' || c == '.'))
+                    return false;
+            return true;
         }
 
         private static bool Finish(JObject obj, FvnLabelSnapshot s, out FvnLabelSnapshot snapshot, out string error)

@@ -62,6 +62,26 @@ public sealed class QrKindRegistryFvnV3Tests
         Assert.Equal(100m, s.TotalQuantity);
     }
 
+    [Fact]
+    public void Compact_component_v3_is_classified_as_component()
+    {
+        var snapshot = new FvnLabelSnapshot
+        {
+            LabelId = "00000000-0000-0000-0000-000000000001",
+            LabelCategory = FvnLabelCodec.CategoryComponent,
+            LabelType = FvnLabelCodec.TypeCarton,
+            PartNo = "COMP-01", Site = "HN",
+            Contents = new List<FvnLabelContent> { new FvnLabelContent("LOT-01", 10m, "PCS") },
+            PackageSpecCode = "SPEC-01", PackageSpecVersion = "1"
+        };
+        string compact = FvnLabelCodec.Encode(snapshot);
+
+        Assert.StartsWith(FvnLabelCodec.CompactComponentPrefix, compact, System.StringComparison.Ordinal);
+        Assert.Equal(QrKind.Component, QrKindRegistry.Classify(compact));
+        Assert.True(QrKindRegistry.TryDecodeFvn(compact, out var decoded, out _));
+        Assert.Equal("LOT-01", decoded.Contents[0].LotNo);
+    }
+
     private static bool ComponentLabelQr_TryParse(string raw)
     {
         string lot; int tem; string error;

@@ -47,6 +47,40 @@ public sealed class FvnLabelCodecTests
     }
 
     [Fact]
+    public void Compact_component_po_qr_roundtrips_and_stays_under_120_characters()
+    {
+        var s = OneLot();
+        s.LabelId = "3f2504e0-4f89-11d3-9a0c-0305e82c3301";
+        s.PartNo = "COMP-100060-23226-KVB-9002";
+        s.Contents[0].LotNo = "261220ABCDE12345";
+        s.PackageSpecCode = "COMP-100060-23226-KVB-9002";
+        s.PackageSpecVersion = "2026-01";
+
+        string qr = FvnLabelCodec.Encode(s);
+
+        Assert.StartsWith(FvnLabelCodec.CompactComponentPrefix, qr, StringComparison.Ordinal);
+        Assert.True(qr.Length <= 120, "Compact test case should remain within the 120-character target.");
+        Assert.DoesNotContain(s.PackageSpecCode, qr, StringComparison.Ordinal);
+        Assert.True(FvnLabelCodec.TryDecode(qr, out var decoded, out var error), error);
+        Assert.Equal(s.LabelId, decoded.LabelId);
+        Assert.Equal(s.PartNo, decoded.PartNo);
+        Assert.Equal(s.Site, decoded.Site);
+        Assert.Equal(s.Contents[0].LotNo, decoded.Contents[0].LotNo);
+        Assert.Equal(s.Contents[0].Quantity, decoded.Contents[0].Quantity);
+        Assert.Equal(s.Contents[0].Uom, decoded.Contents[0].Uom);
+        Assert.Null(decoded.PackageSpecCode); // Spec snapshot remains in DB; it is intentionally omitted from the scan payload.
+    }
+
+    [Fact]
+    public void Legacy_fvn_json_payload_remains_readable_after_compact_cutover()
+    {
+        string legacy = Wrap("{\"schema\":\"FVN\",\"version\":3,\"labelId\":\"" + Ulid + "\",\"labelCategory\":\"COMPONENT\",\"labelType\":\"CARTON\",\"partNo\":\"ABC-001\",\"site\":\"HN\",\"contents\":[{\"lotNo\":\"26A12001\",\"quantity\":100,\"uom\":\"PCS\"}]}");
+        Assert.StartsWith(FvnLabelCodec.Prefix, legacy, StringComparison.Ordinal);
+        Assert.True(FvnLabelCodec.TryDecode(legacy, out var decoded, out var error), error);
+        Assert.Equal("26A12001", decoded.Contents[0].LotNo);
+    }
+
+    [Fact]
     public void Acceptance1_multi_lot_roundtrip_keeps_each_lot_and_order()
     {
         string qr = FvnLabelCodec.Encode(TwoLots());

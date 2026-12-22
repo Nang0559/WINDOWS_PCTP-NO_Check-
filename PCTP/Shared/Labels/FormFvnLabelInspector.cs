@@ -173,7 +173,8 @@ namespace PCTP.Shared.Labels
             _lastValidQr = null;
             if (raw.Length == 0) { SetStatus("Chưa nhập QR hoặc LabelId.", true); return; }
 
-            if (FvnLabelCodec.IsValidLabelId(raw) && !raw.StartsWith(FvnLabelCodec.Prefix, StringComparison.Ordinal))
+            if (FvnLabelCodec.IsValidLabelId(raw) && !raw.StartsWith(FvnLabelCodec.Prefix, StringComparison.Ordinal) &&
+                !raw.StartsWith(FvnLabelCodec.CompactComponentPrefix, StringComparison.Ordinal))
             {
                 _lastValidLabelId = raw;
                 _txtOfflineSummary.Text = "Đầu vào là LabelId UUID hợp lệ (không có snapshot QR offline).\r\nBấm \"Resolve Online\" để tra DB.";
@@ -197,10 +198,15 @@ namespace PCTP.Shared.Labels
             _lastValidLabelId = snap.LabelId;
             _lastValidQr = raw;
 
-            byte[] bytes;
-            FvnLabelCodec.TryBase64UrlDecode(raw.Substring(FvnLabelCodec.Prefix.Length), out bytes);
-            string jsonRaw = Encoding.UTF8.GetString(bytes);
-            _txtJson.Text = JObject.Parse(jsonRaw).ToString(Formatting.Indented);
+            if (raw.StartsWith(FvnLabelCodec.CompactComponentPrefix, StringComparison.Ordinal))
+                _txtJson.Text = JsonConvert.SerializeObject(snap, Formatting.Indented);
+            else
+            {
+                byte[] bytes;
+                FvnLabelCodec.TryBase64UrlDecode(raw.Substring(FvnLabelCodec.Prefix.Length), out bytes);
+                string jsonRaw = Encoding.UTF8.GetString(bytes);
+                _txtJson.Text = JObject.Parse(jsonRaw).ToString(Formatting.Indented);
+            }
 
             var sb = new StringBuilder();
             sb.AppendLine("TRẠNG THÁI OFFLINE: HỢP LỆ (CHƯA XÁC MINH ONLINE)");

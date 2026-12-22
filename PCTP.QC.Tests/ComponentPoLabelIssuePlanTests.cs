@@ -43,7 +43,9 @@ public sealed class ComponentPoLabelIssuePlanTests
         Assert.Equal(new[] { "HN|COMPONENT|CARTON|COMPPO-LINE:7:1", "HN|COMPONENT|CARTON|COMPPO-LINE:7:2" }, alloc.Calls);
         foreach (var l in labels)
         {
-            Assert.StartsWith(FvnLabelCodec.Prefix, l.QrText, StringComparison.Ordinal);
+            Assert.StartsWith(FvnLabelCodec.CompactComponentPrefix, l.QrText, StringComparison.Ordinal);
+            Assert.True(l.QrText.Length <= 120, "PO single-LOT QR should fit a compact 120-character target.");
+            Assert.DoesNotContain("COMP-SUP-PART", l.QrText, StringComparison.Ordinal);
             Assert.DoesNotContain("FVN1|", l.QrText, StringComparison.Ordinal);
             Assert.Equal(FvnLabelCodec.CategoryComponent, l.Snapshot.LabelCategory);
             Assert.Equal("COMP-SUP-PART", l.Snapshot.PackageSpecCode);

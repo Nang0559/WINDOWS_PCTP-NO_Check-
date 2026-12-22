@@ -59,7 +59,8 @@ namespace PCTP.Shared
             if (text.Length == 0) return QrKind.Unknown;
             // UNIFIED_LABEL_STANDARD §4: "FVN|" chỉ là envelope QR v3 (FVN|Base64URL(JSON)). Phân loại theo labelCategory đã giải mã;
             // envelope sai/không đọc được là Unknown, TUYỆT ĐỐI không rơi về khuôn lot|stt.
-            if (text.StartsWith(FvnLabelCodec.Prefix, StringComparison.OrdinalIgnoreCase)) return ClassifyFvnV3(text);
+            if (text.StartsWith(FvnLabelCodec.Prefix, StringComparison.OrdinalIgnoreCase) ||
+                text.StartsWith(FvnLabelCodec.CompactComponentPrefix, StringComparison.OrdinalIgnoreCase)) return ClassifyFvnV3(text);
             foreach (var e in Entries)
             {
                 if (text.Length > e.Prefix.Length && text.StartsWith(e.Prefix, StringComparison.OrdinalIgnoreCase))
@@ -239,7 +240,7 @@ namespace PCTP.Shared
         /// <summary>Gợi ý định dạng QR FVN v3 cho người dùng; <paramref name="labelCategory"/> null = mọi loại.</summary>
         public static string FormatHintV3(string labelCategory)
         {
-            return "QR FVN v3 (" + FvnLabelCodec.Prefix + "<Base64URL JSON>, labelCategory "
+            return "QR FVN v3 (" + FvnLabelCodec.Prefix + "<Base64URL JSON> hoặc " + FvnLabelCodec.CompactComponentPrefix + "<LabelId|Site|Part|Lot|Qty|Uom>, labelCategory "
                 + (labelCategory ?? "COMPONENT/WIP/FG") + ")";
         }
 

@@ -52,7 +52,7 @@ BEGIN
     SET @DidHu=1;
 END;
 
-IF CHARINDEX(N'IF NOT EXISTS(SELECT 1 FROM MES.FVN_HandlingUnitContent WHERE HandlingUnitId=@HuId)',@Definition)=0
+IF CHARINDEX(N'IF NOT EXISTS(SELECT 1 FROM MES.FVN_HandlingUnitContent WITH(UPDLOCK,HOLDLOCK) WHERE HandlingUnitId=@HuId)',@Definition)=0
 BEGIN
     SET @ContentStart=CHARINDEX(@ContentAnchor,@Definition);
     SET @ContentFinish=CHARINDEX(@ContentEnd,@Definition,@ContentStart);
@@ -80,7 +80,7 @@ BEGIN
 END;
 
 IF CHARINDEX(N'SET @HuId=NULL; SELECT @HuId=HandlingUnitId FROM MES.FVN_HandlingUnit WITH(UPDLOCK,HOLDLOCK) WHERE QrPayload=@Qr;',@Definition)=0
- OR CHARINDEX(N'IF NOT EXISTS(SELECT 1 FROM MES.FVN_HandlingUnitContent WHERE HandlingUnitId=@HuId)',@Definition)=0
+ OR CHARINDEX(N'IF NOT EXISTS(SELECT 1 FROM MES.FVN_HandlingUnitContent WITH(UPDLOCK,HOLDLOCK) WHERE HandlingUnitId=@HuId)',@Definition)=0
  OR CHARINDEX(N'IF NOT EXISTS(SELECT 1 FROM MES.FVN_HandlingUnitLifecycleEvent WHERE IdempotencyKey=N''M325-COMP-HU-''',@Definition)=0
     THROW 67811,N'IssueLabels idempotency repair did not produce all required guards.',1;
 IF @DidHu=1 OR @DidContent=1 OR @DidEvent=1
