@@ -25,7 +25,7 @@ ORDER BY s.IsVirtualA0 DESC, s.WarehouseName, s.RackName, s.SlotNumber;", new Sq
         public static DataRow GetContext(long operationExecutionId)
         {
             DataTable t = Query(@"
-SELECT o.SiteCode,o.ProductPartNo,o.PlannedQty,ml.LotNo,g.ProductionLotCode,e.GoodQty,
+SELECT o.SiteCode,o.OrderNo,o.ProductPartNo,o.PlannedQty,ml.LotNo,g.ProductionLotCode,e.GoodQty,
        ng.Qty AS LotNgQty,
        o.PlannedQty-ISNULL(done.GoodQty,0)-ISNULL(done.NgQty,0) AS PlanDifferenceQty,
        ISNULL((SELECT CASE WHEN d.HandedOverAtUtc IS NULL THEN 0 ELSE 1 END

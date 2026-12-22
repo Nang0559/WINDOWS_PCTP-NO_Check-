@@ -64,11 +64,11 @@ namespace PCTP.Modules.MesPlanning
         private static DataTable OutputCartonSample()
         {
             var t = new DataTable();
-            foreach (string c in new[] { "PartNo", "PartDescription", "QtyText", "LotText", "InternalLotNo",
+            foreach (string c in new[] { "PartNo", "PartDescription", "QtyText", "LotText", "InternalLotNo", "OrderNo",
                 "ContainerCode", "CustomerText", "SalesPartText", "DestinationText", "SequenceText", "QrPayload" })
                 t.Columns.Add(c, typeof(string));
             t.Rows.Add("23010-K1Z-J510-M1", "PULLEY ASSY DRIVEN", "500", "1.261127.1.2.1",
-                "2611270361510085170001", "HU-000001", "100001 - HVN", "HVN-23010", "40-FG",
+                "2611270361510085170001", "WO-SAMPLE-01", "HU-000001", "100001 - HVN", "HVN-23010", "40-FG",
                 "VOUCHER-001 - Pallet 1 - Thùng 1",
                 FvnLabelSampleQr.Build(FvnLabelCodec.CategoryFg, FvnLabelCodec.TypeCarton, "23010-K1Z-J510-M1", "2611270361510085170001", 500m));
             return t;

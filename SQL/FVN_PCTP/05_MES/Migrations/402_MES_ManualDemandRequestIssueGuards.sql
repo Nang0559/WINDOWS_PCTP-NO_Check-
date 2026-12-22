@@ -14,9 +14,21 @@ IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='337'
     THROW 68202,N'Cần migration 337 trước migration 402.',1;
 IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='401')
     THROW 68203,N'Cần migration 401 trước migration 402.',1;
-IF OBJECT_ID(N'MES.FVN_ComponentRequest',N'U') IS NULL OR OBJECT_ID(N'MES.FVN_ComponentDemandReview',N'U') IS NULL
- OR COL_LENGTH(N'MES.FVN_ProductionPlanLine',N'ProductPartSource') IS NULL
-    THROW 68204,N'Thiếu schema request/review hoặc ProductPartSource.',1;
+/* 187 owns the review table and requires both 183 (request) and 184. Keep
+   ledger prerequisites distinct from schema-drift checks so DB setup errors
+   identify the missing migration without weakening this fail-closed guard. */
+IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='183')
+    THROW 68207,N'Cần migration 183 (ComponentRequest) trước migration 402.',1;
+IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='184')
+    THROW 68208,N'Cần migration 184 trước migration 402; migration 187 phụ thuộc migration này.',1;
+IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='187')
+    THROW 68209,N'Cần migration 187 (ComponentDemandReview) trước migration 402.',1;
+IF OBJECT_ID(N'MES.FVN_ComponentRequest',N'U') IS NULL
+    THROW 68210,N'Schema drift: thiếu đúng bảng MES.FVN_ComponentRequest dù ledger tiền đề đã có.',1;
+IF OBJECT_ID(N'MES.FVN_ComponentDemandReview',N'U') IS NULL
+    THROW 68211,N'Schema drift: thiếu đúng bảng MES.FVN_ComponentDemandReview dù ledger migration 187 đã có.',1;
+IF COL_LENGTH(N'MES.FVN_ProductionPlanLine',N'ProductPartSource') IS NULL
+    THROW 68212,N'Schema drift: thiếu đúng cột MES.FVN_ProductionPlanLine.ProductPartSource dù ledger migration 337 đã có.',1;
 IF EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='402') RETURN;
 
 BEGIN TRY

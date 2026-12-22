@@ -68,3 +68,89 @@ Source hiện thể hiện hai phạm vi khác nhau: IFS là luồng Sản xuấ
 - App: `ComponentDemandRepository.cs`, `ComponentDemandService.cs`, `ComponentRequestRepository.cs`, `ComponentRequestService.cs`, `ProductionFlowRepository.cs`, `ProductionFlowService.cs`, `IComponentDemandRepository.cs`, `IProductionFlowRepository.cs`, `FormManualBomManagement.cs`.
 - SQL/docs: migration 402 and `SQL/FVN_PCTP/05_MES/Migrations/README.md`.
 - Exact requested build failed at SourceLink write (Access denied), not PCTP.exe lock; isolated no-restore build to `PCTP/bin-autofixcheck/` succeeded with 0 errors and the existing MSB3539/DX1000 warnings. Details are recorded in `CHANGELOG_AI.md`. SQL migration remains unapplied.
+## Luồng chốt OK → giao kho FG và số lượng — 2026-12-22
+
+### Hiện trạng đã xác nhận từ source
+
+- `FormDieuHanhSanXuat.CompleteOperationClick` nhập `GoodQty` và gọi execution service/SQL. Màn phân chia FG chỉ mở từ lần hoàn thành cuối; `ProductionOutputRepository.GetContext` lấy GoodQty của execution đó, NG cộng riêng theo LOT, và plan difference là đối soát cấp lệnh. NG không được cộng vào Qty OK.
+- `FormProductionOutputDistribution.AddLine` chặn tổng Qty phân chia ở UI. SQL `ProductionOutputDistribution_Save` là chốt cuối: `SUM(line.Qty) <= final execution GoodQty`, `WipRemainderQty = GoodQty - AllocatedQty`, và kiểm tra free WIP sau khi trừ các output đang giữ. Dòng không phân chia là phần để ở WIP; NG là trường riêng.
+- Packing rule hiện lấy từ destination rule rồi fallback `MES.FVN_ProductionPackSpec`, không phải `MES.FVN_PackagingSpec`. Có `QtyPerPallet` thì FULL tạo nhiều pallet với thùng con; thùng cuối/pallet cuối có thể lẻ. SINGLE tạo một pallet; CARTON khi thiếu pallet rule tạo thùng độc lập không pallet theo nhánh hậu 393. `PackageBuild` có idempotency theo distribution line và QR/LabelId được cấp trước qua PackagePlan.
+- FG carton và pallet dùng Category FG, FVN v3 issuer/LabelId; nhập kho cho phép scan pallet hoặc carton trực tiếp và nhận HU cartons. Package handover/print không tự cộng FG inventory. Nhập kho mới MOVE từ WIP sang FG; ledger là nguồn tồn FG.
+- Không thấy cách đếm trùng tồn trong source flow: `AllocatedQty` là số giữ để giao, không phải một bút toán tồn riêng; package build chỉ tạo HU/metadata. Kho chờ nhập tính outstanding theo `Qty - ReceivedQty`; pending WIP được hold để ngăn dùng trùng. Receipt giảm WIP và tăng FG theo transaction hiện có. `WipRemainderQty` là snapshot của phân chia, không được cộng thêm vào tồn.
+
+### Thay đổi an toàn đã triển khai
+
+- Thêm `OrderNo` vào context lần hoàn thành và join output package line; tem FG thùng nay in thêm mã lệnh SX (WO). Phiếu pallet nối OrderNo vào tên hàng để người nhận đối soát. Mã dễ đọc `ContainerCode`, Part, LOT, số pallet/thùng và Qty tiếp tục hiển thị. QR, LabelId, PackagePlan/Build, key/idempotency và DB uniqueness không đổi.
+- Grid của màn phân chia đã dùng `FvnGridLocalizer`; màn nhập kho FG và execution picker cũng đang dùng localizer. Không thêm reader `MaterialLotId` mới.
+
+### WIP label và unified packaging spec — quyết định
+
+- WIP HU/tem không phải prerequisite của giao FG: phần `GoodQty` giữ WIP vẫn được ghi trong LOT/balance, và output FG phân bổ theo execution/LOT. Màn `FormHandlingUnitPacking` hiện cho đóng HU/QR WIP riêng theo quyền; không có cấu hình bật/tắt site-level được persist. Không thêm checkbox chỉ ở client vì nó sẽ không phải cấu hình vận hành chung và dễ tạo kỳ vọng sai về trạng thái/stock. Toggle site-level cần một config owner/permission và phải định nghĩa rõ nó điều khiển in tem công đoạn hay tạo HU WIP; chưa có contract đó.
+- `FVN_PackagingSpec` schema/catalog hỗ trợ WIP/FG nhưng current FG output đọc `FVN_ProductionPackSpec`/destination rule; WIP HU operation reader cũng không resolve category WIP nhất quán. Không có dữ liệu DB trong lượt này để biết spec WIP/FG đã seed hay QtyPerCarton/CartonsPerPallet/UOM có thể map an toàn. Không nối reader hoặc fallback vào bảng khác theo giả định; cần DB test và quyết định migration cutover/ưu tiên rule trước.
+- Không sửa migration 386–394, không thay KhoCore/ReceiptComplete, adapter QR hoặc unique constraint.
+
+### Decision Log
+
+| Quyết định | Lý do | Tác động / rủi ro |
+|---|---|---|
+| Giữ `GoodQty` cuối công đoạn làm trần Qty phân chia; NG riêng; WIP remainder = OK - allocated. | Đây là số liệu SQL hiện hành và đã có guard UI/DB. | Không đổi transaction hoặc số dư. UAT phải thử allocated bằng 0, bằng OK, và vượt OK (UI + SQL). |
+| Giữ packing rule FG hiện tại tới khi unified spec được xác minh. | `FVN_PackagingSpec` chưa có production reader và dữ liệu Site chưa được kiểm tra; silent fallback có thể đổi kích thước thùng/pallet. | Chưa đồng nhất với COMPONENT; cần DB test + forward migration riêng nếu approved. |
+| WIP HU label remains optional, outside FG handoff. | Tạo/in HU WIP hiện là thao tác đóng gói độc lập; chưa có shared site toggle contract. | Không chặn delivery FG; toggle quản trị chưa làm. |
+| In WO trên human-readable text; giữ QR/LabelId làm identity. | WO có sẵn ở ProductionOrder và giúp trace; QR v3/DB contract không cần thay đổi. | Nếu output context view thiếu OrderNo trên DB cũ, code query join Order hiện hành phải được nghiệm thu; không đổi schema. |
+| Pallet đóng theo ngưỡng sản lượng, thùng cuối được phép lẻ. | PackageBuild chia từ Qty/QtyPerCarton/QtyPerPallet và hỗ trợ pallet cuối lẻ. | Không tạo pallet giả ở CARTON mode. Nghiệm thu 1 thùng, pallet đủ, pallet cuối lẻ, CARTON-only. |
+
+### Files changed / next checks
+
+- `ProductionOutputRepository.cs`, `UI/FormProductionOutputDistribution.cs`, `ProductionLabels/ProductionOutputPrintData.cs`, `ProductionLabels/ProductionOutputLabelReports.cs`.
+- DB/UAT cần xác nhận lệnh `OrderNo` đã có trên production order, in/read WO + QR, pallet/carton scan, nhận một lần, và reconcile WIP/FG ledger sau partial receipt.
+- Run packaging summary per Site for COMPONENT/WIP/FG from migration README. Chưa thay `FVN_ProductionPackSpec` bằng unified spec.
+### Validation — FG pass
+
+- `dotnet build .\PCTP\PCTP.Net10.csproj -c Release --no-restore -p:IntermediateOutputPath=obj-fgoutputcheck\Release\net10.0-windows\ -p:OutDir=bin-fgoutputcheck\`: succeeded, 0 errors; existing MSB3539 and DX1000 warnings.
+- Requested test `dotnet test .\PCTP.QC.Tests\PCTP.QC.Tests.csproj -c Release --no-restore` stopped before compile because ignored `PCTP.QC.Tests/obj/Release/net10.0/PCTP.QC.Tests.AssemblyInfoInputs.cache` was not writable. Isolated-obj retry reached compile but the existing test project failed on missing `HuDomain` in `HuDomainFvnV3Tests.cs` (lines 51–53); suite did not run.
+- No DB or renderer/print-runtime UAT. Migration 386–394 remain unchanged.
+
+## Xử lý phản hồi DB test và test source — 2026-12-22
+
+### Migration 402: tiền đề và schema
+
+- Guard trước đây gộp ba điều kiện vào Msg 68204, nên không chỉ ra điều kiện nào thiếu. Đối chiếu source migration xác nhận không có lệch tên/schema: migration 183 tạo `MES.FVN_ComponentRequest`; migration 187 tạo `MES.FVN_ComponentDemandReview` và yêu cầu 183 + 184; migration 337 thêm `MES.FVN_ProductionPlanLine.ProductPartSource` và yêu cầu 336. Migration 402 còn yêu cầu 401.
+- Msg 68204 tự nó không chứng minh migration nào thiếu. Nếu 337 và 401 đã qua guard mà nhận 68204, nhiều khả năng thiếu migration 183/187 hoặc có schema drift; hiện không có kết nối/ledger DB để phân biệt hồi cứu.
+- Đã sửa migration 402 để đòi ledger 183, 184, 187 riêng, rồi kiểm tra object/cột đúng tên riêng. Không hạ guard và không đổi object target. Cập nhật README với thứ tự: `183 → 184 → 187`; `336 → 337`; `400 → 401`; sau đó chạy 402 qua batch-aware runner. Chỉ chạy các migration còn thiếu theo ledger trên DB test. Nếu ledger có nhưng object thiếu, xử lý schema drift trước, không sửa tên đoán mò.
+
+### Test `HuDomainFvnV3Tests`
+
+- Test lines 51–53 dùng đúng `PCTP.Shared.HuDomain` và `HuDomainProfile`; namespace đã import. Lỗi do test project khai báo Compile tường minh nhưng thiếu `PCTP/Shared/HuDomain.cs`, trong khi các dependency `QrKindRegistry` và `FvnLabelCodec` đã được include.
+- Đã thêm source include vào `PCTP.QC.Tests.csproj`; contract test đang kiểm đúng logic dùng chung của UI/QR nên không đổi assertion hay tầng test.
+
+### Decision Log
+
+| Quyết định | Lý do | Tác động |
+|---|---|---|
+| Giữ object/schema checks chính xác; phân biệt missing ledger với schema drift. | Tên trong 402 trùng khớp định nghĩa ở 183/187/337; thông báo tổng hợp làm khó xác định setup lỗi. | DB test sẽ chỉ rõ tiền đề cần chạy; trigger vẫn fail-closed. |
+| Chạy tiền đề theo hai nhánh dependency đã ghi, rồi 402. | 187 yêu cầu 183 và 184; 337 yêu cầu 336; 402 yêu cầu 337, 401, cùng schema review. | Không chạy lặp migration đã ledgered; không đụng 386–394. |
+| Include `HuDomain.cs` vào test compile items. | File là source contract mà test đang gọi, không phải reference sai tầng. | Test suite có thể compile và kiểm chứng QR domain rules thực tế. |
+
+### Validation
+
+- Isolated Release app build thành công, 0 lỗi, 2 cảnh báo MSB3539/DX1000.
+- Isolated Release test project đã qua lỗi `HuDomain` sau khi thêm source include, nhưng toàn test suite chưa compile do ba lỗi tồn tại độc lập ở `ComponentTemSplitCombineRulesTests.cs` dòng 12/17/33 gọi `ComponentTemSplitCombineRules.ValidateCombine`, method này không tồn tại trong production source; source hiện chỉ định nghĩa `ValidateTopUp` cho case đó. Không thêm API nghiệp vụ chỉ để làm qua test cũ. Cảnh báo nullable/xUnit hiện hữu cũng được phát ra. Xem log kết quả đầy đủ trong `CHANGELOG_AI.md`.
+- Không chạy SQL trên DB; chưa thể xác định chính xác migration ledger/object thiếu trong DB test chỉ từ Msg 68204. Hands-off với 386–394, KhoCore/ReceiptComplete, `@PalletQr`/`PalletQr` và `UQ_FVN_HandlingUnit_Qr` được giữ nguyên.
+
+## Bù drift migration 337 trên DB test — 2026-12-22
+
+### Định nghĩa gốc và schema quan sát
+
+- Migration 337 khai báo `MES.FVN_ProductionPlanLine.ProductPartSource varchar(8) NOT NULL CONSTRAINT DF_FVN_ProductionPlanLine_ProductPartSource DEFAULT('IFS') WITH VALUES`.
+- Constraint `CK_FVN_ProductionPlanLine_ProductPartSource` được thêm `WITH CHECK`, biểu thức `ProductPartSource IN ('IFS','MANUAL')`. 337 không tạo index nào chứa cột này.
+- Danh sách cột DB test cung cấp có đủ các cột nền đến `ProductionDate` nhưng không có `ProductPartSource`, khớp lỗi 68212. 337 cũng cài trigger `tr_FVN_ProductionPlanLine_PartSourceGuard`, tạo endpoint `ProductionPlan_ImportRowV2`, tạo/đổi một số demand procedures/triggers và các bảng snapshot MANUAL. Chúng tham chiếu source này và có thể drift riêng; tuy nhiên 402 chỉ cần cột để cài hai trigger request/review. Script 403 không tự tái tạo toàn bộ side effects 337.
+
+### Quyết định và thứ tự thao tác DB test
+
+| Quyết định | Lý do | Tác động |
+|---|---|---|
+| Tạo migration forward-only 403 riêng, không sửa 337 hoặc ledger. | Ledger 337 đã có nhưng cột thiếu; đây là drift cần bù idempotent, không rewrite migration lịch sử. | Chỉ bổ sung cột theo đúng kiểu/default/check khi thiếu; dữ liệu dòng cũ nhận IFS. |
+| Fail-closed nếu cột tồn tại sai type/length/nullability hoặc named default/check mâu thuẫn. | Ép kiểu/nullability hay thay policy có thể làm mất/đổi dữ liệu hiện hữu. | Dừng để DBA rà dữ liệu; không tự DROP/ALTER policy đang có. |
+| Trước tiên backup DB test, chạy 403, xác minh schema, rồi chạy lại 402. | 402 chỉ được chạy sau khi object/column prerequisites đúng. | Không chạy 337 lần nữa; không ghi thêm migration ledger; 403/402 chạy bằng batch-aware runner. |
+
+Thứ tự: **backup đã xác minh → `403_MES_RepairProductionPlanProductPartSourceDrift.sql` → kiểm tra metadata cột/default/check → chạy lại `402_MES_ManualDemandRequestIssueGuards.sql`**. Nếu 403 báo cột đã tồn tại nhưng định nghĩa khác, dừng và xử lý drift thủ công sau khi kiểm tra dữ liệu. Không đụng migrations 386–394, migration 337, KhoCore/ReceiptComplete, QR adapter hoặc unique key.

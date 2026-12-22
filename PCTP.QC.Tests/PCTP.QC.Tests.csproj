@@ -6,6 +6,7 @@
     <Nullable>disable</Nullable>
     <ImplicitUsings>disable</ImplicitUsings>
     <LangVersion>latest</LangVersion>
+    <DefaultItemExcludes>$(DefaultItemExcludes);obj-*/**;bin-*/**</DefaultItemExcludes>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
@@ -214,6 +215,7 @@
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/350_MES_HuQrAllocatorAndMergedLot.sql" Link="350_MES_HuQrAllocatorAndMergedLot.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/351_MES_QrReaderSweep.sql" Link="351_MES_QrReaderSweep.sql" CopyToOutputDirectory="PreserveNewest" />
     <Compile Include="../PCTP/Shared/QrKindRegistry.cs" Link="QrKindRegistry.source.cs" />
+    <Compile Include="../PCTP/Shared/HuDomain.cs" Link="HuDomain.source.cs" />
     <Compile Include="../PCTP/Shared/Labels/MergedTemLabel.cs" Link="MergedTemLabel.source.cs" />
     <Compile Include="../PCTP/Modules/MesPlanning/CartonLayout.cs" Link="Sut/CartonLayout.cs" />
     <Compile Include="../PCTP/Modules/MesPlanning/CartonMergeRules.cs" Link="Sut/CartonMergeRules.cs" />

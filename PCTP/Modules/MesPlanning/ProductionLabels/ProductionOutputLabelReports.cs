@@ -28,17 +28,17 @@ namespace PCTP.Modules.MesPlanning.Reports
             var c = TextAlignment.MiddleCenter; var l = TextAlignment.MiddleLeft;
             ProductionLabelLayout.Cell(detail, "lblTitle", 0, 0, 520, 36, "TEM THÙNG THÀNH PHẨM", null, f, 16, true, false, c);
 
-            string[] caption = { "Mã hàng", "Tên hàng", "Số lượng", "Lot sản xuất", "Lot nội bộ", "Mã thùng",
+            string[] caption = { "Mã hàng", "Tên hàng", "Số lượng", "Lot sản xuất", "Lot nội bộ", "Lệnh SX (WO)", "Mã thùng",
                 "Khách hàng", "Sales Part / Mã khách", "Kho nhận" };
-            string[] column = { "PartNo", "PartDescription", "QtyText", "LotText", "InternalLotNo", "ContainerCode",
+            string[] column = { "PartNo", "PartDescription", "QtyText", "LotText", "InternalLotNo", "OrderNo", "ContainerCode",
                 "CustomerText", "SalesPartText", "DestinationText" };
             float y = 36;
             for (int i = 0; i < caption.Length; i++)
             {
-                float size = i == 0 || i == 2 ? 18F : 11F;
-                ProductionLabelLayout.Cell(detail, "lblCap" + i, 0, y, 140, 44, caption[i], null, f, 10, true, false, l);
-                ProductionLabelLayout.Cell(detail, "lblVal" + i, 140, y, 380, 44, null, column[i], f, size, true, false, c);
-                y += 44;
+                float size = i == 0 || i == 2 ? 18F : 10F;
+                ProductionLabelLayout.Cell(detail, "lblCap" + i, 0, y, 140, 38, caption[i], null, f, 9, true, false, l);
+                ProductionLabelLayout.Cell(detail, "lblVal" + i, 140, y, 380, 38, null, column[i], f, size, true, false, c);
+                y += 38;
             }
 
             ProductionLabelLayout.Qr(detail, "qrCarton", 150, y + 8, 220, 220, "QrPayload");

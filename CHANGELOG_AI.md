@@ -14,6 +14,14 @@
 - Standardized all four Manual BOM grids on `FvnGridLocalizer`. Source sweep of Sơ đồ chức năng, MES Control Tower, Kế hoạch sản xuất, Live Execution Console and BOM found no `MaterialLotId` SQL reference/dead view in those forms; the flow map is a canvas, not a grid.
 - `FVN_PackagingSpec` defines COMPONENT/WIP/FG and its screen counts categories. Source has COMPONENT production readers but no WIP/FG spec reader in production output/execution; kept that as an explicit gap pending Site data/DB test, with no guessed packaging policy.
 - Requested exact build `dotnet build .\\PCTP\\PCTP.Net10.csproj -c Release`: failed before compile because SourceLink could not write `obj-net10\\Release\\net10.0-windows\\PCTP.Net10.sourcelink.json` (Access denied), not because `PCTP.exe` was locked. Retry with `-p:EnableSourceLink=false` reached CSC but the existing ignored `obj-net10` denied writing `PCTP.dll`. Isolated `dotnet build .\\PCTP\\PCTP.Net10.csproj -c Release --no-restore -p:IntermediateOutputPath=obj-autofixcheck\\Release\\net10.0-windows\\ -p:OutDir=bin-autofixcheck\\` succeeded: 0 errors; existing MSB3539 and DX1000 warnings. SQL Server integration/UAT not run.
+## 2026-12-22 — FG output handoff, quantity review, and WO label text
+
+- Traced final operation GoodQty → output distribution → pallet/carton package → FG receipt. UI and SQL cap allocation at GoodQty, keep NG separate, compute the WIP remainder, and protect outstanding WIP from duplicate allocation. Package build creates HU/labels; FG stock changes only at receiving MOVE. No change to stock transaction boundaries.
+- Added ProductionOrder.OrderNo to FG output context and package print data. Carton label shows WO beside existing Part/LOT/Qty/ContainerCode/sequence; output pallet text includes WO in product description. FVN v3 QR/LabelId and SQL/package/unique identity contracts are unchanged.
+- Existing WIP carton/HU packing is a separate optional operation; it does not gate FG handoff. No site-level WIP print toggle exists. Did not add a UI-only toggle without a shared persisted config/permission contract.
+- FG output packing still reads `FVN_ProductionPackSpec` / destination rules; source has no safe WIP/FG `FVN_PackagingSpec` reader. No mapping or fallback was guessed. See design and DB/UAT checklist in `MES_PRODUCTION_PART_REVIEW.md`.
+- Hands-off maintained: no edit to migrations 386–394, KhoCore/ReceiptComplete, `@PalletQr`/`PalletQr`, or `UQ_FVN_HandlingUnit_Qr`. DB migration/SQL not run.
+- Isolated Release build succeeded (0 errors; MSB3539 and DX1000 remain). Standard test command could not write the ignored test obj cache; isolated retry reached compile but test project has existing missing `HuDomain` compile references in `HuDomainFvnV3Tests.cs` lines 51–53, so no tests ran. No DB/print-runtime UAT.
 ## 2026-12-21 — Review tem FVN v3
 
 ### Lệch chuẩn đã xác nhận
@@ -497,3 +505,19 @@ Build lệnh chuẩn `dotnet build .\PCTP\PCTP.Net10.csproj -c Release` compile 
 | Không đổi node truy xuất LOT sản xuất và các mục MES Control Tower. | Yêu cầu chỉ chuyển công cụ kiểm tra QR dùng chung, không thay quyền hay vị trí giám sát nghiệp vụ. | `menuBcTruyXuatLinhKien`, `menuMesComponentFlow` và các Control Tower khác không đổi. | Rollback độc lập bằng cách chuyển item có cùng tag trở lại nhóm cũ. |
 
 Build lệnh chuẩn `dotnet build .\PCTP\PCTP.Net10.csproj -c Release` compile qua nhưng copy EXE lỗi MSB3027/MSB3021 do app đang mở và giữ `PCTP.exe`. Build Release sang `PCTP\bin-menu-qr-check\` thành công, 0 lỗi (còn cảnh báo MSB3539); đóng PCTP rồi chạy lại lệnh chuẩn để cập nhật output mặc định. UAT: đăng nhập role có `REPORT.COMPONENT_TRACEABILITY`, xác nhận mục dùng chung hiển thị và mở đúng inspector; thử role không có quyền; kiểm tra profile menu đã lưu theo tag; xác nhận Truy xuất linh kiện/LOT sản xuất và Control Tower vẫn hiện/mở theo quyền cũ.
+
+## 2026-12-22 — Fix prerequisite diagnostics for migration 402 and HuDomain test compile
+
+- Traced Msg 68204 against migrations 183, 184, 187 and 337: the table/column names used by 402 are correct. Migration 187 creates `MES.FVN_ComponentDemandReview` and requires 183 + 184; migration 337 adds `ProductPartSource` and requires 336. The reported message combined missing object/column conditions, so it cannot identify the exact absent ledger/schema condition without DB inspection.
+- Updated 402 to check ledgers 183, 184 and 187 separately, then report schema drift separately for the exact request table, review table and `ProductPartSource` column. Kept all guards fail-closed. Updated migration README with prerequisite order: 183 → 184 → 187; 336 → 337; 400 → 401 → 402. Apply only missing migrations on DB test according to its ledger.
+- Fixed `HuDomainFvnV3Tests` compile input by explicitly including `PCTP/Shared/HuDomain.cs` in the test project. The namespace and test contract were correct; the source file was omitted from the test project's explicit compile list.
+- Isolated Release app build: succeeded, 0 errors, 2 warnings (MSB3539 and DevExpress DX1000).
+- Isolated Release test: the HuDomain missing-type error is resolved; compilation proceeds until three pre-existing errors in `ComponentTemSplitCombineRulesTests.cs` (lines 12/17/33) call nonexistent `ComponentTemSplitCombineRules.ValidateCombine`. Current production source only exposes `ValidateTopUp` for that behavior. Left the stale test/API mismatch untouched rather than add an unrelated public business API; full suite did not run. Nullable/xUnit warnings are also present.
+- No SQL execution or DB UAT. Hands-off boundaries remain unchanged.
+
+## 2026-12-22 — Repair migration 337 ProductPartSource drift
+
+- Confirmed migration 337's exact definition: `ProductPartSource varchar(8) NOT NULL DEFAULT('IFS') WITH VALUES`, named check `CK_FVN_ProductionPlanLine_ProductPartSource` allowing only `IFS`/`MANUAL`; no index references the column.
+- Added forward-only idempotent migration 403. It requires ledger 337 and the plan-line table, adds only the missing source column/default/check, validates existing definition and fails closed on incompatible type/nullability/default/check. It does not alter 337 or migration ledger and does not recreate unrelated 337 side effects.
+- DB test sequence recorded: verified backup → run 403 → verify column/default/check metadata → rerun 402, using the batch-aware runner. No DB execution performed in this source workspace.
+- Hands-off boundaries remain unchanged.

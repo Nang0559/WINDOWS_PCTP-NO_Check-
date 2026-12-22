@@ -109,7 +109,7 @@ namespace PCTP.Modules.MesPlanning.UI
         private void LoadContext()
         {
             _info = ProductionOutputRepository.GetContext(_operationExecutionId);
-            _context.Text = "Part: " + _info["ProductPartNo"] + "    LOT nội bộ: " + _info["LotNo"] +
+            _context.Text = "WO: " + _info["OrderNo"] + "    Part: " + _info["ProductPartNo"] + "    LOT nội bộ: " + _info["LotNo"] +
                 "    LOT sản xuất: " + (_info["ProductionLotCode"] == DBNull.Value ? "(chưa đăng ký)" : _info["ProductionLotCode"]) +
                 "\nKế hoạch: " + Number(_info["PlannedQty"]) + "    OK: " + Number(_goodQty) +
                 "    NG (LOT): " + Number(_info["LotNgQty"]) + "    Chênh lệch kế hoạch (lệnh): " + Number(_info["PlanDifferenceQty"]);
@@ -659,9 +659,11 @@ ORDER BY l.[LineNo];", cn))
             var lineIds = new DataTable();
             using (var cn = new SqlConnection(connectionString))
             using (var cmd = new SqlCommand(@"
-SELECT l.DistributionLineId,l.LabelMode
+SELECT l.DistributionLineId,l.LabelMode,o.OrderNo
 FROM MES.FVN_ProductionOutputDistribution d
 JOIN MES.FVN_ProductionOutputDistributionLine l ON l.DistributionId=d.DistributionId
+JOIN MES.FVN_ProductionLot pl ON pl.ProductionLotId=d.ProductionLotId
+JOIN MES.FVN_ProductionOrder o ON o.ProductionOrderId=pl.ProductionOrderId
 WHERE (" + (_supplementId.HasValue ? "d.SupplementId=@AnchorId" : "d.OperationExecutionId=@AnchorId") + @") AND d.Status='RECORDED'
 ORDER BY l.[LineNo];", cn))
             {
@@ -696,6 +698,8 @@ ORDER BY l.[LineNo];", cn))
                 DataTable result = resultSets.Tables.Count == 0 ? null : resultSets.Tables[resultSets.Tables.Count - 1];
                 if (result == null || result.Rows.Count == 0)
                     throw new InvalidOperationException("Không tạo được dữ liệu in cho dòng phân chia " + lineId + ".");
+                if (!result.Columns.Contains("OrderNo")) result.Columns.Add("OrderNo", typeof(string));
+                foreach (DataRow package in result.Rows) package["OrderNo"] = Convert.ToString(line["OrderNo"]);
                 string mode = Convert.ToString(line["LabelMode"]);
                 if (mode != "CARTON") palletRows.Merge(result, true, MissingSchemaAction.Add);
                 if (mode != "SINGLE") cartonRows.Merge(result, true, MissingSchemaAction.Add);

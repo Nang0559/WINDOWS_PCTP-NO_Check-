@@ -1773,6 +1773,12 @@ SELECT MigrationVersion,MigrationName FROM MES.FVN_SchemaMigration WHERE Migrati
 
 ### Migration 402 — block MANUAL plan demand from shared request/review
 
-Apply after 401 and require migration 337. It adds SQL-side triggers on FVN_ComponentRequest and FVN_ComponentDemandReview to reject inserts/updates linked to a ProductPartSource='MANUAL' plan line. The application service also rejects MANUAL demand detail, review and reclassification before invoking the common IFS workflow. MANUAL BOM preview and its separate demand snapshot remain readable in the Manual BOM screen. No inventory, HU, receipt or IFS behavior changes.
+Apply after 401 and require migrations 183, 184, 187 and 337. The dependency chain is 183 → 184 → 187 for request/review schema, 336 → 337 for ProductPartSource, and 400 → 401 → 402 for the guard sequence. It adds SQL-side triggers on FVN_ComponentRequest and FVN_ComponentDemandReview to reject inserts/updates linked to a ProductPartSource='MANUAL' plan line. The application service also rejects MANUAL demand detail, review and reclassification before invoking the common IFS workflow. MANUAL BOM preview and its separate demand snapshot remain readable in the Manual BOM screen. No inventory, HU, receipt or IFS behavior changes.
+
+Migration 402 checks those ledger prerequisites separately from schema drift. If it reports 183/184/187 missing, apply the missing numbered migrations through the batch-aware runner in dependency order; do not bypass the guard or rerun already-ledgered migrations. If the ledger exists but an exact object/column check fails, investigate schema drift instead of renaming the guard target.
 
 Apply with the batch-aware runner. Verify ledger 402, then on an isolated DB confirm an IFS plan can still open and submit a request review, while MANUAL plan request/review attempts fail with the explicit guard message. Do not test by inserting stock or request rows directly into production.
+
+### Migration 403 — repair ProductPartSource drift from 337
+
+Use only when migration 337 is ledgered but `MES.FVN_ProductionPlanLine.ProductPartSource` or its named default/check constraint is missing. Take and verify a database backup first. Run 403 through the batch-aware runner, inspect its success result and schema metadata, then rerun 402. 403 does not touch migration ledger, does not modify 337, and does not repair other 337 procedures/triggers/tables. If the column exists with a different type, length, nullability, default policy, or conflicting check definition, 403 fails closed for manual investigation. No index on ProductPartSource is defined by 337.

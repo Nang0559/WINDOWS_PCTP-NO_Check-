@@ -26,7 +26,10 @@ namespace PCTP.Modules.MesPlanning
             foreach (DataRow r in packageRows.Rows)
             {
                 if (!seen.Add(Text(r, "PalletId"))) continue;
-                table.Rows.Add(Text(r, "PalletId"), Text(r, "ShiftCode"), Text(r, "PalletNo"), Text(r, "PartDescription"),
+                string description = Text(r, "PartDescription");
+                string orderNo = Text(r, "OrderNo");
+                if (orderNo.Length > 0) description += " | WO " + orderNo;
+                table.Rows.Add(Text(r, "PalletId"), Text(r, "ShiftCode"), Text(r, "PalletNo"), description,
                     Text(r, "PartNo"), LotText(r), Quantity(r, "PalletQty"), CustomerText(r),
                     Text(r, "DestinationLocation"), Text(r, "VoucherNo"), Text(r, "PalletQrPayload"));
             }
@@ -38,7 +41,7 @@ namespace PCTP.Modules.MesPlanning
         {
             if (packageRows == null) throw new ArgumentNullException(nameof(packageRows));
             var table = new DataTable();
-            foreach (string c in new[] { "PartNo", "PartDescription", "QtyText", "LotText", "InternalLotNo",
+            foreach (string c in new[] { "PartNo", "PartDescription", "QtyText", "LotText", "InternalLotNo", "OrderNo",
                 "ContainerCode", "CustomerText", "SalesPartText", "DestinationText", "SequenceText", "QrPayload" })
                 table.Columns.Add(c, typeof(string));
 
@@ -47,7 +50,7 @@ namespace PCTP.Modules.MesPlanning
                 string catalog = Text(r, "CatalogNo");
                 string customerPart = Text(r, "CustomerPartNo");
                 table.Rows.Add(Text(r, "PartNo"), Text(r, "PartDescription"), Quantity(r, "CartonQty"), LotText(r),
-                    Text(r, "InternalLotNo"), Text(r, "ContainerCode"), CustomerText(r),
+                    Text(r, "InternalLotNo"), Text(r, "OrderNo"), Text(r, "ContainerCode"), CustomerText(r),
                     catalog.Length == 0 ? string.Empty : catalog + " / " + customerPart,
                     Text(r, "DestinationLocation"),
                     CartonSequenceText(r),
