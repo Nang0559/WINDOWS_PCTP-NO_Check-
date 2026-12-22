@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Data;
 using System.Data.SqlClient;
@@ -126,7 +126,7 @@ namespace PCTP.Modules.KhoLinhKien
         /// <summary>
         /// Ngay sau khi PO chuyển RELEASED: phát hành HU chờ nhận (LabelId + QR v3) theo quy cách đóng gói, rồi hỏi có in ngay bộ tem
         /// 16 tem/A4 gửi nhà cung cấp không. PO đã phát hành thành công từ trước nên lỗi ở đây KHÔNG hoàn tác PO: trả thông báo
-        /// hướng dẫn làm lại ở hồ sơ PO → tab 4 (nút PHÁT HÀNH TEM HU / IN BỘ TEM HU). Phát hành lặp là an toàn (chỉ tạo phần còn thiếu).
+        /// hướng dẫn làm lại ở hồ sơ PO → tab Tem đã phát hành (nút PHÁT HÀNH TEM HU / IN BỘ TEM HU). Phát hành lặp là an toàn (chỉ tạo phần còn thiếu).
         /// </summary>
         public static string AfterRelease(IWin32Window owner, long purchaseOrderId, string poNo)
         {
@@ -138,7 +138,7 @@ namespace PCTP.Modules.KhoLinhKien
             catch (Exception ex)
             {
                 return " PO đã phát hành nhưng CHƯA phát hành được tem HU: " + ex.Message
-                    + " Mở hồ sơ PO → tab 4 → bấm PHÁT HÀNH TEM HU để làm lại.";
+                    + " Mở hồ sơ PO → tab Tem đã phát hành → bấm PHÁT HÀNH TEM HU để làm lại.";
             }
 
             string text = created > 0
@@ -147,7 +147,7 @@ namespace PCTP.Modules.KhoLinhKien
             if (XtraMessageBox.Show(owner,
                     "PO " + poNo + " đã phát hành." + text + "\r\n\r\nIn ngay bộ tem HU gửi nhà cung cấp (A4, " + ComponentPoLabelSheet.PerPage + " tem/trang)?",
                     "In tem HU gửi nhà cung cấp", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
-                return text + " Chưa in: mở hồ sơ PO → tab 4 → IN BỘ TEM HU GỬI NHÀ CUNG CẤP (16 TEM/A4).";
+                return text + " Chưa in: mở hồ sơ PO → tab Tem đã phát hành → IN BỘ TEM HU GỬI NHÀ CUNG CẤP (16 TEM/A4).";
             try
             {
                 string printed = PrintSupplierSet(owner, purchaseOrderId, poNo);
@@ -155,7 +155,7 @@ namespace PCTP.Modules.KhoLinhKien
             }
             catch (Exception ex)
             {
-                return text + " In tem chưa hoàn tất: " + ex.Message + " Mở hồ sơ PO → tab 4 để in lại.";
+                return text + " In tem chưa hoàn tất: " + ex.Message + " Mở hồ sơ PO → tab Tem đã phát hành để in lại.";
             }
         }
 
@@ -333,7 +333,7 @@ namespace PCTP.Modules.KhoLinhKien
                 }
             if (qrs.Count == 0)
                 throw new InvalidOperationException("PO " + poNo + " chưa có thùng thực nhận. Tem thùng đã phát hành từ lúc phát hành PO; muốn in lại trước khi nhận, " +
-                    "mở hồ sơ PO → tab 4.");
+                    "mở hồ sơ PO → tab Tem đã phát hành.");
             string initialQr = qrs.Count == 1 ? qrs[0] : null;
             using (var form = initialQr == null
                 ? new PCTP.Modules.KhoLinhKien.UI.FormComponentHuLabelReprint(new[] { site })

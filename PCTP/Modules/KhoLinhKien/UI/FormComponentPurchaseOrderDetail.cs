@@ -75,10 +75,10 @@ namespace PCTP.Modules.KhoLinhKien.UI
             header.Controls.Add(info); root.Controls.Add(header,0,0);
 
             AddPage("1. Thông tin PO", _linesGrid);
+            AddPage("Tem đã phát hành", WithLotSummary(BuildPackPage(), _packSumGrid));
             AddPage("2. Kế hoạch nhận hàng", BuildPlanPage());
             AddPage("3. Nhận hàng thực tế", BuildActionPage(_receiptGrid, "QUÉT QR HU NHẬN HÀNG", OpenReceipt));
-            AddPage("4. Phát hành tem", WithLotSummary(BuildPackPage(), _packSumGrid));
-            AddPage("5. Sổ tem của PO", WithLotSummary(BuildActionPage(_huGrid, "IN LẠI TEM HU ĐANG CHỌN", () => PrintSelectedHu(_huView)), _huSumGrid));
+            AddPage("5. Số tem của PO", WithLotSummary(BuildActionPage(_huGrid, "IN LẠI TEM HU ĐANG CHỌN", () => PrintSelectedHu(_huView)), _huSumGrid));
             AddPage("6. Vòng đời HU", BuildSplitMergePage());
             AddPage("7. Đối soát nhập kho", BuildStockPage());
             AddPage("8. Lịch sử PO", BuildHistoryPage());
@@ -771,7 +771,7 @@ namespace PCTP.Modules.KhoLinhKien.UI
         private void PrintSelectedSupplierHu()
         {
             int row=_packView.FocusedRowHandle;
-            if(row<0) throw new InvalidOperationException("Chọn một thùng HU dự kiến trong tab 4.");
+            if(row<0) throw new InvalidOperationException("Chọn một thùng HU dự kiến trong tab Tem đã phát hành.");
             object value=_packView.GetRowCellValue(row,"ComponentLotId");
             if(value==null || value==DBNull.Value) throw new InvalidOperationException("Không xác định được ComponentLotId của HU.");
             string result=ComponentPoLabelFlow.PrintSupplierSet(this,_id,_poNo,Convert.ToInt64(value));

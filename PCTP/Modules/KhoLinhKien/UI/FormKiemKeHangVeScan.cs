@@ -1,4 +1,4 @@
-﻿using DevExpress.Data;
+using DevExpress.Data;
 using DevExpress.LookAndFeel;
 using DevExpress.Utils;
 using DevExpress.Utils.Layout;
@@ -867,7 +867,7 @@ namespace PCTP.Modules.KhoLinhKien.UI
             }
             catch (Exception ex)
             {
-                XtraMessageBox.Show(this, ex.Message + "\r\nIn lại từ hồ sơ PO, tab 4.", "Chưa in được tem phần còn thiếu",
+                XtraMessageBox.Show(this, ex.Message + "\r\nIn lại từ hồ sơ PO, tab Tem đã phát hành.", "Chưa in được tem phần còn thiếu",
                     MessageBoxButtons.OK, MessageBoxIcon.Warning);
             }
         }
