@@ -1,23 +1,24 @@
 using DevExpress.XtraEditors;
-using Microsoft.Web.WebView2.WinForms;
 using PCTP.Shell.Help;
 using System;
+using System.Collections.Generic;
 using System.Drawing;
-using System.Net;
-using System.Threading.Tasks;
+using System.IO;
+using System.Linq;
 using System.Windows.Forms;
 
 internal sealed class FormWmsHelp : XtraForm
 {
     private readonly WmsHelpService _service;
     private readonly ListBoxControl _topics;
+    private readonly DevExpress.XtraEditors.TextEdit _search;
+    private readonly IList<WmsHelpTopic> _allTopics;
     private readonly LabelControl _title;
     private readonly RichTextBox _content;
     private readonly GroupControl _diagramGroup;
-    private readonly WebView2 _mermaidView;
+    private readonly PictureBox _screenshotView;
+    private readonly LabelControl _screenshotStatus;
     private readonly SplitContainerControl _rightSplit;   // ← mới: chia trên/dưới trong panel phải
-    private bool _webViewReady;
-    private WmsHelpTopic _pendingTopic;
 
     internal FormWmsHelp(WmsHelpTopic topic, WmsHelpService service)
     {
@@ -34,16 +35,23 @@ internal sealed class FormWmsHelp : XtraForm
             Dock = DockStyle.Fill,
             Horizontal = true,                                   // trái/phải
             FixedPanel = DevExpress.XtraEditors.SplitFixedPanel.None,
-            SplitterPosition = 220
+            SplitterPosition = 340
         };
 
         _topics = new ListBoxControl
         {
             Dock = DockStyle.Fill,
-            DisplayMember = "Title"
+            HorizontalScrollbar = true
         };
         _topics.SelectedIndexChanged += Topics_SelectedIndexChanged;
-        split.Panel1.Controls.Add(_topics);
+        _search = new DevExpress.XtraEditors.TextEdit { Dock = DockStyle.Top, Height = 34 };
+        _search.Properties.NullValuePrompt = "Tìm theo phân hệ hoặc tên nghiệp vụ";
+        _search.Properties.NullValuePromptShowForEmptyValue = true;
+        _search.EditValueChanged += Search_EditValueChanged;
+        var topicPanel = new PanelControl { Dock = DockStyle.Fill, BorderStyle = DevExpress.XtraEditors.Controls.BorderStyles.NoBorder };
+        topicPanel.Controls.Add(_topics);
+        topicPanel.Controls.Add(_search);
+        split.Panel1.Controls.Add(topicPanel);
 
         var right = new PanelControl
         {
@@ -70,12 +78,19 @@ internal sealed class FormWmsHelp : XtraForm
 
         _diagramGroup = new GroupControl
         {
-            Text = "Sơ đồ Mermaid nghiệp vụ",
+            Text = "Ảnh giao diện thật",
             Dock = DockStyle.Fill,
             Padding = new Padding(8)
         };
-        _mermaidView = new WebView2 { Dock = DockStyle.Fill };
-        _diagramGroup.Controls.Add(_mermaidView);
+        _screenshotView = new PictureBox { Dock = DockStyle.Fill, SizeMode = PictureBoxSizeMode.Zoom, BackColor = Color.FromArgb(245, 247, 250) };
+        _screenshotStatus = new LabelControl
+        {
+            Dock = DockStyle.Fill,
+            AutoSizeMode = LabelAutoSizeMode.None,
+            Appearance = { TextOptions = { HAlignment = DevExpress.Utils.HorzAlignment.Center, VAlignment = DevExpress.Utils.VertAlignment.Center } }
+        };
+        _screenshotView.Controls.Add(_screenshotStatus);
+        _diagramGroup.Controls.Add(_screenshotView);
         _rightSplit.Panel1.Controls.Add(_diagramGroup);           // trên = sơ đồ
 
         _content = new RichTextBox
@@ -97,43 +112,49 @@ internal sealed class FormWmsHelp : XtraForm
         split.Panel2.Controls.Add(right);
         Controls.Add(split);
 
-        foreach (WmsHelpTopic item in _service.GetAll())
-            _topics.Items.Add(item);
+        _allTopics = _service.GetAll();
+        foreach (WmsHelpTopic item in _allTopics)
+            _topics.Items.Add(item.DisplayTitle);
 
-        Load += async (s, e) => await InitWebViewAsync();
         SelectTopic(topic);
     }
-    private async Task InitWebViewAsync()
-    {
-        try
-        {
-            await _mermaidView.EnsureCoreWebView2Async();
-            _webViewReady = true;
-            if (_pendingTopic != null)
-                RenderMermaid(_pendingTopic.Mermaid);
-        }
-        catch (Exception ex)
-        {
-            // Máy chưa cài WebView2 Runtime (Evergreen) — vẫn cho xem nội dung text,
-            // chỉ sơ đồ không render được.
-            XtraMessageBox.Show(
-                "Không thể khởi tạo WebView2 để hiển thị sơ đồ (cần cài WebView2 Runtime):\n" + ex.Message,
-                "WMS", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-        }
-    }
-
     private void Topics_SelectedIndexChanged(object sender, EventArgs e)
     {
-        if (_topics.SelectedItem is WmsHelpTopic topic)
+        WmsHelpTopic topic = FindSelectedTopic();
+        if (topic != null)
             Render(topic);
+    }
+
+    private void Search_EditValueChanged(object sender, EventArgs e)
+    {
+        string selectedKey = FindSelectedTopic()?.Key;
+        string query = Convert.ToString(_search.EditValue)?.Trim() ?? string.Empty;
+        IEnumerable<WmsHelpTopic> matches = _allTopics.Where(item =>
+            string.IsNullOrEmpty(query) || item.Title.IndexOf(query, StringComparison.CurrentCultureIgnoreCase) >= 0 ||
+            item.Group.IndexOf(query, StringComparison.CurrentCultureIgnoreCase) >= 0 ||
+            item.Purpose.IndexOf(query, StringComparison.CurrentCultureIgnoreCase) >= 0);
+        _topics.BeginUpdate();
+        try
+        {
+            _topics.Items.Clear();
+            foreach (WmsHelpTopic item in matches) _topics.Items.Add(item.DisplayTitle);
+            SelectTopicByKey(selectedKey);
+        }
+        finally { _topics.EndUpdate(); }
     }
 
     private void SelectTopic(WmsHelpTopic topic)
     {
+        SelectTopicByKey(topic?.Key);
+    }
+
+    private void SelectTopicByKey(string key)
+    {
         for (int i = 0; i < _topics.Items.Count; i++)
         {
-            if (_topics.Items[i] is WmsHelpTopic item &&
-                string.Equals(item.Key, topic.Key, StringComparison.OrdinalIgnoreCase))
+            string title = Convert.ToString(_topics.Items[i]);
+            WmsHelpTopic item = _allTopics.FirstOrDefault(candidate => string.Equals(candidate.DisplayTitle, title, StringComparison.CurrentCultureIgnoreCase));
+            if (item != null && string.Equals(item.Key, key, StringComparison.OrdinalIgnoreCase))
             {
                 _topics.SelectedIndex = i;
                 return;
@@ -141,6 +162,12 @@ internal sealed class FormWmsHelp : XtraForm
         }
         if (_topics.Items.Count > 0)
             _topics.SelectedIndex = 0;
+    }
+
+    private WmsHelpTopic FindSelectedTopic()
+    {
+        string title = Convert.ToString(_topics.SelectedItem);
+        return _allTopics.FirstOrDefault(item => string.Equals(item.DisplayTitle, title, StringComparison.CurrentCultureIgnoreCase));
     }
 
     private void Render(WmsHelpTopic topic)
@@ -157,8 +184,30 @@ internal sealed class FormWmsHelp : XtraForm
         _content.SelectionStart = 0;
         _content.SelectionLength = 0;
 
-        _pendingTopic = topic;
-        RenderMermaid(topic.Mermaid);
+        RenderScreenshot(topic);
+    }
+
+    private void RenderScreenshot(WmsHelpTopic topic)
+    {
+        Image previous = _screenshotView.Image;
+        _screenshotView.Image = null;
+        if (previous != null) previous.Dispose();
+
+        if (string.IsNullOrWhiteSpace(topic.ScreenshotFileName))
+        {
+            _screenshotStatus.Text = "Chưa có ảnh giao diện thật được gắn cho bài này.";
+            return;
+        }
+
+        string path = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "HelpAssets", topic.ScreenshotFileName);
+        if (!File.Exists(path))
+        {
+            _screenshotStatus.Text = "Ảnh chưa có trong bản build: " + topic.ScreenshotFileName;
+            return;
+        }
+
+        using (Image source = Image.FromFile(path)) _screenshotView.Image = new Bitmap(source);
+        _screenshotStatus.Text = string.Empty;
     }
 
     private void AppendHeading(string heading, string body)
@@ -169,39 +218,4 @@ internal sealed class FormWmsHelp : XtraForm
         _content.AppendText(body + Environment.NewLine + Environment.NewLine);
     }
 
-    private void RenderMermaid(string mermaidSource)
-    {
-        if (!_webViewReady || string.IsNullOrWhiteSpace(mermaidSource))
-            return;
-
-        string html = $@"<!DOCTYPE html>
-        <html><head><meta charset='utf-8'>
-        <script src='https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.min.js'></script>
-        <style>
-          html, body {{
-            margin: 0;
-            padding: 0;
-            height: 100%;
-            font-family: 'Segoe UI', sans-serif;
-          }}
-          body {{
-            display: flex;
-            align-items: center;       /* căn giữa theo chiều dọc */
-            justify-content: center;   /* căn giữa theo chiều ngang */
-            min-height: 100vh;
-            overflow: auto;            /* sơ đồ lớn hơn panel thì scroll, không tràn/cắt */
-            box-sizing: border-box;
-            padding: 12px;
-          }}
-          pre.mermaid {{
-            margin: 0;
-          }}
-        </style>
-        </head><body>
-        <pre class='mermaid'>{WebUtility.HtmlEncode(mermaidSource)}</pre>
-        <script>mermaid.initialize({{ startOnLoad: true, theme: 'default' }});</script>
-        </body></html>";
-
-        _mermaidView.CoreWebView2.NavigateToString(html);
-    }
 }

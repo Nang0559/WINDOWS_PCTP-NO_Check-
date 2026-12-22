@@ -33,6 +33,9 @@ namespace PCTP.Shell.Help
         // resolves properties through reflection and cannot bind to internal-only properties.
         public string Key { get; private set; }
         public string Title { get; private set; }
+        public string Group { get { return GetGroup(Key); } }
+        public string DisplayTitle { get { return "[" + GetShortGroup(Key) + "] " + Title; } }
+        public string ScreenshotFileName { get { return string.Empty; } }
         public string Purpose { get; private set; }
         public string Preconditions { get; private set; }
         public string Steps { get; private set; }
@@ -40,5 +43,30 @@ namespace PCTP.Shell.Help
         public string CommonErrors { get; private set; }
         public string Troubleshooting { get; private set; }
         public string Mermaid { get; private set; }
+
+        private static string GetGroup(string key)
+        {
+            if (key == null) return "Hỗ trợ";
+            if (key.StartsWith("MES.", StringComparison.OrdinalIgnoreCase)) return "MES · Kế hoạch và sản xuất";
+            if (key.StartsWith("WMS.", StringComparison.OrdinalIgnoreCase) || key.StartsWith("NhapKho.", StringComparison.OrdinalIgnoreCase)) return "WMS · Kho";
+            if (key.StartsWith("GiaoHang.", StringComparison.OrdinalIgnoreCase)) return "Giao hàng";
+            if (key.StartsWith("BaoCao.", StringComparison.OrdinalIgnoreCase)) return "Tra cứu và báo cáo";
+            if (key.StartsWith("XuLyHangLoi", StringComparison.OrdinalIgnoreCase)) return "Chất lượng";
+            if (key.StartsWith("QR.", StringComparison.OrdinalIgnoreCase)) return "Thiết bị và QR";
+            return "Tổng quan và hỗ trợ";
+        }
+
+        private static string GetShortGroup(string key)
+        {
+            if (key == null) return "HELP";
+            if (key.StartsWith("MES.", StringComparison.OrdinalIgnoreCase)) return "MES";
+            if (key.StartsWith("WMS.", StringComparison.OrdinalIgnoreCase) || key.StartsWith("NhapKho.", StringComparison.OrdinalIgnoreCase)) return "WMS";
+            if (key.StartsWith("GiaoHang.", StringComparison.OrdinalIgnoreCase)) return "GIAO HÀNG";
+            if (key.StartsWith("BaoCao.", StringComparison.OrdinalIgnoreCase)) return "TRA CỨU";
+            if (key.StartsWith("XuLyHangLoi", StringComparison.OrdinalIgnoreCase)) return "CHẤT LƯỢNG";
+            if (key.StartsWith("QR.", StringComparison.OrdinalIgnoreCase)) return "QR";
+            return "CHUNG";
+        }
+
     }
 }

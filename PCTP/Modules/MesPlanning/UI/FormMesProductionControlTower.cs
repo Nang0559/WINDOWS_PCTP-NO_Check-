@@ -162,7 +162,7 @@ namespace PCTP.Modules.MesPlanning.UI
             }
             else
             {
-                ConfigureAction(_selectFirmPlan, "CHỌN DÒNG FIRM", false);
+                ConfigureAction(_selectFirmPlan, "ĐIỀU HÀNH DÒNG", false);
                 _selectFirmPlan.Click += (s, e) => OpenSelectedInExecution();
                 ConfigureAction(_openProduction, "ĐIỀU HÀNH SX", UserSession.Current.HasPermission("MES.PRODUCTION_EXECUTION", "VIEW"));
                 _openProduction.Click += (s, e) => OpenProduction();
@@ -983,6 +983,9 @@ namespace PCTP.Modules.MesPlanning.UI
             }
             _status.Text = "Đang theo dõi " + total.ToString("N0") + " dòng kế hoạch trong phạm vi được cấp" +
                 (_onlyMyTasks.Checked ? " (đang hiện " + shown.ToString("N0") + " việc của bạn)" : string.Empty) + ". Màn hình chỉ đọc.";
+            var focused = _taskGrid.View.GetFocusedDataRow();
+            if (focused != null && !string.Equals(Convert.ToString(focused["PlanStatus"]), "FIRM", StringComparison.OrdinalIgnoreCase))
+                _status.Text += " Dòng chưa FIRM: mở KẾ HOẠCH để kiểm tra/xác nhận FIRM (cần quyền MES.PLAN_UPLOAD/APPROVE); sau đó làm mới để sinh Demand trước khi cấp linh kiện.";
         }
 
         private void StartLoad(bool force)
@@ -1029,6 +1032,7 @@ namespace PCTP.Modules.MesPlanning.UI
         /// <summary>Thêm cột hiển thị dẫn xuất (chỉ để trình bày; không thay đổi dữ liệu nguồn).</summary>
         private void PrepareColumns(DataTable table)
         {
+            ProductionFlowStageSummary.Normalize(table);
             foreach (var name in new[] { "FlowCode", "FlowName", "SiteText", "StageText", "MaterialText", "WarnText", "StatusText" })
                 if (!table.Columns.Contains(name)) table.Columns.Add(name, typeof(string));
             if (!table.Columns.Contains("HasWarning")) table.Columns.Add("HasWarning", typeof(bool));
@@ -1111,37 +1115,23 @@ namespace PCTP.Modules.MesPlanning.UI
 
         private void UpdateKpis()
         {
-            int plan = 0, planWaiting = 0, planLate = 0;
-            int comp = 0, compFull = 0, compShort = 0;
-            int order = 0, orderOpen = 0, orderNoLot = 0;
-            int prod = 0, prodBlocked = 0, done = 0;
+            ProductionFlowStageSummary.Counts stages = ProductionFlowStageSummary.Count(_data);
+            int planLate = 0, prodBlocked = 0;
+            int orderNoOrder = 0, orderNoLot = 0;
             DateTime today = DateTime.Today;
             foreach (DataRow row in _data.Rows)
             {
-                bool related = row["IsRelatedDepartment"] != DBNull.Value && Convert.ToBoolean(row["IsRelatedDepartment"]);
-                decimal outstanding = SafeDecimal(row["OutstandingComponentQty"]);
-                bool demandExists = !string.IsNullOrWhiteSpace(Convert.ToString(row["DemandStatus"]));
                 bool orderExists = row["ProductionOrderId"] != DBNull.Value;
                 int lots = SafeInt(row["ProductionLotCount"]);
                 int paused = SafeInt(row["PausedOperationCount"]);
-                switch (Convert.ToString(row["FlowStage"]))
+                if (Convert.ToString(row["FlowStage"]) == "PLAN" && row["ProductionDate"] != DBNull.Value &&
+                    Convert.ToDateTime(row["ProductionDate"]).Date < today) planLate++;
+                if (Convert.ToString(row["FlowStage"]) == "PRODUCTION" && paused > 0) prodBlocked++;
+                if (Convert.ToString(row["FlowStage"]) == "ORDER")
                 {
-                    case "PLAN":
-                        plan++;
-                        planWaiting++;
-                        if (row["ProductionDate"] != DBNull.Value && Convert.ToDateTime(row["ProductionDate"]).Date < today) planLate++;
-                        break;
-                    case "COMPONENTS": comp++; break;
-                    case "ORDER": order++; break;
-                    case "PRODUCTION": prod++; if (paused > 0) prodBlocked++; break;
-                    case "DONE": done++; break;
+                    if (orderExists && lots == 0) orderNoLot++;
+                    else if (!orderExists) orderNoOrder++;
                 }
-                if (demandExists)
-                {
-                    if (outstanding > 0m) compShort++; else compFull++;
-                }
-                if (orderExists) { if (lots > 0) orderOpen++; else orderNoLot++; }
-                if (related) { /* đếm cả dòng liên quan: Control Tower là màn theo dõi liên phòng ban */ }
             }
             var info = PCTP.Shared.MesControls.FvnCardBadgeKind.Info;
             var warn = PCTP.Shared.MesControls.FvnCardBadgeKind.Warning;
@@ -1149,19 +1139,19 @@ namespace PCTP.Modules.MesPlanning.UI
             var none = PCTP.Shared.MesControls.FvnCardBadgeKind.None;
             _stageStrip.SetCards(new System.Collections.Generic.List<PCTP.Shared.MesControls.FvnFlowStageCard>
             {
-                new PCTP.Shared.MesControls.FvnFlowStageCard { Caption = "01  KẾ HOẠCH", Value = plan.ToString("N0"), Unit = "Lệnh",
-                    Glyph = "☰", Accent = Color.FromArgb(46, 110, 190), SubText = planWaiting + " Đang chờ",
+                new PCTP.Shared.MesControls.FvnFlowStageCard { Caption = "01  KẾ HOẠCH", Value = stages.Plan.ToString("N0"), Unit = "Lệnh",
+                    Glyph = "☰", Accent = Color.FromArgb(46, 110, 190), SubText = stages.Plan + " Chờ FIRM / xác nhận",
                     BadgeText = planLate > 0 ? planLate + " Trễ hạn" : string.Empty, BadgeKind = danger },
-                new PCTP.Shared.MesControls.FvnFlowStageCard { Caption = "02  CẤP LINH KIỆN", Value = (compFull + compShort).ToString("N0"), Unit = "Lệnh",
-                    Glyph = "▣", Accent = Color.FromArgb(0, 150, 160), SubText = "Cấp đủ: " + compFull + " | Thiếu: " + compShort,
-                    BadgeText = compShort > 0 ? compShort + " Chưa cấp đủ linh kiện" : string.Empty, BadgeKind = warn },
-                new PCTP.Shared.MesControls.FvnFlowStageCard { Caption = "03  LỆNH SẢN XUẤT", Value = (orderOpen + orderNoLot).ToString("N0"), Unit = "Lệnh",
-                    Glyph = "✎", Accent = Color.FromArgb(92, 84, 200), SubText = orderOpen + " Đã mở | " + orderNoLot + " Chờ tạo LOT",
+                new PCTP.Shared.MesControls.FvnFlowStageCard { Caption = "02  CẤP LINH KIỆN", Value = stages.Components.ToString("N0"), Unit = "Lệnh",
+                    Glyph = "▣", Accent = Color.FromArgb(0, 150, 160), SubText = "Cấp đủ: " + stages.ComponentsFull + " | Thiếu: " + stages.ComponentsShort + " | Chưa Demand: " + stages.ComponentsWithoutDemand,
+                    BadgeText = stages.ComponentsShort > 0 ? stages.ComponentsShort + " Chưa cấp đủ linh kiện" : string.Empty, BadgeKind = warn },
+                new PCTP.Shared.MesControls.FvnFlowStageCard { Caption = "03  LỆNH SẢN XUẤT", Value = stages.Order.ToString("N0"), Unit = "Lệnh",
+                    Glyph = "✎", Accent = Color.FromArgb(92, 84, 200), SubText = orderNoOrder + " Chờ tạo lệnh | " + orderNoLot + " Chờ tạo LOT",
                     BadgeText = string.Empty, BadgeKind = none },
-                new PCTP.Shared.MesControls.FvnFlowStageCard { Caption = "04  SẢN XUẤT THỰC TẾ", Value = prod.ToString("N0"), Unit = "Lệnh",
+                new PCTP.Shared.MesControls.FvnFlowStageCard { Caption = "04  SẢN XUẤT THỰC TẾ", Value = stages.Production.ToString("N0"), Unit = "Lệnh",
                     Glyph = "▤", Accent = Color.FromArgb(232, 130, 20), SubText = "Đang chạy",
                     BadgeText = prodBlocked > 0 ? prodBlocked + " Tắc nghẽn / Dừng" : string.Empty, BadgeKind = warn },
-                new PCTP.Shared.MesControls.FvnFlowStageCard { Caption = "05  HOÀN THÀNH", Value = done.ToString("N0"), Unit = "Lệnh",
+                new PCTP.Shared.MesControls.FvnFlowStageCard { Caption = "05  HOÀN THÀNH", Value = stages.Done.ToString("N0"), Unit = "Lệnh",
                     Glyph = "✔", Accent = Color.FromArgb(34, 160, 84), SubText = "Đã hoàn thành",
                     BadgeText = string.Empty, BadgeKind = info }
             });

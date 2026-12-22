@@ -1,4 +1,6 @@
 using System;
+using System.Diagnostics;
+using System.Reflection;
 using System.Windows.Forms;
 
 namespace PCTP.Shell.Help
@@ -7,54 +9,115 @@ namespace PCTP.Shell.Help
     {
         internal static string Resolve(Control control)
         {
-            Control current = control;
-            while (current != null)
+            for (Control current = control; current != null; current = current.Parent)
             {
+                string explicitKey = ReadExplicitKey(current);
+                string canonical;
+                if (TryCanonical(explicitKey, out canonical)) return canonical;
+
                 string name = current.Name ?? string.Empty;
                 string type = current.GetType().Name ?? string.Empty;
-
-                // BaoCao: read-only query/report screens.
-                if (IsAny(name, type, "FormBaoCaoTraceability") ||
-                    IsAny(name, type, "FormBaoCaoStockHistory") ||
-                    IsAny(name, type, "FormBaoCaoQualityHistory"))
-                {
-                    return "BaoCao.TraCuu";
-                }
-
-                // GiaoHangKhach uses one operational form for all customers:
-                // HVN_PGH. Customer-specific behavior/table mapping is resolved
-                // inside that form through CustomerConfig -> Delivery
-                // (GiaoHangKhachCustomerOptions). Help routing therefore must
-                // NOT branch on legacy customer-specific forms or table names.
-                if (IsAny(name, type, "HVN_PGH") ||
-                    IsAny(name, type, "Edit_DH"))
-                {
-                    return "GiaoHang.HVN";
-                }
-
-                if (IsAny(name, type, "NhapKho"))
-                    return "NhapKho.QR";
-
-                if (IsAny(name, type, "BaoCao"))
-                    return "BaoCao.TraCuu";
-
-                if (IsAny(name, type, "HangLoi"))
-                    return "XuLyHangLoi";
-
-                current = current.Parent;
+                string key = ResolveKnownForm(name, type);
+                if (key != null) return key;
             }
 
-            return "Dashboard";
+            string unresolved = control == null ? "<null>" : control.GetType().FullName;
+            Trace.TraceWarning("WMS Help: no topic route for form/control '{0}'. Showing the unmapped-help article.", unresolved);
+            return "Help.NotMapped";
+        }
+
+        private static string ReadExplicitKey(Control control)
+        {
+            string tag = control.Tag as string;
+            if (!string.IsNullOrWhiteSpace(tag))
+            {
+                const string prefix = "HelpKey=";
+                if (tag.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) return tag.Substring(prefix.Length).Trim();
+                if (tag.StartsWith("FormKey=", StringComparison.OrdinalIgnoreCase)) return tag.Substring(8).Trim();
+                if (tag.StartsWith("RouteKey=", StringComparison.OrdinalIgnoreCase)) return tag.Substring(9).Trim();
+                if (tag.StartsWith("ContextId=", StringComparison.OrdinalIgnoreCase)) return tag.Substring(10).Trim();
+            }
+
+            foreach (string propertyName in new[] { "HelpKey", "FormKey", "RouteKey", "ContextId" })
+            {
+                try
+                {
+                    PropertyInfo property = control.GetType().GetProperty(propertyName,
+                        BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+                    if (property == null || property.GetIndexParameters().Length != 0) continue;
+                    object value = property.GetValue(control, null);
+                    string text = Convert.ToString(value);
+                    if (!string.IsNullOrWhiteSpace(text)) return text.Trim();
+                }
+                catch (Exception ex)
+                {
+                    Trace.TraceWarning("WMS Help: could not read {0} from {1}: {2}", propertyName, control.GetType().FullName, ex.Message);
+                }
+            }
+            return null;
+        }
+
+        private static bool TryCanonical(string candidate, out string key)
+        {
+            key = null;
+            if (string.IsNullOrWhiteSpace(candidate)) return false;
+            foreach (WmsHelpTopic topic in WmsHelpCatalog.GetAll())
+            {
+                if (string.Equals(candidate, topic.Key, StringComparison.OrdinalIgnoreCase))
+                {
+                    key = topic.Key;
+                    return true;
+                }
+            }
+            Trace.TraceWarning("WMS Help: explicit key '{0}' does not match a catalog topic; trying form mapping.", candidate);
+            return false;
+        }
+
+        private static string ResolveKnownForm(string name, string type)
+        {
+            if (IsAny(name, type, "Main_APP")) return "Dashboard";
+            if (IsAny(name, type, "FormMesProductionControlTower")) return "MES.ProductionFlow";
+            if (IsAny(name, type, "FormCustomerOrderPart")) return "MES.CORQ";
+            if (IsAny(name, type, "FormMesComponentControlTower") || IsAny(name, type, "FormComponentRequestBoard") ||
+                IsAny(name, type, "FormComponentDemandReviewDialog") || IsAny(name, type, "FormComponentSupplierReplacement") ||
+                IsAny(name, type, "FormYeuCauVaXuatLinhKien") || IsAny(name, type, "FormXuatLinhKienSanXuat") ||
+                IsAny(name, type, "FormChungTuKhoLinhKien") || IsAny(name, type, "FormLapChungTuKhoLinhKien") ||
+                IsAny(name, type, "FormLotPlanPicking") || IsAny(name, type, "FormGhepLotLinhKien") ||
+                IsAny(name, type, "FormDoiSoatTonLinhKien") || IsAny(name, type, "FormTachTemLinhKien")) return "MES.Components";
+            if (IsAny(name, type, "FormUploadKeHoachSanXuat") || IsAny(name, type, "FormProductionPlanWorkflow") ||
+                IsAny(name, type, "FormManualBomManagement")) return "MES.Planning";
+            if (IsAny(name, type, "FormDieuHanhSanXuat") || IsAny(name, type, "FormProductionWorkflowTimeline") ||
+                IsAny(name, type, "FormProductionOutputExecutionPicker")) return "MES.Execution";
+            if (IsAny(name, type, "FormMesFgControlTower") || IsAny(name, type, "FormMesFgFlowConsole") ||
+                IsAny(name, type, "FormProductionOutputDistribution") || IsAny(name, type, "FormProductionOutputWarehouseReceiving") ||
+                IsAny(name, type, "FormHandlingUnitPacking") || IsAny(name, type, "FormProductionOutputSupplement") ||
+                IsAny(name, type, "FormProductionOutputDestinationRule")) return "MES.FinishedGoods";
+            if (IsAny(name, type, "FormKhoLinhKien") || IsAny(name, type, "FormComponentPurchaseOrderDetail") ||
+                IsAny(name, type, "FormComponentPoShortfall") || IsAny(name, type, "FormComponentPackSpec") ||
+                IsAny(name, type, "FormGhepHuLinhKien") || IsAny(name, type, "FormGhepHaiLotHu") ||
+                IsAny(name, type, "FormComponentHuLabelReprint") || IsAny(name, type, "FormKiemKeHangVe") ||
+                IsAny(name, type, "FormComponentHuLifecycle")) return "WMS.Components";
+            if (IsAny(name, type, "FormMesStocktake") || IsAny(name, type, "FormKiemKeHangVeScan") ||
+                IsAny(name, type, "FormMesStocktakeFlowConsole") || IsAny(name, type, "FormKiemKeHangVeList")) return "WMS.Stocktake";
+            if (IsAny(name, type, "FormWarehouseRackArea") || IsAny(name, type, "FormSlotMesLocation")) return "WMS.Storage";
+            if (IsAny(name, type, "FormBaoCaoTraceability") || IsAny(name, type, "FormBaoCaoStockHistory") ||
+                IsAny(name, type, "FormBaoCaoQualityHistory") || IsAny(name, type, "FormBaoCao")) return "BaoCao.TraCuu";
+            if (IsAny(name, type, "HVN_PGH") || IsAny(name, type, "Edit_DH") || IsAny(name, type, "FRM_CHON_LOT_KHO") ||
+                IsAny(name, type, "FormCustomerOrderUploadCenter") || IsAny(name, type, "FormCustomerOrderImportHistory") ||
+                IsAny(name, type, "FormDeliveryCustomerPicker") || IsAny(name, type, "FormItemFifoConfig") ||
+                IsAny(name, type, "FormTachLotGiaoHang") || IsAny(name, type, "FormGhepLotThuCong") ||
+                IsAny(name, type, "FormHuLifecycle") || IsAny(name, type, "FormFgHuLifecycle")) return "GiaoHang.HVN";
+            if (IsAny(name, type, "YMVN_PGH") || IsAny(name, type, "GIAOHANGYMN")) return "GiaoHang.YMVN";
+            if (IsAny(name, type, "NhapKho")) return "NhapKho.QR";
+            if (IsAny(name, type, "HangLoi")) return "XuLyHangLoi";
+            if (IsAny(name, type, "QR.MachineSwitch") || IsAny(name, type, "FormQuanLyMayDocQR")) return "QR.MachineSwitch";
+            return null;
         }
 
         private static bool IsAny(string name, string type, string token)
         {
-            return Contains(name, token) || Contains(type, token);
-        }
-
-        private static bool Contains(string value, string token)
-        {
-            return value.IndexOf(token, StringComparison.OrdinalIgnoreCase) >= 0;
+            return name.IndexOf(token, StringComparison.OrdinalIgnoreCase) >= 0 ||
+                   type.IndexOf(token, StringComparison.OrdinalIgnoreCase) >= 0;
         }
     }
 }

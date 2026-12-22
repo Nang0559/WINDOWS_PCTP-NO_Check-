@@ -45,6 +45,14 @@
     <None Include="../PCTP/Modules/GiaoHangKhach/Repositories/FifoPolicyRepository.cs" Link="FifoPolicyRepository.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <Compile Include="../PCTP/Modules/MesPlanning/ComponentFlowBadgeCounter.cs" Link="Sut/ComponentFlowBadgeCounter.cs" />
     <Compile Include="../PCTP/Modules/MesPlanning/ProductionFlowBadgeCounter.cs" Link="Sut/ProductionFlowBadgeCounter.cs" />
+    <Compile Include="../PCTP/Modules/MesPlanning/ProductionFlowStageSummary.cs" Link="Sut/ProductionFlowStageSummary.cs" />
+    <None Include="../PCTP/Shell/Help/WmsHelpCatalog.cs" Link="WmsHelpCatalog.source.cs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../PCTP/Shell/Help/WmsHelpContext.cs" Link="WmsHelpContext.source.cs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../PCTP/Shell/Help/WmsHelpTopic.cs" Link="WmsHelpTopic.source.cs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../PCTP/Shell/Help/FormWmsHelp.cs" Link="FormWmsHelp.source.cs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../docs/help/assets/**/*.png" Link="HelpAssets/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../docs/help/capture-status.md" Link="docs-help-capture-status.md" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../docs/help/README.md" Link="docs-help-readme.md" CopyToOutputDirectory="PreserveNewest" />
     <Compile Include="../PCTP/Modules/MesPlanning/ComponentLotAllocationPlanner.cs" Link="Sut/ComponentLotAllocationPlanner.cs" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/306a_MES_RestoreHandlingUnitWipBalanceView.sql" Link="306a_MES_RestoreHandlingUnitWipBalanceView.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/306_MES_HandlingUnitReplacementLookup.sql" Link="306_MES_HandlingUnitReplacementLookup.sql" CopyToOutputDirectory="PreserveNewest" />

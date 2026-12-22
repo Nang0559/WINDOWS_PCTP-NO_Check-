@@ -64,7 +64,7 @@ namespace PCTP.Shell.Widgets
             search.Click += delegate { OpenQuickSearch(); };
 
             Button guide = CreateButton("Hướng dẫn");
-            guide.Click += delegate { _help.Show(this, "MES Dashboard"); };
+            guide.Click += delegate { _help.Show(this, "Dashboard"); };
 
             Button report = CreateButton("Báo cáo");
             report.Click += delegate { OpenReports(); };

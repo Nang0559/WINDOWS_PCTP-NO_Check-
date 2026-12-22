@@ -1035,6 +1035,7 @@
     <Compile Include="Shell\Help\WmsHelpOverlay.cs" />
     <Compile Include="Shell\Help\WmsHelpService.cs" />
     <Compile Include="Shell\Help\WmsHelpTopic.cs" />
+    <Content Include="..\docs\help\assets\**\*.png" Link="HelpAssets\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <Compile Include="Modules\XuatKho\FormChuyenHangNoiBo.cs">
       <SubType>Form</SubType>
     </Compile>
@@ -1239,6 +1240,7 @@
     </Compile>
     <Compile Include="Modules\MesPlanning\ProductionFlowService.cs" />
     <Compile Include="Modules\MesPlanning\ProductionFlowBadgeCounter.cs" />
+    <Compile Include="Modules\MesPlanning\ProductionFlowStageSummary.cs" />
     <Compile Include="Modules\MesPlanning\ProductionFlowTaskPolicy.cs" />
     <Compile Include="Modules\MesPlanning\MesProductionFlowComposition.cs" />
     <Compile Include="Modules\MesPlanning\UI\FormMesProductionControlTower.cs">

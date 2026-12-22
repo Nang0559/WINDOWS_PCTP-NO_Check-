@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Linq;
 using System.Windows.Forms;
 
@@ -37,12 +38,13 @@ namespace PCTP.Shell.Help
             if (!string.IsNullOrWhiteSpace(topicKey) && _topics.TryGetValue(topicKey, out topic))
                 return topic;
 
-            return _topics["Dashboard"];
+            Trace.TraceWarning("WMS Help: topic key '{0}' is missing; showing Help.NotMapped.", topicKey ?? "<null>");
+            return _topics["Help.NotMapped"];
         }
 
         internal IList<WmsHelpTopic> GetAll()
         {
-            return _topics.Values.OrderBy(x => x.Title).ToList();
+            return _topics.Values.OrderBy(x => x.Group).ThenBy(x => x.Title).ToList();
         }
     }
 }
