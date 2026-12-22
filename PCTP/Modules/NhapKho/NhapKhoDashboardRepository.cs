@@ -210,8 +210,7 @@ WHERE sl.PhieuStatus = 0 AND CAST(sl.CreatedDate AS DATE) = CAST(GETDATE() AS DA
                    s.SlotNumber, r.RackName, w.Name AS WarehouseName
             FROM MES.FVN_ProductionOutputReceipt rr
             JOIN MES.FVN_ProductionOutputCarton ct ON ct.CartonId=rr.CartonId
-            JOIN MES.FVN_ProductionOutputPallet p ON p.PalletId=ct.PalletId
-            JOIN MES.FVN_ProductionOutputPalletVoucher v ON v.VoucherId=p.VoucherId
+            JOIN MES.FVN_ProductionOutputPalletVoucher v ON v.DistributionLineId=rr.DistributionLineId
             JOIN MES.FVN_InventoryTransaction tx ON tx.InventoryTransactionId=rr.InventoryTransactionId
             JOIN MES.FVN_MaterialLot ml ON ml.SiteCode=v.SiteCode AND ml.PartNo=v.PartNo AND ml.MaterialLotId=v.MaterialLotId
             JOIN dbo.FVN_Slot s ON s.SiteCode=v.SiteCode AND s.SlotId=COALESCE(rr.DestinationSlotId,tx.ToSlotId,v.DestinationSlotId)

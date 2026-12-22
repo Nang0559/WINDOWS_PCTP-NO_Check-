@@ -1690,3 +1690,15 @@ The filename-based runners sort migrations numerically; gaps are allowed and do 
 
 - `Diagnostics/392_PackagingSpec_Reconciliation_READONLY.sql` compares each `FVN_ComponentPackSpec` row with its 385-converted `FVN_PackagingSpec` row. It performs no writes; review unmatched/field-difference results before a cutover decision.
 - `Diagnostics/393_CartonOnly_Postcheck_READONLY.sql` checks live procedure/view definitions plus CARTON voucher, line, pallet and carton invariants after 393. It is diagnostic only and must not be treated as migration repair.
+
+### Migration 394 — repair CARTON direct-line schema after a partial 393 run
+
+Apply after migration 392 when 393 failed before completing its schema batch, or after 393 when its ledger entry exists but live schema/modules are incomplete. 394 requires the output base tables and the MES ledger; it does not require 393 to be ledgered, because a compile failure in 393 can leave it unrecorded. It is idempotent and records version 394 only after schema and module repair.
+
+The migration puts schema DDL in separate batches before dependent modules compile. It guards `Voucher.PackageMode`, `Carton.DistributionLineId`, nullable `Carton.PalletId`, the parent CHECK, FK and filtered indexes. Before running, inspect legacy constraints/indexes and data that could block dropping `UQ_FVN_OutputCarton_No`, changing `PalletId`, validating the direct-line FK, or creating filtered unique indexes. Run on an isolated test DB and inspect `MES.FVN_SchemaMigration`; the unrelated `dbo.FVN_SchemaMigrations` baseline does not establish MES migration status.
+
+394 redefines the PackageBuild/print/receipt/slot/claim/worklist/status objects after schema repair. CARTON mode is derived from `DistributionLine.LabelMode`; carton joins use `Carton.DistributionLineId`; pallet joins remain for legacy packages. `@PalletQr` and the `PalletQr` result adapter are retained. It does not change KhoCore MOVE or ReceiptComplete transaction behavior. It does not rewrite package/receipt data. Review live definitions and the post-check after execution; no automatic rollback is provided.
+
+### Migration chain 386 → 391 → 392 → 393 → 394 (production output pallet optional)
+
+Apply migrations in numeric order with intervening prerequisites present: `386`, `387`, `388`, `389`, `390`, `391`, `392`, `393`, then `394` when required to repair an incomplete 393 deployment. 391 requires ledger 390; 392 requires 381, 384, 385, 387, 388 and 391; 393 requires 392 and production-output objects from 251/386; 394 requires 392 and the output base tables. For a clean test deployment, first run and verify 393, then run 394 as the idempotent module/schema repair. For a partially applied 393, inspect the MES ledger and schema before choosing 394; do not rerun 393 if its ledger version is present. Never infer MES status from the dbo baseline ledger.
