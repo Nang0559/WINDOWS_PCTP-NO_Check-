@@ -1,0 +1,203 @@
+{
+  "MES.ProductionFlow": {
+    "file": "MES.ProductionFlow.png",
+    "captureKind": "FormWmsHelp topic view",
+    "windowTitle": "",
+    "width": 1180,
+    "height": 800,
+    "capturedAt": "2026-12-22T22:48:54.2695966\u002B07:00"
+  },
+  "XuLyHangLoi.Disposition": {
+    "file": "XuLyHangLoi.Disposition.png",
+    "captureKind": "FormWmsHelp topic view",
+    "windowTitle": "",
+    "width": 1180,
+    "height": 800,
+    "capturedAt": "2026-12-22T22:48:41.5857808\u002B07:00"
+  },
+  "XuLyHangLoi.GiaoBu": {
+    "file": "XuLyHangLoi.GiaoBu.png",
+    "captureKind": "FormWmsHelp topic view",
+    "windowTitle": "",
+    "width": 1180,
+    "height": 800,
+    "capturedAt": "2026-12-22T22:48:42.5962955\u002B07:00"
+  },
+  "XuLyHangLoi.InitialQC": {
+    "file": "XuLyHangLoi.InitialQC.png",
+    "captureKind": "FormWmsHelp topic view",
+    "windowTitle": "",
+    "width": 1180,
+    "height": 800,
+    "capturedAt": "2026-12-22T22:48:43.5283377\u002B07:00"
+  },
+  "XuLyHangLoi.Rework": {
+    "file": "XuLyHangLoi.Rework.png",
+    "captureKind": "FormWmsHelp topic view",
+    "windowTitle": "",
+    "width": 1180,
+    "height": 800,
+    "capturedAt": "2026-12-22T22:48:44.4812101\u002B07:00"
+  },
+  "XuLyHangLoi.TraceLOT": {
+    "file": "XuLyHangLoi.TraceLOT.png",
+    "captureKind": "FormWmsHelp topic view",
+    "windowTitle": "",
+    "width": 1180,
+    "height": 800,
+    "capturedAt": "2026-12-22T22:48:45.4721205\u002B07:00"
+  },
+  "XuLyHangLoi": {
+    "file": "XuLyHangLoi.png",
+    "captureKind": "FormWmsHelp topic view",
+    "windowTitle": "",
+    "width": 1180,
+    "height": 800,
+    "capturedAt": "2026-12-22T22:48:46.4999629\u002B07:00"
+  },
+  "GiaoHang.HVN": {
+    "file": "GiaoHang.HVN.png",
+    "captureKind": "FormWmsHelp topic view",
+    "windowTitle": "",
+    "width": 1180,
+    "height": 800,
+    "capturedAt": "2026-12-22T22:48:47.4880651\u002B07:00"
+  },
+  "GiaoHang.YMVN": {
+    "file": "GiaoHang.YMVN.png",
+    "captureKind": "FormWmsHelp topic view",
+    "windowTitle": "",
+    "width": 1180,
+    "height": 800,
+    "capturedAt": "2026-12-22T22:48:48.4655779\u002B07:00"
+  },
+  "MES.FinishedGoods": {
+    "file": "MES.FinishedGoods.png",
+    "captureKind": "FormWmsHelp topic view",
+    "windowTitle": "",
+    "width": 1180,
+    "height": 800,
+    "capturedAt": "2026-12-22T22:48:49.4252282\u002B07:00"
+  },
+  "MES.CORQ": {
+    "file": "MES.CORQ.png",
+    "captureKind": "FormWmsHelp topic view",
+    "windowTitle": "",
+    "width": 1180,
+    "height": 800,
+    "capturedAt": "2026-12-22T22:48:50.3426792\u002B07:00"
+  },
+  "MES.Execution": {
+    "file": "MES.Execution.png",
+    "captureKind": "FormWmsHelp topic view",
+    "windowTitle": "",
+    "width": 1180,
+    "height": 800,
+    "capturedAt": "2026-12-22T22:48:51.2629820\u002B07:00"
+  },
+  "MES.Planning": {
+    "file": "MES.Planning.png",
+    "captureKind": "FormWmsHelp topic view",
+    "windowTitle": "",
+    "width": 1180,
+    "height": 800,
+    "capturedAt": "2026-12-22T22:48:52.2451954\u002B07:00"
+  },
+  "MES.Components": {
+    "file": "MES.Components.png",
+    "captureKind": "FormWmsHelp topic view",
+    "windowTitle": "",
+    "width": 1180,
+    "height": 800,
+    "capturedAt": "2026-12-22T22:48:53.2492132\u002B07:00"
+  },
+  "QR.MachineSwitch": {
+    "file": "QR.MachineSwitch.png",
+    "captureKind": "FormWmsHelp topic view",
+    "windowTitle": "",
+    "width": 1180,
+    "height": 800,
+    "capturedAt": "2026-12-22T22:48:55.1713714\u002B07:00"
+  },
+  "Dashboard": {
+    "file": "Dashboard.png",
+    "captureKind": "FormWmsHelp topic view",
+    "windowTitle": "",
+    "width": 1180,
+    "height": 800,
+    "capturedAt": "2026-12-22T22:48:56.0314843\u002B07:00"
+  },
+  "Troubleshooting": {
+    "file": "Troubleshooting.png",
+    "captureKind": "FormWmsHelp topic view",
+    "windowTitle": "",
+    "width": 1180,
+    "height": 800,
+    "capturedAt": "2026-12-22T22:48:56.9258294\u002B07:00"
+  },
+  "BaoCao.TraCuu": {
+    "file": "BaoCao.TraCuu.png",
+    "captureKind": "FormWmsHelp topic view",
+    "windowTitle": "",
+    "width": 1180,
+    "height": 800,
+    "capturedAt": "2026-12-22T22:48:57.8326940\u002B07:00"
+  },
+  "BaoCao.LOT": {
+    "file": "BaoCao.LOT.png",
+    "captureKind": "FormWmsHelp topic view",
+    "windowTitle": "",
+    "width": 1180,
+    "height": 800,
+    "capturedAt": "2026-12-22T22:48:58.7655632\u002B07:00"
+  },
+  "BaoCao.QR": {
+    "file": "BaoCao.QR.png",
+    "captureKind": "FormWmsHelp topic view",
+    "windowTitle": "",
+    "width": 1180,
+    "height": 800,
+    "capturedAt": "2026-12-22T22:48:59.7102630\u002B07:00"
+  },
+  "NhapKho.KhongQR": {
+    "file": "NhapKho.KhongQR.png",
+    "captureKind": "FormWmsHelp topic view",
+    "windowTitle": "",
+    "width": 1180,
+    "height": 800,
+    "capturedAt": "2026-12-22T22:49:00.6778055\u002B07:00"
+  },
+  "NhapKho.QR": {
+    "file": "NhapKho.QR.png",
+    "captureKind": "FormWmsHelp topic view",
+    "windowTitle": "",
+    "width": 1180,
+    "height": 800,
+    "capturedAt": "2026-12-22T22:49:01.6552646\u002B07:00"
+  },
+  "WMS.Stocktake": {
+    "file": "WMS.Stocktake.png",
+    "captureKind": "FormWmsHelp topic view",
+    "windowTitle": "",
+    "width": 1180,
+    "height": 800,
+    "capturedAt": "2026-12-22T22:49:02.5967771\u002B07:00"
+  },
+  "WMS.Components": {
+    "file": "WMS.Components.png",
+    "captureKind": "FormWmsHelp topic view",
+    "windowTitle": "",
+    "width": 1180,
+    "height": 800,
+    "capturedAt": "2026-12-22T22:49:03.5143812\u002B07:00"
+  },
+  "WMS.Storage": {
+    "file": "WMS.Storage.png",
+    "captureKind": "FormWmsHelp topic view",
+    "windowTitle": "",
+    "width": 1180,
+    "height": 800,
+    "capturedAt": "2026-12-22T22:49:04.4052473\u002B07:00"
+  },
+  "skipped": []
+}

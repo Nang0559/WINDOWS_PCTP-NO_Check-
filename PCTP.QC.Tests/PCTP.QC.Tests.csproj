@@ -48,6 +48,7 @@
     <Compile Include="../PCTP/Modules/MesPlanning/ProductionFlowStageSummary.cs" Link="Sut/ProductionFlowStageSummary.cs" />
     <None Include="../PCTP/Shell/Help/WmsHelpCatalog.cs" Link="WmsHelpCatalog.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Shell/Help/WmsHelpContext.cs" Link="WmsHelpContext.source.cs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../PCTP/Shell/Help/WmsHelpService.cs" Link="WmsHelpService.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Shell/Help/WmsHelpTopic.cs" Link="WmsHelpTopic.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Shell/Help/FormWmsHelp.cs" Link="FormWmsHelp.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../docs/help/assets/**/*.png" Link="HelpAssets/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />

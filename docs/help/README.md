@@ -18,7 +18,7 @@ powershell -ExecutionPolicy Bypass -File .\tools\capture_help_ui.ps1 `
 
 ## Chụp giao diện bằng công cụ có sẵn trên Windows
 
-Ảnh từng bài được đặt trong `docs/help/assets/` theo tên topic, ví dụ `mes-production-flow.png`, `mes-components.png`, `wms-components.png`. Help viewer tải ảnh tương ứng nếu file có trong output build; nếu thiếu, nó hiện hướng dẫn capture thay vì khung trống. Sau khi chụp, đổi tên PNG theo `ScreenshotFileName` trong `WmsHelpTopic` để viewer gắn tự động.
+Ảnh từng bài được đặt trong `docs/help/assets/` theo tên topic, ví dụ `MES.ProductionFlow.png`, `MES.Components.png`, `WMS.Components.png`. Help viewer tải ảnh tương ứng nếu file có trong output build; nếu thiếu, nó hiện hướng dẫn capture thay vì khung trống. Sau khi chụp, đổi tên PNG theo `ScreenshotFileName` trong `WmsHelpTopic` để viewer gắn tự động.
 
 Lệnh mặc định tự chọn `PCTP.exe` mới nhất trong `PCTP/bin-*`:
 
@@ -30,4 +30,28 @@ Hoặc chỉ định exe/output:
 
 ```powershell
 .\tools\capture_help_ui.ps1 -ExePath .\PCTP\bin-helpverified\PCTP.exe -OutDir .\docs\help\assets
+```
+
+## Chụp ảnh theo HelpKey và kiểm tra coverage
+
+Chạy interactive, đăng nhập app, mở đúng form rồi mở cửa sổ WMS Help. Script liệt kê HWND của PCTP, chọn cửa sổ Help để capture PNG `<HelpKey>.png`, sau đó cập nhật `help-image-manifest.json`:
+
+```powershell
+.\tools\capture_help_ui.ps1 -ExePath .\PCTP\bin-helpverified\PCTP.exe -Interactive
+```
+
+Để nhập key trong từng vòng, bỏ `-HelpKey`. Chạy kiểm tra coverage (exit code 1 nếu còn thiếu PNG thật):
+
+```powershell
+.\tools\capture_help_ui.ps1 -CheckCoverage
+```
+
+`Help.NotMapped` là cảnh báo theo ngữ cảnh, không phải bài trong cây và không yêu cầu ảnh riêng.
+
+## Tự chụp toàn bộ topic Help offline
+
+Sau khi build app, chạy harness capture an toàn; nó chỉ tạo `FormWmsHelp` cho từng topic, không mở form nghiệp vụ và không kết nối/ghi DB. Thành công ghi `<HelpKey>.png` vào assets và `HelpAssets` cạnh exe; lỗi capture được ghi trong manifest ở `skipped` với lý do.
+
+```powershell
+dotnet run --project .\tools\HelpCapture\HelpCapture.csproj -c Release -- --capture-help-all .\PCTP\bin-helpverified\PCTP.dll .\docs\help\assets .\docs\help\help-image-manifest.json
 ```

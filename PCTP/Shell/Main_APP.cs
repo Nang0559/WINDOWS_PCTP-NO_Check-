@@ -723,7 +723,7 @@ namespace PCTP
 
         private void btHelp_ItemClick(object sender, ItemClickEventArgs e)
         {
-            _wmsHelp.Show(this, WmsHelpContext.Resolve(this));
+            _wmsHelp.ShowCurrent(this);
         }
 
         private void acrImageControl_Click(object sender, EventArgs e)

@@ -34,6 +34,8 @@ public sealed class WmsHelpMappingContractTests
     {
         string topic = Source("WmsHelpTopic.source.cs");
         string viewer = Source("FormWmsHelp.source.cs");
+        string service = Source("WmsHelpService.source.cs");
+        string context = Source("WmsHelpContext.source.cs");
 
         Assert.Contains("DisplayTitle", topic);
         Assert.Contains("DisplayMember = nameof(WmsHelpTopic.DisplayTitle)", viewer);
@@ -41,6 +43,11 @@ public sealed class WmsHelpMappingContractTests
         Assert.Contains("override string ToString()", topic);
         Assert.Contains("Search_EditValueChanged", viewer);
         Assert.DoesNotContain("DisplayMember = \"WmsHelpTopic\"", viewer);
+        Assert.Contains("Help.NotMapped", service);
+        Assert.Contains("Where(x => !string.Equals(x.Key, \"Help.NotMapped\"", service);
+        Assert.Contains("FormType={0}; RouteKey={1}; ContextId={2}", context);
+        Assert.Contains("Key + \".png\"", topic);
+        Assert.Contains("ScreenshotFileName", viewer);
     }
 
     [Fact]

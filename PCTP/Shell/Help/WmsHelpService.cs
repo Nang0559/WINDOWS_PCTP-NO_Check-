@@ -18,8 +18,13 @@ namespace PCTP.Shell.Help
 
         internal void Show(Control owner, string topicKey)
         {
+            Show(owner, topicKey, null);
+        }
+
+        private void Show(Control owner, string topicKey, string warningBanner)
+        {
             WmsHelpTopic topic = Get(topicKey);
-            FormWmsHelp form = new FormWmsHelp(topic, this);
+            FormWmsHelp form = new FormWmsHelp(topic, this, warningBanner);
             if (owner != null)
                 form.Show(owner);
             else
@@ -29,7 +34,10 @@ namespace PCTP.Shell.Help
         internal void ShowCurrent(Control owner)
         {
             string key = WmsHelpContext.Resolve(owner);
-            Show(owner, key);
+            string warning = string.Equals(key, "Help.NotMapped", StringComparison.OrdinalIgnoreCase)
+                ? "Chưa có hướng dẫn riêng cho màn hình này. Hãy chọn bài gần nhất theo phân hệ ở danh sách bên trái."
+                : null;
+            Show(owner, key, warning);
         }
 
         internal WmsHelpTopic Get(string topicKey)
@@ -44,7 +52,8 @@ namespace PCTP.Shell.Help
 
         internal IList<WmsHelpTopic> GetAll()
         {
-            return _topics.Values.OrderBy(x => x.Group).ThenBy(x => x.Title).ToList();
+            return _topics.Values.Where(x => !string.Equals(x.Key, "Help.NotMapped", StringComparison.OrdinalIgnoreCase))
+                .OrderBy(x => x.Group).ThenBy(x => x.Title).ToList();
         }
     }
 }

@@ -21,9 +21,50 @@ namespace PCTP.Shell.Help
                 if (key != null) return key;
             }
 
-            string unresolved = control == null ? "<null>" : control.GetType().FullName;
-            Trace.TraceWarning("WMS Help: no topic route for form/control '{0}'. Showing the unmapped-help article.", unresolved);
+            string unresolved = GetDiagnosticContext(control);
+            Trace.TraceWarning("WMS Help: no topic route. {0}", unresolved);
             return "Help.NotMapped";
+        }
+
+        private static string GetDiagnosticContext(Control control)
+        {
+            Control form = control == null ? null : (Control)control.FindForm() ?? control;
+            string formType = form == null ? "<null>" : form.GetType().FullName;
+            string routeKey = ReadNamedValue(form, "RouteKey", "FormKey", "HelpKey");
+            string contextId = ReadNamedValue(form, "ContextId");
+            return string.Format("FormType={0}; RouteKey={1}; ContextId={2}; showing safe nearest-topic prompt.",
+                formType, string.IsNullOrWhiteSpace(routeKey) ? "<empty>" : routeKey,
+                string.IsNullOrWhiteSpace(contextId) ? "<empty>" : contextId);
+        }
+
+        private static string ReadNamedValue(Control control, params string[] names)
+        {
+            if (control == null) return null;
+            string tag = control.Tag as string;
+            if (!string.IsNullOrWhiteSpace(tag))
+            {
+                foreach (string name in names)
+                {
+                    string prefix = name + "=";
+                    if (tag.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) return tag.Substring(prefix.Length).Trim();
+                }
+            }
+            foreach (string name in names)
+            {
+                try
+                {
+                    PropertyInfo property = control.GetType().GetProperty(name,
+                        BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+                    if (property == null || property.GetIndexParameters().Length != 0) continue;
+                    string value = Convert.ToString(property.GetValue(control, null));
+                    if (!string.IsNullOrWhiteSpace(value)) return value.Trim();
+                }
+                catch (Exception ex)
+                {
+                    Trace.TraceWarning("WMS Help: could not read diagnostic property {0} from {1}: {2}", name, control.GetType().FullName, ex.Message);
+                }
+            }
+            return null;
         }
 
         private static string ReadExplicitKey(Control control)

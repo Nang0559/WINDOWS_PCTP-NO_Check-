@@ -21,6 +21,11 @@ internal sealed class FormWmsHelp : XtraForm
     private readonly SplitContainerControl _rightSplit;   // ← mới: chia trên/dưới trong panel phải
 
     internal FormWmsHelp(WmsHelpTopic topic, WmsHelpService service)
+        : this(topic, service, null)
+    {
+    }
+
+    internal FormWmsHelp(WmsHelpTopic topic, WmsHelpService service, string warningBanner)
     {
         _service = service;
         Text = "WMS - Hướng dẫn sử dụng";
@@ -88,7 +93,7 @@ internal sealed class FormWmsHelp : XtraForm
         {
             Dock = DockStyle.Fill,
             AutoSizeMode = LabelAutoSizeMode.None,
-            Appearance = { TextOptions = { HAlignment = DevExpress.Utils.HorzAlignment.Center, VAlignment = DevExpress.Utils.VertAlignment.Center } }
+            Appearance = { TextOptions = { HAlignment = DevExpress.Utils.HorzAlignment.Center, VAlignment = DevExpress.Utils.VertAlignment.Center, WordWrap = DevExpress.Utils.WordWrap.Wrap } }
         };
         _screenshotView.Controls.Add(_screenshotStatus);
         _diagramGroup.Controls.Add(_screenshotView);
@@ -109,6 +114,19 @@ internal sealed class FormWmsHelp : XtraForm
         _rightSplit.Panel2.MinSize = 120;
 
         right.Controls.Add(_rightSplit);
+        if (!string.IsNullOrWhiteSpace(warningBanner))
+        {
+            var banner = new LabelControl
+            {
+                Dock = DockStyle.Top,
+                AutoSizeMode = LabelAutoSizeMode.None,
+                Height = 42,
+                Padding = new Padding(12, 8, 12, 6),
+                Text = warningBanner,
+                Appearance = { BackColor = Color.FromArgb(255, 244, 214), ForeColor = Color.FromArgb(112, 74, 0), Options = { UseBackColor = true, UseForeColor = true } }
+            };
+            right.Controls.Add(banner);
+        }
         right.Controls.Add(_title);
         split.Panel2.Controls.Add(right);
         Controls.Add(split);
@@ -201,7 +219,7 @@ internal sealed class FormWmsHelp : XtraForm
         string path = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "HelpAssets", topic.ScreenshotFileName);
         if (!File.Exists(path))
         {
-            _screenshotStatus.Text = "Ảnh chưa có trong bản build: " + topic.ScreenshotFileName;
+            _screenshotStatus.Text = "Chưa có ảnh PNG thật cho bài này: " + topic.ScreenshotFileName + ". Chụp theo HelpKey bằng tools\\capture_help_ui.ps1 -Interactive.";
             return;
         }
 
