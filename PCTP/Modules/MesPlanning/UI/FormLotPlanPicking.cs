@@ -24,6 +24,7 @@ namespace PCTP.Modules.MesPlanning.UI
         private readonly IComponentDemandService _service = new ComponentDemandService(new ComponentDemandRepository());
         private readonly FvnSiteLookupEdit _site = new FvnSiteLookupEdit { Width = 100, SyncActiveSite = false };
         private readonly FvnPartLookupEdit _part = new FvnPartLookupEdit { Width = 260 };
+        private readonly CheckEdit _includeNoStockParts = new CheckEdit { Text = "Hiện cả mã PART hết tồn", Width = 175 };
         private readonly SpinEdit _qty = new SpinEdit { Width = 90 };
         private readonly ComboBoxEdit _source = new ComboBoxEdit { Width = 170 };
         private readonly TextEdit _ref = new TextEdit { Width = 130 };
@@ -41,10 +42,11 @@ namespace PCTP.Modules.MesPlanning.UI
             Text = "Soạn linh kiện theo LOT (FIFO)";
             Size = new Size(1100, 700);
             StartPosition = FormStartPosition.CenterParent;
-            _source.Properties.Items.AddRange(new[] { "MANUAL", "PRODUCTION_REQUEST", "ORDER", "COMPONENT_SALE" });
+            _source.Properties.Items.AddRange(new[] { "FIFO", "YÊU CẦU XUẤT", "ORDER", "CORQ" });
             _source.Properties.TextEditStyle = DevExpress.XtraEditors.Controls.TextEditStyles.DisableTextEditor;
-            _qty.Value = qty; _source.Text = demandSource; _ref.Text = demandRef;
+            _qty.Value = qty; _source.Text = SourceLabel(demandSource); _ref.Text = demandRef;
             _site.SiteChanged += (s, e) => LoadParts(null);
+            _includeNoStockParts.CheckedChanged += (s, e) => LoadParts(_part.Code);
             Load += (s, e) =>
             {
                 _site.LoadForFunction(Function, false, site);
@@ -53,7 +55,7 @@ namespace PCTP.Modules.MesPlanning.UI
             };
 
             var top = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 68, Padding = new Padding(6) };
-            Field(top, "Site", _site); Field(top, "Mã linh kiện", _part); Field(top, "SL cần", _qty);
+            Field(top, "Site", _site); Field(top, "Mã linh kiện", _part); top.Controls.Add(_includeNoStockParts); Field(top, "SL cần", _qty);
             Field(top, "Nguồn", _source); Field(top, "Số chứng từ", _ref);
             AddButton(top, "Lập kế hoạch", CreatePlan);
             AddButton(top, "Hoàn tất", Finish);
@@ -88,16 +90,17 @@ namespace PCTP.Modules.MesPlanning.UI
         {
             if (SelectedSite().Length == 0) { _part.LoadFrom(null); return; }
             int count;
+            DataTable choices = null;
             try
             {
-                var choices = new DataTable();
+                choices = new DataTable();
                 using (var cn = new SqlConnection(PCTP.ClassSQL.SQLPROVIDER.GetConfiguredConnection()))
                 using (var cmd = new SqlCommand(@"
 SELECT ip.PartNo, ip.Description, ip.UnitMeas, ip.PartStatus,
        ISNULL(st.AvailableQty, 0) AS AvailableQty, ISNULL(st.AvailableLots, N'') AS AvailableLots
 FROM IFS.FVN_InventoryPart ip
 OUTER APPLY (
-    SELECT SUM(b.OnHandQty - b.ReservedQty) AS AvailableQty,
+    SELECT SUM(CASE WHEN b.OnHandQty>b.ReservedQty THEN b.OnHandQty-b.ReservedQty ELSE 0 END) AS AvailableQty,
            STUFF((SELECT TOP (3) N', ' + x.LotNo
                     FROM MES.FVN_InventoryBalance bx
                     JOIN MES.FVN_MaterialLot x ON x.MaterialLotId=bx.MaterialLotId
@@ -109,18 +112,47 @@ OUTER APPLY (
     WHERE b.SiteCode=ip.SiteCode AND b.PartNo=ip.PartNo
 ) st
 WHERE ip.SiteCode=@Site
+  AND (
+        EXISTS (SELECT 1 FROM MES.FVN_ComponentLot cl
+                WHERE cl.SiteCode=ip.SiteCode AND cl.PartNo=ip.PartNo AND cl.Status<>'CANCELLED')
+        OR EXISTS (SELECT 1 FROM MES.FVN_ComponentPurchaseOrderLine pol
+                   WHERE pol.SiteCode=ip.SiteCode AND pol.PartNo=ip.PartNo)
+        OR EXISTS (SELECT 1 FROM MES.FVN_InventoryBalance bp
+                   JOIN MES.vw_FVN_LocationArea ap ON ap.SiteCode=bp.SiteCode AND ap.LocationNo=bp.LocationNo
+                      AND ap.AreaCode='PART' AND ap.AreaCount=1
+                   WHERE bp.SiteCode=ip.SiteCode AND bp.PartNo=ip.PartNo)
+      )
+  AND (@IncludeNoStock=1 OR EXISTS (
+        SELECT 1 FROM MES.FVN_InventoryBalance ba
+        JOIN MES.vw_FVN_LocationArea aa ON aa.SiteCode=ba.SiteCode AND aa.LocationNo=ba.LocationNo
+           AND aa.AreaCode='PART' AND aa.AreaCount=1
+        WHERE ba.SiteCode=ip.SiteCode AND ba.PartNo=ip.PartNo AND ba.OnHandQty>ba.ReservedQty
+      ))
 ORDER BY ip.PartNo;", cn))
                 {
                     cmd.Parameters.Add("@Site", SqlDbType.NVarChar, 30).Value = SelectedSite();
+                    cmd.Parameters.Add("@IncludeNoStock", SqlDbType.Bit).Value = _includeNoStockParts.Checked;
                     using (var da = new SqlDataAdapter(cmd)) da.Fill(choices);
                 }
                 count = _part.LoadFrom(choices);
             }
-            catch
+            catch (Exception ex)
             {
-                count = _part.Load(SelectedSite());
+                // Fail closed: never fall back to the unrestricted IFS inventory-part catalog.
+                count = _part.LoadFrom(null);
+                _status.Text = "Không tải được danh mục linh kiện PART tại Site " + SelectedSite() + ": " + ex.Message;
             }
-            if (!string.IsNullOrWhiteSpace(preferred)) _part.Code = preferred;
+            if (choices != null && !string.IsNullOrWhiteSpace(preferred))
+            {
+                foreach (DataRow row in choices.Rows)
+                {
+                    if (string.Equals(Convert.ToString(row["PartNo"]), preferred, StringComparison.OrdinalIgnoreCase))
+                    {
+                        _part.Code = preferred;
+                        break;
+                    }
+                }
+            }
             if (count == 0 && _part.LastError.Length > 0) _status.Text = "Không tải được danh mục linh kiện: " + _part.LastError;
         }
 
@@ -130,8 +162,9 @@ ORDER BY ip.PartNo;", cn))
             if (SelectedSite().Length == 0 || !_part.IsKnownCode || string.IsNullOrWhiteSpace(_part.Code) || _qty.Value <= 0)
                 throw new InvalidOperationException("Chọn Site hợp lệ, mã linh kiện thuộc Site và SL cần > 0.");
             ValidateDemandSource();
+            string demandSourceCode = DemandSourceCode();
             AuthorizationGuard.DemandScope(Function, "SITE", SelectedSite(), SelectedSite());
-            DataTable plan = LotAllocationService.CreatePlan(SelectedSite(), "COMPONENT", _part.Code, _qty.Value, _source.Text,
+            DataTable plan = LotAllocationService.CreatePlan(SelectedSite(), "COMPONENT", _part.Code, _qty.Value, demandSourceCode,
                 string.IsNullOrWhiteSpace(_ref.Text) ? null : _ref.Text.Trim(), null, "LOTPLAN-" + Guid.NewGuid().ToString("N"));
             if (plan.Rows.Count == 0) throw new InvalidOperationException("Không lập được kế hoạch.");
             _planId = Convert.ToInt64(plan.Rows[0]["LotPlanId"]);
@@ -146,11 +179,33 @@ ORDER BY ip.PartNo;", cn))
 
         private void ValidateDemandSource()
         {
-            string source = (_source.Text ?? string.Empty).Trim().ToUpperInvariant();
-            if (source != "MANUAL" && source != "PRODUCTION_REQUEST" && source != "ORDER" && source != "COMPONENT_SALE")
-                throw new InvalidOperationException("Chọn nguồn chuẩn bị hàng: MANUAL (FIFO), PRODUCTION_REQUEST, ORDER hoặc COMPONENT_SALE.");
+            string source = DemandSourceCode();
             if (source != "MANUAL" && string.IsNullOrWhiteSpace(_ref.Text))
-                throw new InvalidOperationException("Nguồn " + source + " cần có số yêu cầu / CORQ trong ô Số chứng từ.");
+                throw new InvalidOperationException("Nguồn " + _source.Text + " cần có số yêu cầu / đơn hàng / CORQ trong ô Số chứng từ.");
+        }
+
+        private string DemandSourceCode()
+        {
+            switch ((_source.Text ?? string.Empty).Trim().ToUpperInvariant())
+            {
+                case "FIFO": return "MANUAL";
+                case "YÊU CẦU XUẤT": return "PRODUCTION_REQUEST";
+                case "ORDER": return "ORDER";
+                case "CORQ": return "COMPONENT_SALE";
+                default: throw new InvalidOperationException("Chọn nguồn chuẩn bị hàng: FIFO, YÊU CẦU XUẤT, ORDER hoặc CORQ.");
+            }
+        }
+
+        private static string SourceLabel(string source)
+        {
+            switch ((source ?? string.Empty).Trim().ToUpperInvariant())
+            {
+                case "MANUAL": return "FIFO";
+                case "PRODUCTION_REQUEST": return "YÊU CẦU XUẤT";
+                case "ORDER": return "ORDER";
+                case "COMPONENT_SALE": return "CORQ";
+                default: return "FIFO";
+            }
         }
 
         private void Scan()

@@ -52,7 +52,8 @@ SELECT l.ComponentLotId, p.PurchaseOrderLineId, h.PurchaseOrderId, h.SiteCode, h
        p.[LineNo], p.PartNo,
        COALESCE(NULLIF(LTRIM(RTRIM(p.PartDescription)), N''), ip.Description) AS PartDescription, p.UnitCode,
        COALESCE(p.OrderDate, h.OrderDate) AS OrderDate, p.NeedByDate, p.OrderQty,
-       l.LotNo, l.TemNo, l.QrPayload, l.Status AS LotStatus,
+       l.LotNo, l.TemNo, l.QrPayload, l.LabelId, l.HandlingUnitId,
+       hu.LabelId AS HandlingUnitLabelId, hu.QrPayload AS HandlingUnitQrPayload, l.Status AS LotStatus,
        r.LastReceivedAtUtc AS ArrivalDateUtc,
        ps.PackQty,
        l.IssuedQty, l.ReceivedQty,
@@ -61,6 +62,7 @@ SELECT l.ComponentLotId, p.PurchaseOrderLineId, h.PurchaseOrderId, h.SiteCode, h
 FROM MES.FVN_ComponentLot l
 JOIN MES.FVN_ComponentPurchaseOrderLine p ON p.PurchaseOrderLineId = l.PurchaseOrderLineId
 JOIN MES.FVN_ComponentPurchaseOrder h ON h.PurchaseOrderId = p.PurchaseOrderId
+LEFT JOIN MES.FVN_HandlingUnit hu ON hu.HandlingUnitId=l.HandlingUnitId
 LEFT JOIN IFS.FVN_InventoryPart ip ON ip.SiteCode = p.SiteCode AND ip.PartNo = p.PartNo
 OUTER APPLY (SELECT MAX(x.ReceivedAtUtc) AS LastReceivedAtUtc
              FROM MES.FVN_ComponentReceiptLine x WHERE x.ComponentLotId = l.ComponentLotId) r

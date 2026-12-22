@@ -163,8 +163,8 @@ namespace PCTP.Modules.KhoLinhKien.UI
 
             _tabFlow = new XtraTabPage { Text = "QUẢN LÝ LINH KIỆN (Component Flow Console)" }; BuildFlowTab(_tabFlow); _tabs.TabPages.Add(_tabFlow);
             if (Can(FnPo, "VIEW")) { _tabPo = new XtraTabPage { Text = "0. Yêu cầu mua hàng (PO)" }; BuildPoTab(_tabPo); _opsTabs.TabPages.Add(_tabPo); }
-            if (Can(FnReceipt, "VIEW")) { _tabReceipt = new XtraTabPage { Text = "1. Nhận linh kiện (QR)" }; BuildReceiptTab(_tabReceipt); _opsTabs.TabPages.Add(_tabReceipt); }
-            _tabStock = new XtraTabPage { Text = "2. Tồn kho PART" }; BuildStockTab(_tabStock); _opsTabs.TabPages.Add(_tabStock);
+            if (Can(FnReceipt, "VIEW")) { _tabReceipt = new XtraTabPage { Text = "1. Nhận PO (QR)" }; BuildReceiptTab(_tabReceipt); _opsTabs.TabPages.Add(_tabReceipt); }
+            _tabStock = new XtraTabPage { Text = "2. Tồn kho PART / LOT / HU" }; BuildStockTab(_tabStock); _opsTabs.TabPages.Add(_tabStock);
             if (Can(FnTransfer, "VIEW")) { _tabTransfer = new XtraTabPage { Text = "3. Điều chuyển LOT" }; BuildTransferTab(_tabTransfer); _opsTabs.TabPages.Add(_tabTransfer); }
             if (Can(FnDemand, "VIEW") && Can(FnIssue, "VIEW")) { _tabIssue = new XtraTabPage { Text = "4. Xuất theo nhu cầu SX" }; BuildIssueTab(_tabIssue); _opsTabs.TabPages.Add(_tabIssue); }
             if (Can(FnTrace, "VIEW")) { _tabTrace = new XtraTabPage { Text = "Truy vết LotNo vật tư" }; BuildTraceTab(_tabTrace); _tabs.TabPages.Add(_tabTrace); }
@@ -497,7 +497,16 @@ namespace PCTP.Modules.KhoLinhKien.UI
 
         private void ConfigureBadgeWorker()
         {
-            _site.SiteChanged += (s, e) => { UpdateContextPanel(); RequestBadgeReload(); };
+            _site.SiteChanged += (s, e) =>
+            {
+                _partNo.Text = string.Empty;
+                _lotNo.Text = string.Empty;
+                _traceLot.Text = string.Empty;
+                _traceSite.SiteCode = ComboText(_site);
+                LoadStock();
+                UpdateContextPanel();
+                RequestBadgeReload();
+            };
             _badgeWorker.DoWork += (s, e) => e.Result = LoadBadgeSource((BadgeRequest)e.Argument);
             _badgeWorker.RunWorkerCompleted += (s, e) =>
             {
@@ -1198,7 +1207,7 @@ namespace PCTP.Modules.KhoLinhKien.UI
             string poNo = Convert.ToString(row["PurchaseOrderNo"]);
             DateTime orderDate = Convert.ToDateTime(row["OrderDate"]);
             string createdBy = row["CreatedBy"] == DBNull.Value ? string.Empty : Convert.ToString(row["CreatedBy"]);
-            OpenGuarded(() => new FormKiemKeHangVeScan(id, site, poNo, orderDate, createdBy).ShowDialog(this), "Nhận linh kiện");
+            OpenGuarded(() => FormKiemKeHangVeScan.OpenForPurchaseOrder(this, id, site, poNo, orderDate, createdBy), "Nhận linh kiện");
             LoadPoOrders();
             FocusPo(id);
         }

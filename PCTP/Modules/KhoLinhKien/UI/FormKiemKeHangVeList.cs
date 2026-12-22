@@ -301,15 +301,12 @@ namespace PCTP.Modules.KhoLinhKien.UI
             if (row == null) return;
             try
             {
-                using (var scan = new FormKiemKeHangVeScan(
+                FormKiemKeHangVeScan.OpenForPurchaseOrder(this,
                     Convert.ToInt64(row["PurchaseOrderId"]),
                     Convert.ToString(row["SiteCode"]),
                     Convert.ToString(row["PurchaseOrderNo"]),
                     Convert.ToDateTime(row["OrderDate"]),
-                    Convert.ToString(row["ReleasedBy"])))
-                {
-                    scan.ShowDialog(this);
-                }
+                    Convert.ToString(row["ReleasedBy"]));
             }
             catch (UnauthorizedAccessException ex)
             {

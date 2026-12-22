@@ -1,4 +1,4 @@
-# FVN_PCTP / MES SQL deployment package
+﻿# FVN_PCTP / MES SQL deployment package
 
 **Target:** the new FVN_PCTP database. Select the target database in SSMS before executing.
 **Compatibility:** SQL Server 2016 RTM or later, with database compatibility level 130 or later for JSON and `STRING_SPLIT` migrations. The migration source avoids `CREATE OR ALTER` (introduced in SQL Server 2016 SP1) and uses SQL Server RTM-compatible create-stub + `ALTER` patterns where an object must be upgraded without dropping it. Scripts do not use `STRING_AGG`, do not hardcode `USE`, and do not write to IFS9 or B7R2_FCC. Run migrations in order, one file at a time, with a batch-aware executor (SSMS `GO` processing or equivalent). `GO` is a client batch separator, not a SQL Server statement; a generic `SqlCommand` cannot execute a file containing `GO`. A runner must stop on any batch error (`sqlcmd -b` or equivalent) and verify the migration ledger after each file. Migration 142 repeats its database/prerequisite guards across batches so a continuing batch runner cannot reach later DDL after a failed guard; this protection is not a claim that all historical migrations have identical guards.
@@ -1728,3 +1728,19 @@ Apply after 397 and before deploying the app build that emits compact QRs. The n
 ### Migration 399 — pair each IssueLabels QR with its plan LabelId
 
 Apply after 398. The multi-line `IssueLabels` cursor previously selected its expected LabelId from `FVN_LabelIdentity` and then performed a separate TVP lookup for `QrPayload`; both variables could retain a prior cursor row if a lookup returned no row. 399 resets both per iteration and joins the TVP directly to `FVN_LabelIdentity` using the current plan idempotency key, Site, category and type. It also exposes `HandlingUnit.LabelId` from `ComponentPO_LabelList` so C# print preparation checks both the ComponentLot and HU LabelIds against the QR. The migration fails closed if live procedures differ from known shapes. The C# pre-issue table builder verifies each QR decodes to its own snapshot LabelId and rejects duplicate IDs before sending the TVP. Apply 399 after 397/398, verify its ledger entry, then retry the normal IssueMissing/16-A4 path. If a row still fails the validator, capture the failing PlanKey/expected LabelId and QR prefix/embedded LabelId for diagnosis; do not alter the unique QR constraint.
+### Migration 400 — repair live compact QR validator after 68011
+
+The DB postcheck returned `(MatchingIdResult=0, DifferentIdResult=0, NormalizedJson=NULL)` after the original 400 had altered both functions. The parser boundaries, UUID length, QtyText and binary LabelId comparison were valid for the probe. The validator's compact token `PATINDEX` pattern included hyphen inside a bracket expression. Migration 400 now removes allowed hyphens from LabelId/Site/Part/LOT/UOM before applying the invalid-character pattern. This keeps the remaining whitelist check explicit and prevents hyphen range parsing from rejecting UUID and Part/LOT tokens. The JSON normalizer uses the same validator, so it now proceeds to build JSON after the compact probe passes.
+
+400 is forward-only and idempotent. It requires ledger 398 and 399, reapplies both functions, returns the three probe values, throws 68105 unless they are `1`, `0`, and non-NULL JSON, and only then conditionally inserts the 400 ledger row. No QR/HU data, `UQ_FVN_HandlingUnit_Qr`, stock path, KhoCore/ReceiptComplete, or `@PalletQr`/`PalletQr` is modified.
+
+To recover a DB where ledger 400 already exists, select and run only the two `ALTER FUNCTION` batches and the following postcheck batch in the migration file (from the first `ALTER FUNCTION` through the `THROW 68105` postcheck). Do not rerun the final ledger insert batch. The full migration file is also safe to rerun: the ledger insert is guarded by `IF NOT EXISTS` and does not duplicate version 400. Run against `FVN_PCTP` with a batch-aware executor.
+
+After the rerun, the postcheck result set must show matching ID `1`, different ID `0`, and non-NULL `NormalizedJson`:
+
+```sql
+DECLARE @Qr nvarchar(120)=N'FVN3C|00000000-0000-0000-0000-000000000001|HN|P-1|L-1|1|PCS';
+SELECT MES.ufn_FVN_QrV3Check(@Qr,'00000000-0000-0000-0000-000000000001') AS MatchingIdResult,
+       MES.ufn_FVN_QrV3Check(@Qr,'00000000-0000-0000-0000-000000000002') AS DifferentIdResult,
+       MES.ufn_FVN_QrV3Json(@Qr) AS NormalizedJson;
+```

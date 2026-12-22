@@ -128,6 +128,14 @@ namespace PCTP.Modules.KhoLinhKien.UI
 
         // ───────────────────────────── Layout ─────────────────────────────
 
+        /// <summary>Single entry point used by PO console, PO dossier and receiving worklist.</summary>
+        public static DialogResult OpenForPurchaseOrder(IWin32Window owner, long purchaseOrderId, string siteCode,
+            string purchaseOrderNo, DateTime orderDate, string releasedBy)
+        {
+            using (var form = new FormKiemKeHangVeScan(purchaseOrderId, siteCode, purchaseOrderNo, orderDate, releasedBy))
+                return form.ShowDialog(owner);
+        }
+
         private void BuildLayout(DateTime orderDate, string createdBy)
         {
             // 1) Chứng từ (chỉ đọc): Số | Ngày | Nhà cung cấp | Người lập
@@ -627,17 +635,19 @@ namespace PCTP.Modules.KhoLinhKien.UI
             if (_busy || !_canReceive) return;
             string payload = Convert.ToString(_txtQr.EditValue ?? string.Empty).Trim();
             if (payload.Length == 0) return;
-            if (!string.IsNullOrWhiteSpace(_pendingPayload)
-                && !string.Equals(_pendingPayload, payload, StringComparison.OrdinalIgnoreCase))
-            {
-                Reject("Đang có batch nhận hàng chưa hoàn tất cho QR trước. Hãy quét lại đúng QR tem nguồn để tiếp tục trước khi chuyển HU khác.");
-                return;
-            }
-
-            DataRow lot = FindLot(payload);
+            string canonicalPayload;
+            string matchError;
+            DataRow lot = FindLot(payload, out canonicalPayload, out matchError);
             if (lot == null)
             {
-                Reject("QR không thuộc yêu cầu " + _purchaseOrderNo + ": " + payload);
+                Reject(matchError);
+                return;
+            }
+            payload = canonicalPayload;
+            if (!string.IsNullOrWhiteSpace(_pendingPayload)
+                && !string.Equals(_pendingPayload, payload, StringComparison.Ordinal))
+            {
+                Reject("Đang có batch nhận hàng chưa hoàn tất cho QR trước. Hãy quét lại đúng QR tem nguồn của PO " + _purchaseOrderNo + " để tiếp tục trước khi chuyển HU khác.");
                 return;
             }
             SuggestPackQty(lot);
@@ -927,12 +937,98 @@ namespace PCTP.Modules.KhoLinhKien.UI
             }
         }
 
-        private DataRow FindLot(string payload)
+        private DataRow FindLot(string payload, out string canonicalPayload, out string error)
         {
-            if (_lots == null) return null;
-            foreach (DataRow r in _lots.Rows)
-                if (string.Equals(Convert.ToString(r["QrPayload"]), payload, StringComparison.OrdinalIgnoreCase))
-                    return r;
+            canonicalPayload = null;
+            error = "QR không thuộc yêu cầu " + _purchaseOrderNo + ".";
+            if (_lots == null) { error = "Danh sách LOT của PO " + _purchaseOrderNo + " chưa được tải."; return null; }
+
+            // Exact match remains the primary/backward-compatible route for already-issued PO labels.
+            foreach (DataRow row in _lots.Rows)
+            {
+                string storedQr = Convert.ToString(row["QrPayload"]);
+                if (string.Equals(storedQr, payload, StringComparison.OrdinalIgnoreCase))
+                {
+                    canonicalPayload = storedQr;
+                    return row;
+                }
+            }
+
+            FvnLabelSnapshot snapshot;
+            string decodeError;
+            if (!FvnLabelCodec.TryDecode(payload, out snapshot, out decodeError))
+            {
+                if (payload.StartsWith(FvnLabelCodec.CompactComponentPrefix, StringComparison.Ordinal))
+                {
+                    string[] fields = payload.Split('|');
+                    if (fields.Length == 7 && fields[1].Length != 26 && fields[1].Length != 36)
+                    {
+                        error = "LabelId trong QR FVN3C có " + fields[1].Length + " ký tự; chuẩn nhận chỉ chấp nhận ULID 26 hoặc UUID 36 ký tự. " +
+                            "QR có thể bị cắt hoặc tem được phát hành sai; hãy đối chiếu LabelId trên HU của PO " + _purchaseOrderNo + " và in lại tem gốc. Chi tiết: " + decodeError;
+                        return null;
+                    }
+                }
+                error = "QR không hợp lệ theo FVN v3 (PO " + _purchaseOrderNo + "): " + decodeError;
+                return null;
+            }
+
+            if (snapshot.LabelCategory != FvnLabelCodec.CategoryComponent || snapshot.LabelType != FvnLabelCodec.TypeCarton ||
+                snapshot.Contents == null || snapshot.Contents.Count != 1)
+            {
+                error = "QR không phải tem COMPONENT/CARTON một LOT dùng cho nhận PO " + _purchaseOrderNo + ".";
+                return null;
+            }
+            if (!string.Equals(snapshot.Site, _siteCode, StringComparison.OrdinalIgnoreCase))
+            {
+                error = "Site trong QR (" + snapshot.Site + ") không khớp Site của PO " + _purchaseOrderNo + " (" + _siteCode + ").";
+                return null;
+            }
+
+            FvnLabelContent content = snapshot.Contents[0];
+            DataRow samePartLot = null;
+            foreach (DataRow row in _lots.Rows)
+            {
+                if (!string.Equals(Convert.ToString(row["SiteCode"]), snapshot.Site, StringComparison.OrdinalIgnoreCase) ||
+                    !string.Equals(Convert.ToString(row["PartNo"]), snapshot.PartNo, StringComparison.OrdinalIgnoreCase) ||
+                    !string.Equals(Convert.ToString(row["LotNo"]), content.LotNo, StringComparison.OrdinalIgnoreCase))
+                    continue;
+
+                samePartLot = row;
+                string componentLabelId = Convert.ToString(row["LabelId"]);
+                string huLabelId = Convert.ToString(row["HandlingUnitLabelId"]);
+                if (row["HandlingUnitId"] == DBNull.Value || componentLabelId.Length == 0 || huLabelId.Length == 0)
+                    continue;
+                if (!string.Equals(snapshot.LabelId, componentLabelId, StringComparison.Ordinal) ||
+                    !string.Equals(snapshot.LabelId, huLabelId, StringComparison.Ordinal))
+                    continue;
+                if (content.Quantity != Convert.ToDecimal(row["IssuedQty"])) continue;
+                string unit = Convert.ToString(row["UnitCode"]);
+                if (!string.IsNullOrWhiteSpace(unit) && !string.Equals(content.Uom, unit, StringComparison.OrdinalIgnoreCase)) continue;
+                string storedQr = Convert.ToString(row["QrPayload"]);
+                string huQr = Convert.ToString(row["HandlingUnitQrPayload"]);
+                if (storedQr.Length == 0 || !string.Equals(storedQr, huQr, StringComparison.Ordinal))
+                {
+                    error = "Dữ liệu QR giữa ComponentLot và HU của PO " + _purchaseOrderNo + " không khớp; cần đối soát LabelId/HU trước khi nhận.";
+                    return null;
+                }
+
+                // The compact payload was semantically verified against this PO line, LOT, quantity,
+                // and both persisted LabelIds. Pass the canonical DB payload to the receipt SP.
+                canonicalPayload = storedQr;
+                return row;
+            }
+
+            if (samePartLot != null)
+            {
+                error = "QR có đúng PO/Part/LOT " + snapshot.PartNo + " / " + content.LotNo +
+                    " nhưng LabelId không khớp HU/tem của PO. LabelId quét=" + snapshot.LabelId +
+                    ", ComponentLot=" + Convert.ToString(samePartLot["LabelId"]) +
+                    ", HU=" + Convert.ToString(samePartLot["HandlingUnitLabelId"]) + ". Không nhận nhầm tem khác.";
+                return null;
+            }
+
+            error = "QR hợp lệ nhưng không tìm thấy dòng thuộc PO " + _purchaseOrderNo + " khớp Site=" + snapshot.Site +
+                ", PartNo=" + snapshot.PartNo + ", LotNo=" + content.LotNo + ".";
             return null;
         }
 

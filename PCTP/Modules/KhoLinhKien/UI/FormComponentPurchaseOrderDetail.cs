@@ -74,14 +74,14 @@ namespace PCTP.Modules.KhoLinhKien.UI
             info.Controls.Add(Info("Nguồn dữ liệu","PO / IFS đồng bộ"),3,1);
             header.Controls.Add(info); root.Controls.Add(header,0,0);
 
-            AddPage("1. Thông tin PO", _linesGrid);
-            AddPage("Tem đã phát hành", WithLotSummary(BuildPackPage(), _packSumGrid));
-            AddPage("2. Kế hoạch nhận hàng", BuildPlanPage());
-            AddPage("3. Nhận hàng thực tế", BuildActionPage(_receiptGrid, "QUÉT QR HU NHẬN HÀNG", OpenReceipt));
-            AddPage("5. Số tem của PO", WithLotSummary(BuildActionPage(_huGrid, "IN LẠI TEM HU ĐANG CHỌN", () => PrintSelectedHu(_huView)), _huSumGrid));
-            AddPage("6. Vòng đời HU", BuildSplitMergePage());
-            AddPage("7. Đối soát nhập kho", BuildStockPage());
-            AddPage("8. Lịch sử PO", BuildHistoryPage());
+            AddPage("Thông tin PO / dòng hàng", _linesGrid);
+            AddPage("Phát hành & in tem PO (16/A4)", WithLotSummary(BuildPackPage(), _packSumGrid));
+            AddPage("Kế hoạch nhận hàng", BuildPlanPage());
+            AddPage("Nhận hàng thực tế (luồng QR chuẩn)", BuildActionPage(_receiptGrid, "MỞ KIỂM KÊ HÀNG VỀ (QR)", OpenReceipt));
+            AddPage("Tem đã phát hành / số tem HU", WithLotSummary(BuildActionPage(_huGrid, "IN LẠI TEM HU ĐANG CHỌN", () => PrintSelectedHu(_huView)), _huSumGrid));
+            AddPage("Vòng đời HU", BuildSplitMergePage());
+            AddPage("Đối soát nhập kho (chỉ đọc)", BuildStockPage());
+            AddPage("Lịch sử PO", BuildHistoryPage());
             _tabs.Dock = DockStyle.Fill;                                  // thiếu Dock thì TableLayoutPanel giữ kích thước mặc định nhỏ
             _tabs.MultiLine = DevExpress.Utils.DefaultBoolean.True;       // 8 tab hiện thành nhiều dòng thay vì phải cuộn
             root.Controls.Add(_tabs,0,1);
@@ -740,8 +740,7 @@ namespace PCTP.Modules.KhoLinhKien.UI
         {
             if(_status!=ComponentPoStatus.Released && _status!=ComponentPoStatus.PartiallyReceived)
                 throw new InvalidOperationException("PO phải được phát hành và còn số lượng cần nhận.");
-            using(var form=new FormKiemKeHangVeScan(_id,_site,_poNo,_orderDate,_createdBy))
-                form.ShowDialog(this);
+            FormKiemKeHangVeScan.OpenForPurchaseOrder(this, _id, _site, _poNo, _orderDate, _createdBy);
             Reload();
         }
 

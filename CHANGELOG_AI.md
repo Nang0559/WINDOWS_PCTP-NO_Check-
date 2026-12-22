@@ -1,4 +1,4 @@
-# CHANGELOG_AI
+﻿# CHANGELOG_AI
 
 ## 2026-12-21 — Review tem FVN v3
 
@@ -273,3 +273,76 @@ varchar(850)`. Gate 120 cùng biến cục bộ 500 trong helper cũ không tư�
 - Checklist build: `dotnet build .\PCTP\PCTP.Net10.csproj -c Release`; rà menu profile cũ và điều hướng Control Tower; kiểm tra dropdown Site/Part, đổi Site, validation nguồn và luồng lập/quét/hoàn tất kế hoạch FIFO.
 - Checklist DB: xác nhận Site từ `dbo.vFVN_Site` và Part từ `IFS.FVN_InventoryPart` theo Site; xác nhận `MES.vw_FVN_ComponentTemStatus` có thể thiếu mà tra tồn PART vẫn tải; kiểm tra query truy xuất tem riêng nếu cần dùng dữ liệu trạng thái HU nâng cao. Không tự áp migration trong lượt này.
 - Checklist UAT: thử quyền nhiều Site/1 Site/không có Site; chọn Part thuộc Site, đổi Site sau khi chọn Part; nguồn yêu cầu sản xuất/CORQ/FIFO có và thiếu số chứng từ; lập kế hoạch đủ/thiếu tồn, quét LOT theo FIFO, hoàn tất và kiểm tra tem kết quả tiếp tục được dùng ở màn xuất. Chưa chạy build/DB/UAT.
+- Kết quả build lượt này: compile phase có chạy và không báo lỗi C# trước bước đóng gói/copy, nhưng `dotnet build` không hoàn tất do app đang giữ `PCTP.dll` và `apphost.exe` trong output Release; cần đóng app rồi chạy lại lệnh build chuẩn. Chưa có xác nhận DB hoặc UAT.
+
+## 2026-12-22 — Sửa guard compact QR sau lỗi 68011 ở migration 399
+
+- Đối chiếu 397–399: migration 397 sửa IssueLabels HU adoption; 398 là nơi `ufn_FVN_QrV3Check` nhận `FVN3C|` và `ufn_FVN_QrV3Json` chuẩn hóa về JSON; 399 guard test cả LabelId khớp/lệch trước khi sửa procedure. Probe 399 có format hợp lệ theo parser 398 (UUID 36 ký tự, Site/Part/LOT/Qty/UOM ASCII, đủ 7 trường), nên 68011 chỉ về live validator cũ/áp dở hoặc ledger không phản ánh object thực tế, không phải mẫu test sai.
+- Thêm migration forward-only 400 để re-apply nguyên định nghĩa hai hàm từ 398 khi ledger 398 đã có nhưng live functions stale; chốt marker OBJECT_DEFINITION, LabelId đúng/sai và normalized JSON trước khi ghi ledger 400. Khi 399 dừng tại 68011: chạy 400 sau 398, kiểm tra probe, rồi chạy lại 399. Không thay migration 386–394, không sửa dữ liệu QR, không đổi `UQ_FVN_HandlingUnit_Qr`, KhoCore/ReceiptComplete hoặc `@PalletQr`/`PalletQr`.
+- Bổ sung hướng dẫn vào migration README cùng ba truy vấn SQL nhanh: ledger 395–399, hai OBJECT_DEFINITION, và test compact QR. Chưa chạy trên SQL Server; cần chạy trên DB test bằng runner dừng khi batch lỗi, sau đó xác nhận ledger 400/399 và thử phát hành nhiều dòng PO.
+- Đính chính sau khi xem điều kiện validator live do người dùng cung cấp: probe 399 hiện tại hợp lệ ở cả LabelId length/charset, token Site/Part/LOT/UOM, QtyText `1`, và so khớp LabelId binary vì chuỗi hai phía giống hệt. Hai hàm live được mô tả không giải thích được 68011; guard gộp hai assertions nên cần lấy từng kết quả riêng, nhất là probe LabelId khác. Đã bỏ draft migration 400 re-apply 398 để tránh ghi đè định nghĩa live chưa được rà đủ; README ghi rõ chẩn đoán và SQL test riêng. Chưa sửa 399 do ba điều kiện nêu ra không cho thấy sample sai format.
+- Cập nhật tiếp theo trên DB test: probe tách vế trả `(MatchingIdResult=0, DifferentIdResult=0, NormalizedJson=NULL)` dù ledger 395–399 có đủ. Điều này xác nhận live function pair không thực hiện contract compact của 398; không thể quy cho casing/field/Qty của probe đã kiểm tra. Tạo lại migration forward-only 400 để áp lại hai định nghĩa `ufn_FVN_QrV3Check`/`ufn_FVN_QrV3Json` từ 398 và chỉ ghi ledger sau khi assert `1/0/JSON non-NULL`. README có một SELECT hậu kiểm. Chưa chạy migration 400 trên DB; phải kiểm tra hậu kiểm trước khi retry PO.
+- Follow-up migration 400 review: `modify_date` proved both functions were altered but returned `0/0/NULL`. Reworked the compact token checks to remove allowed hyphens before `PATINDEX`, avoiding bracket-expression range ambiguity on UUID/Part/LOT tokens. Postcheck now emits the three actual results before throwing 68105. README documents rerunning only both ALTER batches plus postcheck when ledger 400 is already present; the ledger insert remains guarded for a full-file rerun. Not yet applied or verified on SQL Server.
+
+## 2026-12-22 — Giới hạn Part lookup soạn LOT trong kho linh kiện PART
+
+- Datasource của `FormLotPlanPicking` query trực tiếp `IFS.FVN_InventoryPart` theo Site nhưng chưa phân loại theo PART; nhánh catch còn gọi `_part.Load(Site())` nên có thể fallback về toàn bộ danh mục IFS của Site.
+- Lookup nay giới hạn theo Site và chỉ nhận Part có `MES.FVN_ComponentLot` chưa CANCELLED, `MES.FVN_ComponentPurchaseOrderLine`, hoặc có tồn/balance tại `MES.vw_FVN_LocationArea.AreaCode='PART'`. Mặc định chỉ hiện mã còn `OnHandQty > ReservedQty` tại area PART; checkbox `Hiện cả mã PART hết tồn` mở rộng sang mã component lịch sử/balance PART đã hết tồn. Tồn khả dụng và danh sách LOT vẫn tính riêng từ area PART.
+- Đổi Site reset và bind lại lựa chọn Part/tồn/LOT. Nếu truy vấn datasource lỗi, lookup để trống và báo lỗi thay vì fallback về toàn bộ `IFS.FVN_InventoryPart`.
+- Cần kiểm tra DB/UI: (1) cùng Site có PART còn tồn, PART hết tồn và FG/non-component để xác nhận lọc đúng; (2) bật/tắt checkbox so sánh lựa chọn với AvailableQty/AvailableLots; (3) đổi Site xác nhận Part cũ và số tồn/LOT được nạp lại, lỗi query không hiện mã toàn Site.
+
+## 2026-12-22 — Nhận PO nhiều dòng và QR compact trên màn Kiểm kê hàng về
+
+- Rà đường phát hành: SQL PlanLabels cấp LabelId UUID chuẩn; `FvnLabelIssuer` kiểm LabelId 26/36 ký tự trước encode; `FvnLabelCodec.Encode` tạo compact `FVN3C|LabelId|Site|PartNo|LotNo|Qty|Uom`; `ComponentPoLabelIssuePlan.ToLabelQrTable` decode lại và đối chiếu đúng LabelId trước khi gọi IssueLabels; `ComponentPoLabelData.PrepareSheet` tiếp tục đối chiếu LabelId QR với ComponentLot/HU trước khi in bộ 16/A4. Không thấy generator hiện hành có đường phát QR với LabelId 35 ký tự; LabelId 35 trong ảnh là không hợp lệ theo contract, có thể là QR cũ/hỏng hoặc chuỗi quét bị cắt.
+- Màn Kiểm kê hàng về trước đây chỉ so sánh nguyên chuỗi QR với ComponentLot và báo chung “QR không thuộc yêu cầu”. Query giờ nạp thêm ComponentLot.LabelId, HU ID, HandlingUnit.LabelId và HU QR; matcher giữ exact-match tương thích cũ, đồng thời cho fallback semantic chỉ khi PO hiện tại + Site + PartNo + LOT + Qty/UOM + LabelId khớp đồng thời ở ComponentLot/HU. Receipt SP nhận canonical QrPayload đã lưu.
+- Khi LabelId compact có độ dài không hợp lệ (như 35), UI báo cụ thể nguyên nhân và hướng đối chiếu/in lại. Khi QR hợp lệ nhưng lệch PO/Part/LOT/LabelId/HU, UI nêu khóa nào lệch thay vì báo chung. Không nới chuẩn LabelId, không tạo HU/stock bằng matcher.
+
+### Decision Log
+
+| Quyết định | Lý do | Phạm vi ảnh hưởng | Rủi ro / Rollback |
+| --- | --- | --- | --- |
+| Giữ generator PO v3 hiện tại và dựa vào chốt validate hiện có | Allocator chỉ phát UUID 36; `FvnLabelIssuer`, `ToLabelQrTable` và print-data đều fail-closed khi QR/LabelId sai. QR 35 ký tự không phải output hợp lệ của generator hiện hành | Phát hành, TVP IssueLabels, in 16/A4 | Nếu có DB cũ chứa QR không chuẩn, exact-match vẫn nhận được đúng dòng đã lưu; không chấp nhận QR khác ID. Có thể rollback UI semantic fallback riêng mà không sửa QR/DB |
+| Matcher nhận PO xác minh cả identity và nội dung, rồi chuyển canonical QR DB cho receipt | DB procedure lookup theo QrPayload đã lưu; exact string scan-only có thể che lỗi/không giải thích được Part/LOT/LabelId mismatch | Form Kiểm kê hàng về, query read-only LotSql, đầu vào receipt request | Fallback chỉ áp dụng với một QR v3 decode hợp lệ và cùng PO/Site/Part/LOT/Qty/UOM/ComponentLot.LabelId/HU.LabelId. Nếu lệch thì fail-closed. Rollback bằng cách bỏ semantic fallback và giữ exact-match |
+| Không sửa migration 386–394, KhoCore/ReceiptComplete, constraint QR unique hoặc adapter `@PalletQr`/`PalletQr` | Bảo toàn contract nhập kho và tương thích package/pallet đang chạy | Không thay đổi schema stock/receipt, unique key hay adapter result/parameter | Không có rollback DB mới; chỉ thay UI/query read-model |
+| Giữ filter Part theo ComponentLot/PO line/PART-area và checkbox hết tồn | IFS master riêng lẻ không xác định được domain PART; checkbox phân biệt mã component lịch sử đã hết tồn với mã còn khả dụng | Soạn LOT FIFO lookup theo Site | Nếu master classification thiếu bảng trên DB, lookup báo lỗi và rỗng, không lộ toàn bộ IFS catalog; rollback query/filter UI |
+
+- `dotnet build .\PCTP\PCTP.Net10.csproj -c Release` đã chạy; C# compile không báo lỗi, nhưng build thất bại ở bước copy apphost với MSB3027/MSB3021 vì `PCTP.exe` trong `bin-net10\Release\net10.0-windows` đang được tiến trình khác sử dụng. Đóng app PCTP rồi chạy lại đúng lệnh trên để xác nhận build hoàn chỉnh. Chưa thực hiện thao tác DB có ghi; SQL/UAT checklist cho PO-2026-0101 và PO-2026-0102 còn lại.
+
+
+## 2026-12-22 - Align Component Console and PO dossier responsibilities
+
+- PO Console, PO dossier, and receiving worklist now call `FormKiemKeHangVeScan.OpenForPurchaseOrder`. The same scanner continues to own authorization, QR matching, and receipt confirmation. The PO dossier receipt tab opens that scanner and has no separate receiving write path.
+- PO dossier captions now describe their task and no longer imply a missing tab 4. There is no tab 4 hidden by permission/status in that dossier. Console tabs 0/1/3/4 are permission-gated; the old PO dossier numbering was legacy caption text, not a visibility rule. Stock reconciliation is read-only because the receipt transaction already posts stock atomically.
+- `FormKhoLinhKien` remains the consolidated console: PO workflow and PO label issue/print live in the PO dossier; stock/LOT/HU read from the PART-area MES ledger; transfer and demand issue go through their owning services; advanced trace goes through ProductionTrace. Changing stock Site clears stale Part/LOT filters, syncs trace Site, and reloads stock. `ComponentStockRepository` filters by Site/PART area and falls back to persisted HU/ComponentLot data when `MES.vw_FVN_ComponentTemStatus` is absent.
+
+### Decision Log
+
+| Decision | Reason | Scope | Risk / Rollback |
+| --- | --- | --- | --- |
+| Route PO receiving through one `OpenForPurchaseOrder` entry point | Prevent the three launch points from drifting; scanner remains the owner of authorization, matching, and receipt | Console, PO dossier, receiving worklist | UI navigation only; restore direct constructor calls to roll back |
+| Rename dossier tabs by role and remove legacy numbers | No permission or status rule hides tab 4; legacy numbers caused a false impression of a missing page | Eight PO dossier tabs | Order and handlers are unchanged; restore captions to roll back |
+| Treat Console PART stock as the inventory read source and PO dossier reconciliation as read-only | Avoid a second stock write; receipt already updates receipt and stock in one transaction | PART inventory, labels/HU, receipt and reconciliation | Missing-view fallback has less lifecycle detail; full HU lifecycle remains in the dossier |
+| Clear/reload filters and sync trace Site when stock Site changes | Prevent stale Part/LOT filters or trace context from crossing Site | Console stock and trace | Resets read filters only |
+
+### Screen / tab responsibilities
+
+| Screen / tab | Role | Allowed actions |
+| --- | --- | --- |
+| Component Flow Console | PART lifecycle overview and permission-aware navigation | View flow/badges; open allowed work areas |
+| Console - PO orders | PO and workflow source | Upload, validate, release, close/cancel by permission; open PO dossier |
+| Console - PO receiving | Entry to the standard receipt flow | Open receiving scanner; scan/confirm by permission |
+| Console - PART stock / LOT / HU | PART-area inventory read source | Filter Site/Part/LOT/slot; view labels; navigate to transfer or trace |
+| Console - LOT transfer | PART location transfer | Create/confirm transfer by permission |
+| Console - production demand issue | WIP demand issue | Open demand issue service by permission |
+| Console - material LOT trace | Advanced trace | Query lineage and supply/production by Site and LOT |
+| PO dossier - PO lines | PO snapshot | View PO identity and lines |
+| PO dossier - issue/print PO labels (16/A4) | Source for PO HU issuance, packaging and supplier print | Set spec before release; issue missing HUs; print selected or supplier set |
+| PO dossier - receiving plan | Per-line delivery schedule | View/edit schedule by permission |
+| PO dossier - actual receipt | Receipt read model and scanner entry | Open standard scanner; confirmation occurs there |
+| PO dossier - issued labels/HU count | PO HU book and print status | View counts/status; reprint selected HU |
+| PO dossier - HU lifecycle | HU lineage, split and merge | View lifecycle; split/merge by permission |
+| PO dossier - stock reconciliation (read-only) | Confirm receipt reached PART stock/slot | Read reconciliation only; no second stock write |
+| PO dossier - PO history | PO/receipt audit | Search history |
+
+- DB/UAT remain pending: verify permission-gated Console tabs; change Site and verify stock/trace reset; remove the optional status view and open LOT label listing; launch receiving from all three entry points and confirm the same scanner; confirm reconciliation is read-only.
+- Release build reached CSC without C# errors, then failed copying apphost (MSB3027/MSB3021) because `PCTP.exe` in Release output is in use. Close PCTP and rerun the Release build command to confirm packaging.

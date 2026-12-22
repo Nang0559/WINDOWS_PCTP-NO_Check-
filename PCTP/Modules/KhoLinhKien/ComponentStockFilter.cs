@@ -130,6 +130,35 @@ WHERE c.MaterialLotId = @MaterialLotId
   AND NOT EXISTS (SELECT 1 FROM MES.FVN_HandlingUnit h WHERE h.QrPayload = c.QrPayload)
 ORDER BY TemNo, QrPayload;";
 
+        private const string TemFallbackSql = @"
+SELECT hu.HandlingUnitId, c.ComponentLotId, hu.SiteCode, hu.PartNo, ml.LotNo, c.TemNo,
+       N'Tem nhận hàng' AS TemKind, hu.HandlingUnitStatus AS TemStatus,
+       ISNULL(c.IssuedQty, CAST(0 AS decimal(19,6))) AS IssuedQty,
+       ISNULL(c.ReceivedQty, CAST(0 AS decimal(19,6))) AS ReceivedQty,
+       CAST(0 AS decimal(19,6)) AS EffectivePackedQty,
+       CAST(0 AS decimal(19,6)) AS PartNotIssuedQty,
+       CAST(0 AS decimal(19,6)) AS WipRemainingQty,
+       CAST(NULL AS nvarchar(1000)) AS SourceTemQr, CAST(NULL AS nvarchar(1000)) AS DerivedTemQr,
+       CAST(NULL AS nvarchar(400)) AS OpenCombineNo, CAST(0 AS decimal(19,6)) AS HeldByOpenCombineQty,
+       po.PurchaseOrderNo, pl.[LineNo], c.SupplierCode, c.LotIssueDate, hu.QrPayload
+FROM MES.FVN_HandlingUnit hu
+JOIN MES.FVN_MaterialLot ml ON ml.MaterialLotId=hu.MaterialLotId
+LEFT JOIN MES.FVN_ComponentLot c ON c.QrPayload=hu.QrPayload
+LEFT JOIN MES.FVN_ComponentPurchaseOrderLine pl ON pl.PurchaseOrderLineId=c.PurchaseOrderLineId
+LEFT JOIN MES.FVN_ComponentPurchaseOrder po ON po.PurchaseOrderId=pl.PurchaseOrderId
+WHERE hu.MaterialLotId=@MaterialLotId AND hu.HandlingUnitStatus<>'VOID'
+UNION ALL
+SELECT CAST(NULL AS bigint), c.ComponentLotId, c.SiteCode, c.PartNo, c.LotNo, c.TemNo,
+       N'Tem PO chưa có HU', c.Status, c.IssuedQty, c.ReceivedQty,
+       CAST(0 AS decimal(19,6)), CAST(0 AS decimal(19,6)), CAST(0 AS decimal(19,6)),
+       CAST(NULL AS nvarchar(1000)), CAST(NULL AS nvarchar(1000)), CAST(NULL AS nvarchar(400)), CAST(0 AS decimal(19,6)),
+       po.PurchaseOrderNo, pl.[LineNo], c.SupplierCode, c.LotIssueDate, c.QrPayload
+FROM MES.FVN_ComponentLot c
+JOIN MES.FVN_ComponentPurchaseOrderLine pl ON pl.PurchaseOrderLineId=c.PurchaseOrderLineId
+JOIN MES.FVN_ComponentPurchaseOrder po ON po.PurchaseOrderId=pl.PurchaseOrderId
+WHERE c.MaterialLotId=@MaterialLotId AND NOT EXISTS (SELECT 1 FROM MES.FVN_HandlingUnit hu WHERE hu.QrPayload=c.QrPayload)
+ORDER BY TemNo, QrPayload;";
+
         private readonly string _connectionString;
 
         public ComponentStockRepository(string connectionString = null)
@@ -156,7 +185,15 @@ ORDER BY TemNo, QrPayload;";
 
         public DataTable ListTems(long materialLotId)
         {
-            return Fill(TemSql, c => c.Parameters.Add("@MaterialLotId", SqlDbType.BigInt).Value = materialLotId);
+            try
+            {
+                return Fill(TemSql, c => c.Parameters.Add("@MaterialLotId", SqlDbType.BigInt).Value = materialLotId);
+            }
+            catch (SqlException ex) when (ex.Number == 208)
+            {
+                // Migration 380 may remove the convenience view. Persisted HU/ComponentLot rows remain the source of truth.
+                return Fill(TemFallbackSql, c => c.Parameters.Add("@MaterialLotId", SqlDbType.BigInt).Value = materialLotId);
+            }
         }
 
         public DataTable ListTransfers(string siteCode)
