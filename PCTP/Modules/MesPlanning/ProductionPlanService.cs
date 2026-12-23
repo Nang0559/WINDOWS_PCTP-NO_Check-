@@ -44,8 +44,9 @@ namespace PCTP.Modules.MesPlanning
                 foreach (var row in rows)
                     AuthorizationGuard.DemandActionAndScope("MES.PLAN_UPLOAD", "CREATE", "SITE", row.SiteCode, row.SiteCode);
             if (rows == null || rows.Count == 0) throw new ArgumentException("File không có dữ liệu kế hoạch.");
-            var duplicate = rows.GroupBy(x => (x.PlanNo ?? "").Trim() + "|" + x.LineNo).FirstOrDefault(g => g.Count() > 1);
-            if (duplicate != null) throw new ArgumentException("File có PlanNo/LineNo trùng: " + duplicate.Key);
+            var duplicate = rows.GroupBy(x => (x.SiteCode ?? "").Trim() + "|" + (x.PlanNo ?? "").Trim() + "|" + x.LineNo,
+                StringComparer.OrdinalIgnoreCase).FirstOrDefault(g => g.Count() > 1);
+            if (duplicate != null) throw new ArgumentException("File có Site/PlanNo/LineNo trùng: " + duplicate.Key);
             foreach (var r in rows)
             {
                 if (string.IsNullOrWhiteSpace(r.SiteCode) || string.IsNullOrWhiteSpace(r.PlanNo)
