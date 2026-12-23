@@ -32,7 +32,12 @@ bld/
 # Custom .NET output folders used by this repository (e.g. bin-net10/obj-net10,
 # bin-layout-check). Keep these ignored without ignoring source directories.
 **/[Bb]in-*/
+bin-*/
 **/[Oo]bj-*/
+obj-*/
+# Root-level temporary .NET CLI homes created for isolated builds.
+**/.tmp-dotnet-*/
+**/.dotnet-cli-*/
 [Oo]ut/
 [Ll]og/
 [Ll]ogs/

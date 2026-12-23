@@ -517,8 +517,12 @@ namespace PCTP.Modules.MesPlanning.UI
             if (row == null || row["ProductionPlanLineId"] == DBNull.Value) return;
             if (string.IsNullOrWhiteSpace(Convert.ToString(row["DemandStatus"])))
             {
+                bool isFirm = row.Table.Columns.Contains("PlanStatus") &&
+                    string.Equals(Convert.ToString(row["PlanStatus"]).Trim(), "FIRM", StringComparison.OrdinalIgnoreCase);
                 XtraMessageBox.Show(this,
-                    "Dòng kế hoạch này chưa FIRM nên hệ thống chưa sinh Demand linh kiện. Hãy FIRM kế hoạch trước, sau đó rà soát và gửi yêu cầu.",
+                    isFirm
+                        ? "Kế hoạch đã FIRM nhưng chưa tìm thấy Demand linh kiện cho dòng này. Hãy làm mới Control Tower; nếu vẫn trống, kiểm tra ProductPartSource, BOM và Demand theo PlanLineId."
+                        : "Dòng kế hoạch này chưa FIRM nên hệ thống chưa sinh Demand linh kiện. Hãy FIRM kế hoạch trước, sau đó rà soát và gửi yêu cầu.",
                     "Yêu cầu linh kiện", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 return;
             }
@@ -630,9 +634,19 @@ namespace PCTP.Modules.MesPlanning.UI
                         decimal outstanding = SafeDecimal(r["OutstandingQty"]);
                         if (outstanding > 0m) { shortLines++; shortQty += outstanding; }
                     }
-                    _bomEmptyMessage = "Dòng này chưa FIRM nên chưa sinh Demand linh kiện. FIRM kế hoạch để hệ thống sinh Demand, sau đó rà soát và gửi yêu cầu.";
+                    string planStatus = _data.Columns.Contains("PlanStatus")
+                        ? Convert.ToString(row["PlanStatus"]).Trim()
+                        : string.Empty;
+                    bool isFirm = string.Equals(planStatus, "FIRM", StringComparison.OrdinalIgnoreCase);
+                    _bomEmptyMessage = table.Rows.Count == 0
+                        ? isFirm
+                            ? "Kế hoạch đã FIRM nhưng truy vấn chưa trả về dòng Demand linh kiện. Kiểm tra ProductPartSource, BOM và Demand theo PlanLineId; nếu dữ liệu vừa FIRM, hãy làm mới Control Tower."
+                            : "Dòng kế hoạch chưa FIRM nên chưa sinh Demand linh kiện. FIRM kế hoạch để hệ thống sinh Demand, sau đó rà soát và gửi yêu cầu."
+                        : string.Empty;
                     _bomCaption.Text = table.Rows.Count == 0
-                        ? "Linh kiện BOM · " + plan + " · chưa có Demand linh kiện (kế hoạch chưa FIRM)"
+                        ? isFirm
+                            ? "Linh kiện BOM · " + plan + " · đã FIRM nhưng chưa thấy dòng Demand"
+                            : "Linh kiện BOM · " + plan + " · chưa có Demand linh kiện (kế hoạch chưa FIRM)"
                         : "Linh kiện BOM · " + plan + " · " + product + "  |  " + table.Rows.Count + " linh kiện, " +
                           (shortLines == 0 ? "đã cấp đủ" : "thiếu " + shortLines + " mã (tổng " + shortQty.ToString("#,##0.####") + ")");
                     UpdateBomRequestButton();

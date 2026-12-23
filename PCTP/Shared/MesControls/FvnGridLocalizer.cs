@@ -210,6 +210,31 @@ namespace PCTP.Shared.MesControls
             }
         }
 
+        /// <summary>
+        /// Localizes known display values without changing the raw value in the bound
+        /// data source. Unknown values pass through unchanged for compatibility/export.
+        /// </summary>
+        public static string LocalizeValue(string fieldName, object value)
+        {
+            if (value == null || value == DBNull.Value) return string.Empty;
+            string raw = Convert.ToString(value);
+            if (string.IsNullOrWhiteSpace(fieldName) || string.IsNullOrEmpty(raw)) return raw;
+
+            if (string.Equals(fieldName, "ConsumptionItem", StringComparison.OrdinalIgnoreCase) &&
+                string.Equals(raw, "Consumed", StringComparison.OrdinalIgnoreCase))
+                return "Đã tiêu hao";
+
+            if (string.Equals(fieldName, "PhantomConsume", StringComparison.OrdinalIgnoreCase))
+            {
+                if (string.Equals(raw, "Not Phantom Consume", StringComparison.OrdinalIgnoreCase))
+                    return "Không tiêu hao cụm ảo";
+                if (string.Equals(raw, "Phantom Consume", StringComparison.OrdinalIgnoreCase))
+                    return "Tiêu hao cụm ảo";
+            }
+
+            return raw;
+        }
+
         /// <summary>Đặt tiêu đề tiếng Việt cho các cột còn tiêu đề mặc định; an toàn khi gọi nhiều lần.</summary>
         public static void Apply(GridView view)
         {

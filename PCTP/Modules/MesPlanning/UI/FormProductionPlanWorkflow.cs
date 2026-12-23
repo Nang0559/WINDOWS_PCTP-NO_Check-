@@ -84,6 +84,7 @@ namespace PCTP.Modules.MesPlanning.UI
             AddButton(actions, "HỦY KẾ HOẠCH", () => Transition(900), session.HasPermission(Function, "CANCEL"));
             AddButton(actions, "LỊCH SỬ WORKFLOW", OpenTimeline, true);
             AddButton(actions, "CHỌN DÒNG KẾ HOẠCH", SelectPlanLine, true);
+            AddButton(actions, "MỞ ĐIỀU HÀNH MES", OpenExecution, session.HasPermission("MES.PRODUCTION_EXECUTION", "VIEW"));
 
             FvnConsoleScreen.StyleGrid(_grid, _view);
             var gridCard = new FvnCardPanel { Dock = DockStyle.Fill, Padding = new Padding(1) };
@@ -172,6 +173,24 @@ namespace PCTP.Modules.MesPlanning.UI
                 SelectedPlanLineId = Convert.ToInt64(row["ProductionPlanLineId"]);
                 DialogResult = DialogResult.OK;
                 Close();
+            }
+            catch (Exception ex) { ShowError(ex); }
+        }
+
+        private void OpenExecution()
+        {
+            try
+            {
+                var row = SelectedPlan();
+                if (row == null) throw new InvalidOperationException("Chọn dòng kế hoạch cần điều hành.");
+                if (StatusCode(Convert.ToString(row["Status"])) != 20)
+                    throw new InvalidOperationException("Chỉ mở điều hành MES cho dòng kế hoạch đã FIRM.");
+                using (var form = new FormDieuHanhSanXuat())
+                {
+                    form.PreloadContext(Convert.ToInt64(row["ProductionPlanLineId"]), 0L, 0L, _site.SiteCode);
+                    form.ShowDialog(this);
+                }
+                LoadPlans();
             }
             catch (Exception ex) { ShowError(ex); }
         }

@@ -424,6 +424,7 @@
     <Compile Include="Shared\Labels\LabelReportService.cs" />
     <Compile Include="Shared\Labels\HandlingUnitLabelService.cs" />
     <Compile Include="Shared\Labels\FvnLabelCodec.cs" />
+    <Compile Include="Shared\Labels\LegacySqlHuQrParameterGuard.cs" />
     <Compile Include="Shared\Labels\LabelSheetPagination.cs" />
     <Compile Include="Shared\Labels\FvnLabelPrintModel.cs" />
     <Compile Include="Shared\Labels\FvnLabelBatchValidator.cs" />

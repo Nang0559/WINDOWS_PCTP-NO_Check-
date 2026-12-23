@@ -1,5 +1,25 @@
 ﻿# CHANGELOG_AI
 
+## 2026-12-23 ? Control Tower FIRM/demand banner and BOM values
+
+- Changed the Control Tower empty-demand banner to use the selected row's `PlanStatus`: non-FIRM remains a pre-demand message; FIRM with no returned demand rows now reports a missing demand lookup and suggests checking `ProductPartSource`/BOM/PlanLine and refreshing. The dashboard status and demand-detail query remain unchanged.
+- Added common `FvnGridLocalizer.LocalizeValue` mappings for BOM display values (`Consumed`, `Not Phantom Consume`) and applied them only during grid cell formatting. Bound raw values and CSV export remain unchanged.
+
+
+## 2026-12-23 ? Vietnamese BOM UI and i18n source audit
+
+- Localized the Product Structure Graphic form title, controls, all six tabs, tree/context actions, and both DataGridView header sets. Kept data keys and CSV headers unchanged; left FvnGridLocalizer untouched.
+- Added `docs/UI_I18N_AUDIT.md` with the repository UI source sweep, fixed BOM surfaces, and candidate WARN files for contextual/runtime review.
+
+## 2026-12-23 — Full SQL/C#/documentation audit and HU QR contract fail-safe
+
+- Inventoried all `SQL/` files by extension/folder and documented the canonical/deployable vs diagnostics, rollback, repair, candidate, archive, and evidence classifications in `SQL_FULL_AUDIT_MATRIX.md`. The static SQL token inventory is explicitly labeled corpus evidence, not live schema or deployment approval.
+- Reconciled core component demand, FIRM, MES execution, FG receipt, delivery, stock projection, IFS/master mapping, and AI SQL surfaces against C# call sites and Markdown behavior claims. Captured remaining runtime/DB evidence gaps and locked-history proposals.
+- Confirmed nine MES procedures declare `@HandlingUnitQrPayload nvarchar(120)` while the HU v3 codec permits 850 characters and eight procedures have direct C# callers that had been binding 850. Added `LegacySqlHuQrParameterGuard` at affected repository/service calls to reject >120 before SQL parameter truncation; HU codec, QR format, `@PalletQr`, `LabelId`, and migration history remain unchanged.
+- Added DBA-review-only proposal `docs/sql-audit/PATCH_PROPOSALS.md` and SELECT-only QA verifier `docs/sql-audit/Verify_HuQrProcedureParameterWidths_READONLY.sql`. No SQL migration or real DB was modified or executed.
+- Updated `E2E_BUSINESS_FLOW_AUDIT.md` and `MENU_AUDIT_OVERNIGHT.md` to state the confirmed contract mismatch and application limitation. Release build, diff check, and status are recorded after validation below.
+
+
 ## 2026-12-22 — Rà soát Sản xuất MES khớp Linh kiện PART
 
 - Rà source theo luồng BOM → kế hoạch/FIRM → demand/request → xuất kho/HU; ghi kết quả và checklist DB test tại `MES_PRODUCTION_PART_REVIEW.md`.

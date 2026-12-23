@@ -63,6 +63,8 @@ namespace PCTP.Modules.MesPlanning.UI
         // nên đổi ô Site ở đây KHÔNG được ghi vào Site làm việc của cả phiên (tránh buộc đóng các màn khác).
         private readonly PCTP.Shared.MesControls.FvnSiteLookupEdit _siteLookup = new PCTP.Shared.MesControls.FvnSiteLookupEdit { SyncActiveSite = false };
         private bool _siteLoaded;
+        private string _preloadSiteCode;
+        private long _preloadPlanLineId;
         private readonly List<Cmd> _orderCmds = new List<Cmd>();
         private Cmd _cmdSelectPlan, _cmdCreateOrder, _cmdRelease, _cmdCreateLot, _cmdStart,
             _cmdPause, _cmdResume, _cmdComplete, _cmdClose, _cmdCancel, _cmdHistory;
@@ -1165,11 +1167,11 @@ namespace PCTP.Modules.MesPlanning.UI
                 warn = true;
             }
             else if (!hasOrder)
-                guide = "② Nhập Số lệnh SX (OrderNo) rồi bấm TẠO LỆNH TỪ KẾ HOẠCH trên sơ đồ. Ô sản lượng mở sau khi lệnh được RELEASE.";
+                guide = "② Nhập Số lệnh SX (OrderNo) rồi bấm TẠO LỆNH TỪ KẾ HOẠCH trên sơ đồ. SQL tự RELEASE lệnh khi tạo; tiếp theo tạo LOT và ghi OK/NG.";
             else if (canOutput)
                 guide = "③ Nhập Ngày/giờ SX, Số lượng OK (bắt buộc > 0), NG (trống = 0), Loại LOT; tick \"LOT thành phẩm\" nếu là FG cuối; rồi bấm GHI SẢN LƯỢNG (tạo LOT).";
             else if (s == 0)
-                guide = "Lệnh " + _orderNo.Text.Trim() + " mới tạo: bấm RELEASE LỆNH trên sơ đồ. Ô sản lượng mở sau khi phát hành.";
+                guide = "Lệnh " + _orderNo.Text.Trim() + " ở trạng thái MỚI TẠO: bấm RELEASE LỆNH trên sơ đồ.";
             else
                 guide = HintFor(true, true, s) + " (Không cần điền gì ở khối này.)";
             _contextGuide.Text = guide;
@@ -1381,7 +1383,7 @@ namespace PCTP.Modules.MesPlanning.UI
             switch (s)
             {
                 case 0: return "Bước 3: bấm RELEASE LỆNH để phát hành lệnh.";
-                case 10: return "Bước 4: nhập số lượng OK/NG và bấm TẠO LOT SẢN XUẤT, sau đó START LỆNH.";
+                case 10: return "Lệnh đã RELEASED. Nhập số lượng OK/NG và bấm TẠO LOT SẢN XUẤT, sau đó START LỆNH.";
                 case 20: return "Đang sản xuất: ghi nhận công đoạn, tem và tiêu hao ở các tab bên cạnh. Khi đủ sản lượng bấm COMPLETE LỆNH.";
                 case 30: return "Lệnh đang tạm dừng: bấm RESUME LỆNH để chạy tiếp.";
                 case 40: return "Lệnh đã hoàn thành: kiểm tra đối soát vật tư, tem, NG rồi bấm CLOSE LỆNH.";
@@ -1532,7 +1534,7 @@ namespace PCTP.Modules.MesPlanning.UI
         {
             if (!_siteLoaded)
             {
-                _siteLookup.LoadForFunctions(new[] { "MES.PRODUCTION_FLOW", "MES.PRODUCTION_EXECUTION" });
+                _siteLookup.LoadForFunctions(new[] { "MES.PRODUCTION_FLOW", "MES.PRODUCTION_EXECUTION" }, preferred: _preloadSiteCode);
                 _siteLoaded = _siteLookup.SiteCount > 0;   // thử lại ở lần tải sau nếu chưa có Site
             }
             return string.IsNullOrWhiteSpace(_siteLookup.SiteCode) ? null : _siteLookup.SiteCode;
@@ -1587,18 +1589,25 @@ namespace PCTP.Modules.MesPlanning.UI
                 return;
             }
             _syncing = true;
+            bool matchedPreloadedLine = false;
             try
             {
                 _work.DataSource = table;
                 ConfigureWorkColumns();
-                if (keepKey > 0 && table.Columns.Contains("ProductionPlanLineId"))
+                long targetPlanLineId = keepKey > 0 ? keepKey : _preloadPlanLineId;
+                if (targetPlanLineId > 0 && table.Columns.Contains("ProductionPlanLineId"))
                 {
-                    int handle = _workView.LocateByValue("ProductionPlanLineId", keepKey);
-                    if (handle != GridControl.InvalidRowHandle) _workView.FocusedRowHandle = handle;
+                    int handle = _workView.LocateByValue("ProductionPlanLineId", targetPlanLineId);
+                    if (handle != GridControl.InvalidRowHandle)
+                    {
+                        _workView.FocusedRowHandle = handle;
+                        matchedPreloadedLine = targetPlanLineId == _preloadPlanLineId;
+                    }
                 }
             }
             finally { _syncing = false; }
             _taskBadges = ProductionFlowBadgeCounter.Count(table, DateTime.Today);
+            if (matchedPreloadedLine) WorkRowChanged();
             ApplyOrderState();
             SetStatus("Đã tải " + _workView.RowCount.ToString("N0") + " dòng kế hoạch FIRM trong phạm vi của bạn.", StatusKind.Info);
             RefreshNgBadge();
@@ -1732,6 +1741,12 @@ namespace PCTP.Modules.MesPlanning.UI
         /// </summary>
         public void PreloadContext(long planLineId, long productionOrderId, long latestLotId)
         {
+            PreloadContext(planLineId, productionOrderId, latestLotId, null);
+        }
+
+        public void PreloadContext(long planLineId, long productionOrderId, long latestLotId, string siteCode)
+        {
+            _preloadSiteCode = (siteCode ?? string.Empty).Trim();
             ApplyPlanLine(planLineId);
             if (productionOrderId <= 0) return;
             _syncing = true;
@@ -1752,6 +1767,7 @@ namespace PCTP.Modules.MesPlanning.UI
 
         private void ApplyPlanLine(long planLineId)
         {
+            _preloadPlanLineId = planLineId;
             _syncing = true;
             try
             {
@@ -1761,7 +1777,7 @@ namespace PCTP.Modules.MesPlanning.UI
             }
             finally { _syncing = false; }
             RefreshOrderState();
-            SetStatus("Đã chọn dòng kế hoạch " + _planLineId.Text + ". Nhập OrderNo rồi bấm TẠO LỆNH TỪ KẾ HOẠCH.", StatusKind.Info);
+            SetStatus("Đã chọn dòng kế hoạch " + _planLineId.Text + ". Nhập OrderNo rồi bấm TẠO LỆNH TỪ KẾ HOẠCH; SQL sẽ tự RELEASE lệnh theo hợp đồng hiện hành.", StatusKind.Info);
             _orderNo.Focus();
         }
 

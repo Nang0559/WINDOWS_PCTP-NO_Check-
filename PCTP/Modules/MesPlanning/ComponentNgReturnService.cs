@@ -103,7 +103,7 @@ namespace PCTP.Modules.MesPlanning
             {
                 c.Parameters.Add("@SiteCode", SqlDbType.NVarChar, 30).Value = siteCode;
                 c.Parameters.Add("@NgReturnId", SqlDbType.BigInt).Value = ngReturnId;
-                c.Parameters.Add("@HandlingUnitQrPayload", SqlDbType.NVarChar, PCTP.Shared.Labels.FvnLabelCodec.MaxQrLength).Value = Required(handlingUnitQr, "QR thùng");
+                c.Parameters.Add("@HandlingUnitQrPayload", SqlDbType.NVarChar, PCTP.Shared.Labels.LegacySqlHuQrParameterGuard.MaxLength).Value = PCTP.Shared.Labels.LegacySqlHuQrParameterGuard.RequireSupportedLength(Required(handlingUnitQr, "QR thùng"), "MES.usp_FVN_ComponentNgReturn_ReceiveWip");
                 Qty(c, "@Quantity", quantity);
                 c.Parameters.Add("@FromSlotId", SqlDbType.Int).Value = fromSlotId;
                 c.Parameters.Add("@QuarantineSlotId", SqlDbType.Int).Value = quarantineSlotId;
@@ -168,7 +168,7 @@ namespace PCTP.Modules.MesPlanning
             {
                 c.Parameters.Add("@SiteCode", SqlDbType.NVarChar, 30).Value = siteCode;
                 c.Parameters.Add("@ComponentRequestId", SqlDbType.BigInt).Value = componentRequestId;
-                c.Parameters.Add("@HandlingUnitQrPayload", SqlDbType.NVarChar, PCTP.Shared.Labels.FvnLabelCodec.MaxQrLength).Value = Required(handlingUnitQr, "QR thùng");
+                c.Parameters.Add("@HandlingUnitQrPayload", SqlDbType.NVarChar, PCTP.Shared.Labels.LegacySqlHuQrParameterGuard.MaxLength).Value = PCTP.Shared.Labels.LegacySqlHuQrParameterGuard.RequireSupportedLength(Required(handlingUnitQr, "QR thùng"), "MES.usp_FVN_ComponentReplacement_IssueHandlingUnit");
                 c.Parameters.Add("@FromSlotId", SqlDbType.Int).Value = fromSlotId;
                 c.Parameters.Add("@ToSlotId", SqlDbType.Int).Value = toSlotId;
                 Qty(c, "@Quantity", quantity);

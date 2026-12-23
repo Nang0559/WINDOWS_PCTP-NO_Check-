@@ -10,6 +10,7 @@ using System.IO;
 using System.Text;
 using System.Windows.Forms;
 using PCTP.Shared.Lookup;
+using PCTP.Shared.MesControls;
 using PCTP.Infrastructure.Security;
 
 namespace PCTP.Modules.MesBom
@@ -69,7 +70,7 @@ namespace PCTP.Modules.MesBom
         {
             AuthorizationGuard.Demand("MES.BOM_VIEW", "VIEW");
             _connectionString = ConfigurationManager.ConnectionStrings["FVN_PCTP"]?.ConnectionString;
-            Text = "Product Structure Graphic - MES / FVN_PCTP";
+            Text = "Cấu trúc sản phẩm - MES / FVN_PCTP";
             WindowState = FormWindowState.Maximized;
             StartPosition = FormStartPosition.CenterParent;
             MinimumSize = new Size(1100, 720);
@@ -80,7 +81,7 @@ namespace PCTP.Modules.MesBom
                 catch (Exception ex)
                 {
                     MessageBox.Show("Không thể nạp danh sách Site/Part từ FVN_PCTP: " + ex.Message,
-                        "BOM Lookup", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                        "Tra cứu BOM", MessageBoxButtons.OK, MessageBoxIcon.Error);
                 }
             };
         }
@@ -99,7 +100,7 @@ namespace PCTP.Modules.MesBom
             root.RowStyles.Add(new RowStyle(SizeType.Absolute, 26));
             Controls.Add(root);
 
-            var header = new GroupBox { Text = "Product / Structure parameters", Dock = DockStyle.Fill, Padding = new Padding(10) };
+            var header = new GroupBox { Text = "Thông tin sản phẩm / cấu trúc", Dock = DockStyle.Fill, Padding = new Padding(10) };
             var fields = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 8, RowCount = 2 };
             fields.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 72));
             fields.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 35));
@@ -112,7 +113,7 @@ namespace PCTP.Modules.MesBom
             _partSiteLookup.Dock = DockStyle.Fill;
             fields.Controls.Add(_partSiteLookup, 0, 0);
             fields.SetColumnSpan(_partSiteLookup, 4);
-            AddField(fields, "As of:", _asOf, 4, 0);
+            AddField(fields, "Hiệu lực tại:", _asOf, 4, 0);
             _asOf.Format = DateTimePickerFormat.Short;
             var actions = new FlowLayoutPanel
             {
@@ -121,15 +122,15 @@ namespace PCTP.Modules.MesBom
                 WrapContents = false,
                 Padding = new Padding(0, 2, 0, 0)
             };
-            _load.Text = "Load";
+            _load.Text = "Tải cấu trúc";
             _load.Width = 70;
             _load.Height = 30;
             _load.Click += (s, e) => LoadStructure();
-            _exportSite.Text = "Export BOM / Site";
+            _exportSite.Text = "Xuất BOM theo Site";
             _exportSite.Width = 112;
             _exportSite.Height = 30;
             _exportSite.Click += (s, e) => ExportBom(false);
-            _exportCurrent.Text = "Export BOM đang xem";
+            _exportCurrent.Text = "Xuất BOM đang xem";
             _exportCurrent.Width = 125;
             _exportCurrent.Height = 30;
             _exportCurrent.Click += (s, e) => ExportBom(true);
@@ -149,11 +150,11 @@ namespace PCTP.Modules.MesBom
                 WrapContents = false,
                 Padding = new Padding(0, 2, 0, 0)
             };
-            _whereUsed.Text = "Where-Used";
+            _whereUsed.Text = "Nơi sử dụng";
             _whereUsed.Width = 90;
             _whereUsed.Height = 30;
             _whereUsed.Click += (s, e) => LoadWhereUsed();
-            _exportWhereUsed.Text = "Export Where-Used";
+            _exportWhereUsed.Text = "Xuất nơi sử dụng";
             _exportWhereUsed.Width = 125;
             _exportWhereUsed.Height = 30;
             _exportWhereUsed.Click += (s, e) => ExportWhereUsed();
@@ -164,7 +165,7 @@ namespace PCTP.Modules.MesBom
             root.Controls.Add(header, 0, 0);
 
             var split = new SplitContainer { Dock = DockStyle.Fill, SplitterDistance = 390, FixedPanel = FixedPanel.Panel1 };
-            _treeGroup.Text = "Graphical Structure";
+            _treeGroup.Text = "Cấu trúc BOM";
             _treeGroup.Dock = DockStyle.Fill;
             _treeGroup.Padding = new Padding(6);
             _tree.Dock = DockStyle.Fill;
@@ -176,7 +177,7 @@ namespace PCTP.Modules.MesBom
 
             var right = new Panel { Dock = DockStyle.Fill };
             _tabs.Dock = DockStyle.Fill;
-            var graphical = new TabPage("Graphical Structure");
+            var graphical = new TabPage("Cấu trúc BOM");
             ConfigureGrid();
             graphical.Controls.Add(_components);
             _tabs.TabPages.Add(graphical);
@@ -186,23 +187,23 @@ namespace PCTP.Modules.MesBom
             _tabs.SelectedIndexChanged += (s, e) => OnTabChanged();
             BuildWhereUsedContextMenus();
 
-            var revisions = new TabPage("Revisions");
+            var revisions = new TabPage("Phiên bản");
             _revisionInfo.Dock = DockStyle.Fill;
             _revisionInfo.Padding = new Padding(12);
-            _revisionInfo.Text = "Revision information is shown for the selected structure header.";
+            _revisionInfo.Text = "Thông tin phiên bản của cấu trúc đang chọn sẽ hiển thị tại đây.";
             revisions.Controls.Add(_revisionInfo);
             _tabs.TabPages.Add(revisions);
 
-            AddReadOnlyTab("Engineering Change Orders", "Engineering Change Order data is not included in the current synchronized BOM snapshot.");
-            AddReadOnlyTab("By-Product Cost Distribution", "By-product cost distribution is not included in the current synchronized BOM snapshot.");
-            AddReadOnlyTab("Attributes", "Source attributes are retained in IFS payload snapshots; a governed attribute mapping is required before displaying them here.");
+            AddReadOnlyTab("Lệnh thay đổi kỹ thuật", "Dữ liệu lệnh thay đổi kỹ thuật chưa có trong ảnh chụp BOM đồng bộ hiện tại.");
+            AddReadOnlyTab("Phân bổ chi phí sản phẩm phụ", "Dữ liệu phân bổ chi phí sản phẩm phụ chưa có trong ảnh chụp BOM đồng bộ hiện tại.");
+            AddReadOnlyTab("Thuộc tính", "Thuộc tính nguồn được lưu trong ảnh chụp dữ liệu IFS; cần cấu hình ánh xạ được phê duyệt trước khi hiển thị.");
 
             right.Controls.Add(_tabs);
             split.Panel2.Controls.Add(right);
             root.Controls.Add(split, 0, 1);
 
             var footer = new Label { Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft, ForeColor = Color.DimGray,
-                Text = "Nguồn: FVN_PCTP / IFS snapshot  •  Read-only  •  Không ghi ngược về Oracle IFS  •  Chuột phải vào part (cây / linh kiện) → Where-Used" };
+                Text = "Nguồn: FVN_PCTP / IFS snapshot  •  Chỉ đọc  •  Không ghi ngược về Oracle IFS  •  Chuột phải vào mã hàng (cây / linh kiện) → Nơi sử dụng" };
             root.Controls.Add(footer, 0, 2);
         }
 
@@ -234,17 +235,30 @@ namespace PCTP.Modules.MesBom
             _components.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.DisplayedCells;
             _components.RowHeadersVisible = false;
             _components.BackgroundColor = SystemColors.Window;
-            AddColumn("LineItemNo", "Line Item", 85);
-            AddColumn("ComponentPartNo", "Component Part", 160);
-            AddColumn("Description", "Component Part Description", 240);
-            AddColumn("UnitMeas", "UoM", 65);
-            AddColumn("QtyPerAssembly", "Qty per Assembly", 110);
-            AddColumn("OperationNo", "Operation No", 90);
-            AddColumn("ComponentScrap", "Scrap Factor", 90);
-            AddColumn("ConsumptionItem", "Consumption Item", 120);
-            AddColumn("PhantomConsume", "Phantom Consume", 120);
-            AddColumn("EffectiveInDate", "Phase In", 100);
-            AddColumn("EffectiveOutDate", "Phase Out", 100);
+            AddColumn("LineItemNo", "Dòng", 85);
+            AddColumn("ComponentPartNo", "Mã linh kiện", 160);
+            AddColumn("Description", "Mô tả linh kiện", 240);
+            AddColumn("UnitMeas", "ĐVT", 65);
+            AddColumn("QtyPerAssembly", "SL trên mỗi cụm", 110);
+            AddColumn("OperationNo", "Công đoạn", 90);
+            AddColumn("ComponentScrap", "Tỷ lệ hao hụt", 90);
+            AddColumn("ConsumptionItem", "Hạng mục tiêu hao", 120);
+            AddColumn("PhantomConsume", "Tiêu hao cụm ảo", 120);
+            AddColumn("EffectiveInDate", "Ngày hiệu lực từ", 100);
+            AddColumn("EffectiveOutDate", "Ngày hiệu lực đến", 100);
+            _components.CellFormatting += ComponentsCellFormatting;
+        }
+
+        private static void ComponentsCellFormatting(object sender, DataGridViewCellFormattingEventArgs e)
+        {
+            var grid = sender as DataGridView;
+            if (grid == null || e.RowIndex < 0 || e.ColumnIndex < 0) return;
+            DataGridViewColumn column = grid.Columns[e.ColumnIndex];
+            string field = string.IsNullOrWhiteSpace(column.DataPropertyName) ? column.Name : column.DataPropertyName;
+            string localized = FvnGridLocalizer.LocalizeValue(field, e.Value);
+            if (string.Equals(localized, Convert.ToString(e.Value), StringComparison.Ordinal)) return;
+            e.Value = localized;
+            e.FormattingApplied = true;
         }
 
         private void AddColumn(string name, string title, int width)
@@ -271,7 +285,7 @@ namespace PCTP.Modules.MesBom
             {
                 _tree.BeginUpdate();
                 _tree.Nodes.Clear();
-                _treeGroup.Text = "Graphical Structure";
+                _treeGroup.Text = "Cấu trúc BOM";
                 _components.DataSource = null;
                 _path.Clear();
                 using (var connection = new SqlConnection(_connectionString))
@@ -284,26 +298,26 @@ namespace PCTP.Modules.MesBom
                         _tree.Nodes.Add("Không có cấu trúc BOM");
                         return;
                     }
-                    var root = new TreeNode(part + " - " + header.Description + " [" + header.BomTypeDb + " / Rev " + header.EngChgLevel + "]");
+                    var root = new TreeNode(part + " - " + header.Description + " [" + header.BomTypeDb + " / Phiên bản " + header.EngChgLevel + "]");
                     root.Tag = header;
                     _tree.Nodes.Add(root);
                     AddChildren(connection, root, header, 0);
                     root.Expand();
                     _tree.SelectedNode = root;
-                    _summary.Text = "Site: " + site + "   |   Revision: " + header.EngChgLevel +
-                        "   |   Type: " + header.BomTypeDb + "   |   Alternative: " + header.AlternativeNo;
-                    _revisionInfo.Text = "Part No: " + part + Environment.NewLine +
+                    _summary.Text = "Site: " + site + "   |   Phiên bản: " + header.EngChgLevel +
+                        "   |   Loại: " + header.BomTypeDb + "   |   Phương án: " + header.AlternativeNo;
+                    _revisionInfo.Text = "Mã hàng: " + part + Environment.NewLine +
                         "Site: " + site + Environment.NewLine +
-                        "Engineering Revision: " + header.EngChgLevel + Environment.NewLine +
-                        "Structure Type: " + header.BomTypeDb + Environment.NewLine +
-                        "Alternative: " + header.AlternativeNo + Environment.NewLine +
-                        "Effective In: " + header.EffectiveInDate.ToString("d") + Environment.NewLine +
-                        "Effective Out: " + (header.EffectiveOutDate.HasValue ? header.EffectiveOutDate.Value.ToString("d") : "Open");
+                        "Phiên bản kỹ thuật: " + header.EngChgLevel + Environment.NewLine +
+                        "Loại cấu trúc: " + header.BomTypeDb + Environment.NewLine +
+                        "Phương án: " + header.AlternativeNo + Environment.NewLine +
+                        "Hiệu lực từ: " + header.EffectiveInDate.ToString("d") + Environment.NewLine +
+                        "Hiệu lực đến: " + (header.EffectiveOutDate.HasValue ? header.EffectiveOutDate.Value.ToString("d") : "Đang hiệu lực");
                 }
             }
             catch (Exception ex)
             {
-                MessageBox.Show("Không thể tải Product Structure: " + ex.Message, "BOM", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                MessageBox.Show("Không thể tải cấu trúc sản phẩm: " + ex.Message, "BOM", MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
             finally { _tree.EndUpdate(); }
         }
@@ -423,7 +437,7 @@ ORDER BY c.LineSequence,c.LineItemNo;";
         {
             // Right-click a node of the structure tree.
             var treeMenu = new ContextMenuStrip();
-            var treeItem = new ToolStripMenuItem("Where-Used: part này đang được dùng ở đâu?");
+            var treeItem = new ToolStripMenuItem("Tra nơi sử dụng: mã hàng này đang được dùng ở đâu?");
             treeItem.Click += (s, e) =>
             {
                 WhereUsedTag tag = TagOfNode(_tree.SelectedNode);
@@ -438,7 +452,7 @@ ORDER BY c.LineSequence,c.LineItemNo;";
 
             // Right-click a component row of the structure grid.
             var gridMenu = new ContextMenuStrip();
-            var gridItem = new ToolStripMenuItem("Where-Used của linh kiện này");
+            var gridItem = new ToolStripMenuItem("Tra nơi sử dụng linh kiện này");
             gridItem.Click += (s, e) =>
             {
                 DataGridViewRow current = _components.CurrentRow;
@@ -472,7 +486,7 @@ ORDER BY c.LineSequence,c.LineItemNo;";
 
         private TabPage BuildWhereUsedTab()
         {
-            var page = new TabPage("Where-Used");
+            var page = new TabPage("Nơi sử dụng");
             ConfigureWhereUsedGrid();
 
             var toolbar = new FlowLayoutPanel
@@ -488,12 +502,12 @@ ORDER BY c.LineSequence,c.LineItemNo;";
             _topOnly.CheckedChanged += (s, e) => ApplyWhereUsedFilter();
             var hint = new Label
             {
-                Text = "Double-click một dòng (hoặc node trên cây) để mở cấu trúc BOM của part đó.",
+                Text = "Nhấp đúp vào một dòng (hoặc nút trên cây) để mở cấu trúc BOM của mã hàng đó.",
                 AutoSize = true,
                 ForeColor = Color.DimGray,
                 Padding = new Padding(16, 3, 0, 0)
             };
-            var lookupButton = new Button { Text = "Where-Used cho Part đang chọn ở trên", AutoSize = true, Height = 24 };
+            var lookupButton = new Button { Text = "Tra nơi sử dụng mã hàng đang chọn", AutoSize = true, Height = 24 };
             lookupButton.Click += (s, e) => LoadWhereUsed();
             toolbar.Controls.Add(lookupButton);
             toolbar.Controls.Add(_topOnly);
@@ -519,19 +533,19 @@ ORDER BY c.LineSequence,c.LineItemNo;";
             _whereUsedGrid.BackgroundColor = SystemColors.Window;
             AddWhereUsedColumn("Lvl", "Cấp", 45, null);
             AddWhereUsedColumn("ParentSite", "Site", 60, null);
-            AddWhereUsedColumn("ParentPart", "Used In (Parent Part)", 170, null);
-            AddWhereUsedColumn("ParentDescription", "Parent Description", 240, null);
-            AddWhereUsedColumn("EngChgLevel", "Rev", 50, null);
-            AddWhereUsedColumn("BomTypeDb", "Type", 80, null);
-            AddWhereUsedColumn("AlternativeNo", "Alt", 45, null);
-            AddWhereUsedColumn("ComponentPartNo", "Component (con trực tiếp)", 170, null);
-            AddWhereUsedColumn("UnitMeas", "UoM", 55, null);
-            AddWhereUsedColumn("QtyPerAssembly", "Qty per Assembly", 100, "0.######");
+            AddWhereUsedColumn("ParentPart", "Được dùng trong (cụm cha)", 170, null);
+            AddWhereUsedColumn("ParentDescription", "Mô tả cụm cha", 240, null);
+            AddWhereUsedColumn("EngChgLevel", "Phiên bản", 50, null);
+            AddWhereUsedColumn("BomTypeDb", "Loại cấu trúc", 80, null);
+            AddWhereUsedColumn("AlternativeNo", "Phương án", 75, null);
+            AddWhereUsedColumn("ComponentPartNo", "Linh kiện (cấp trực tiếp)", 170, null);
+            AddWhereUsedColumn("UnitMeas", "ĐVT", 55, null);
+            AddWhereUsedColumn("QtyPerAssembly", "SL trên mỗi cụm", 100, "0.######");
             AddWhereUsedColumn("LineCount", "Số dòng", 60, null);
-            AddWhereUsedColumn("OperationNo", "Operation No", 85, null);
-            AddWhereUsedColumn("ComponentScrap", "Scrap Factor", 80, "0.######");
-            AddWhereUsedColumn("EffectiveInDate", "Phase In", 90, "d");
-            AddWhereUsedColumn("EffectiveOutDate", "Phase Out", 90, "d");
+            AddWhereUsedColumn("OperationNo", "Công đoạn", 85, null);
+            AddWhereUsedColumn("ComponentScrap", "Tỷ lệ hao hụt", 80, "0.######");
+            AddWhereUsedColumn("EffectiveInDate", "Ngày hiệu lực từ", 90, "d");
+            AddWhereUsedColumn("EffectiveOutDate", "Ngày hiệu lực đến", 90, "d");
             _whereUsedGrid.Columns.Add(new DataGridViewCheckBoxColumn
             {
                 Name = "IsTopLevel",
@@ -583,14 +597,14 @@ ORDER BY c.LineSequence,c.LineItemNo;";
         {
             if (string.IsNullOrWhiteSpace(_connectionString))
             {
-                MessageBox.Show("Thiếu connection string FVN_PCTP.", "Where-Used", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                MessageBox.Show("Thiếu cấu hình kết nối FVN_PCTP.", "Nơi sử dụng", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return;
             }
             string part = _partSiteLookup.SelectedPartNo;
             string site = _partSiteLookup.SelectedSiteCode;
             if (part.Length == 0 || site.Length == 0)
             {
-                MessageBox.Show("Vui lòng nhập Part No và Site. Site là bắt buộc, không tự mặc định.", "Where-Used",
+                MessageBox.Show("Vui lòng nhập mã hàng và Site. Site là bắt buộc, không tự mặc định.", "Nơi sử dụng",
                     MessageBoxButtons.OK, MessageBoxIcon.Information);
                 return;
             }
@@ -602,7 +616,7 @@ ORDER BY c.LineSequence,c.LineItemNo;";
         {
             if (string.IsNullOrWhiteSpace(_connectionString))
             {
-                MessageBox.Show("Thiếu connection string FVN_PCTP.", "Where-Used", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                MessageBox.Show("Thiếu cấu hình kết nối FVN_PCTP.", "Nơi sử dụng", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return;
             }
             if (string.IsNullOrWhiteSpace(site) || string.IsNullOrWhiteSpace(part)) return;
@@ -627,25 +641,25 @@ ORDER BY c.LineSequence,c.LineItemNo;";
                     .ToTable(true, "ParentSite", "ParentPart").Rows.Count;
                 if (data.Rows.Count == 0)
                 {
-                    _summary.Text = "Where-Used  |  Site: " + site + "  |  Part: " + part +
+                    _summary.Text = "Nơi sử dụng  |  Site: " + site + "  |  Mã hàng: " + part +
                         "  |  Không có BOM hiệu lực nào đang dùng part này tại ngày " + _asOf.Value.ToString("d") + ".";
                 }
                 else
                 {
-                    _summary.Text = "Where-Used  |  Site: " + site + "  |  Part: " + part +
+                    _summary.Text = "Nơi sử dụng  |  Site: " + site + "  |  Mã hàng: " + part +
                         "  |  " + data.Rows.Count + " dòng sử dụng  |  " + topCount + " cấu trúc gốc" +
                         (truncated ? "  |  CẢNH BÁO: đã cắt ở " + WhereUsedMaxRows + " dòng" : string.Empty);
                 }
                 if (truncated)
                 {
                     MessageBox.Show("Kết quả vượt " + WhereUsedMaxRows + " dòng nên chỉ hiển thị các cấp gần nhất. " +
-                        "Hãy chọn part cụ thể hơn hoặc đổi ngày As of.", "Where-Used",
+                        "Hãy chọn mã hàng cụ thể hơn hoặc đổi ngày hiệu lực.", "Nơi sử dụng",
                         MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 }
             }
             catch (Exception ex)
             {
-                MessageBox.Show("Không thể tải Where-Used: " + ex.Message, "Where-Used", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                MessageBox.Show("Không thể tải nơi sử dụng: " + ex.Message, "Nơi sử dụng", MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
             finally { Cursor.Current = previous; }
         }
@@ -658,7 +672,7 @@ ORDER BY c.LineSequence,c.LineItemNo;";
                 _tree.Nodes.Clear();
                 _components.DataSource = null;
                 _path.Clear();
-                _treeGroup.Text = "Where-Used (ngược lên)";
+                _treeGroup.Text = "Nơi sử dụng (các cụm cha)";
 
                 string rootDescription = string.Empty;
                 if (data.Rows.Count > 0) rootDescription = Convert.ToString(data.Rows[0]["ComponentDescription"]);
@@ -680,7 +694,7 @@ ORDER BY c.LineSequence,c.LineItemNo;";
                     string qty = Convert.ToDecimal(row["QtyPerAssembly"], CultureInfo.InvariantCulture)
                         .ToString("0.######", CultureInfo.InvariantCulture);
                     string text = parentPart + (description.Length > 0 ? " - " + description : string.Empty) +
-                        "   [Qty " + qty + " | Rev " + Convert.ToString(row["EngChgLevel"]) + "]" +
+                        "   [SL " + qty + " | Phiên bản " + Convert.ToString(row["EngChgLevel"]) + "]" +
                         (top ? "   << CẤP GỐC" : string.Empty);
                     var node = new TreeNode(text);
                     node.Tag = new WhereUsedTag { Site = Convert.ToString(row["ParentSite"]), Part = parentPart, Path = path };
@@ -737,7 +751,7 @@ ORDER BY c.LineSequence,c.LineItemNo;";
         {
             if (_whereUsedTable == null || _whereUsedTable.Rows.Count == 0)
             {
-                MessageBox.Show("Chưa có dữ liệu Where-Used. Hãy chọn Part và bấm Where-Used trước.", "Export Where-Used",
+                MessageBox.Show("Chưa có dữ liệu nơi sử dụng. Hãy chọn mã hàng và bấm Nơi sử dụng trước.", "Xuất nơi sử dụng",
                     MessageBoxButtons.OK, MessageBoxIcon.Information);
                 return;
             }
@@ -745,7 +759,7 @@ ORDER BY c.LineSequence,c.LineItemNo;";
 
             using (var dialog = new SaveFileDialog())
             {
-                dialog.Filter = "Excel CSV (*.csv)|*.csv";
+                dialog.Filter = "Tệp CSV dùng với Excel (*.csv)|*.csv";
                 dialog.DefaultExt = "csv";
                 dialog.AddExtension = true;
                 dialog.FileName = "WHEREUSED_" + SafeFileName(_whereUsedPart) + "_" + SafeFileName(_whereUsedSite) + "_" +
@@ -775,12 +789,12 @@ ORDER BY c.LineSequence,c.LineItemNo;";
                             writer.WriteLine();
                         }
                     }
-                    MessageBox.Show("Đã xuất " + data.Rows.Count + " dòng Where-Used.\r\n" + dialog.FileName,
-                        "Export Where-Used", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    MessageBox.Show("Đã xuất " + data.Rows.Count + " dòng nơi sử dụng.\r\n" + dialog.FileName,
+                        "Xuất nơi sử dụng", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 }
                 catch (Exception ex)
                 {
-                    MessageBox.Show("Xuất Where-Used thất bại: " + ex.Message, "Export Where-Used",
+                    MessageBox.Show("Xuất nơi sử dụng thất bại: " + ex.Message, "Xuất nơi sử dụng",
                         MessageBoxButtons.OK, MessageBoxIcon.Error);
                 }
             }
@@ -797,30 +811,30 @@ ORDER BY c.LineSequence,c.LineItemNo;";
             AuthorizationGuard.DemandActionAndScope("MES.BOM_VIEW", "EXPORT", "SITE", site, site);
             if (string.IsNullOrWhiteSpace(_connectionString))
             {
-                MessageBox.Show("Thiếu connection string FVN_PCTP.", "Export BOM", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                MessageBox.Show("Thiếu cấu hình kết nối FVN_PCTP.", "Xuất BOM", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return;
             }
             if (site.Length == 0)
             {
-                MessageBox.Show("Vui lòng nhập Site trước khi xuất. Không tự mặc định Site.", "Export BOM", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                MessageBox.Show("Vui lòng nhập Site trước khi xuất. Không tự mặc định Site.", "Xuất BOM", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 return;
             }
 
             BomNode selected = currentOnly ? _tree.SelectedNode?.Tag as BomNode : null;
             if (currentOnly && (selected == null || string.IsNullOrWhiteSpace(selected.EngChgLevel)))
             {
-                MessageBox.Show("Hãy chọn một BOM header trên cây cấu trúc trước khi xuất BOM đang xem.", "Export BOM", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                MessageBox.Show("Hãy chọn một đầu mục BOM trên cây cấu trúc trước khi xuất BOM đang xem.", "Xuất BOM", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 return;
             }
             if (selected != null && !string.Equals(selected.SiteCode, site, StringComparison.OrdinalIgnoreCase))
             {
-                MessageBox.Show("Site trên BOM đang chọn không khớp Site nhập ở bộ lọc.", "Export BOM", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                MessageBox.Show("Site trên BOM đang chọn không khớp Site nhập ở bộ lọc.", "Xuất BOM", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return;
             }
 
             using (var dialog = new SaveFileDialog())
             {
-                dialog.Filter = "Excel CSV (*.csv)|*.csv";
+                dialog.Filter = "Tệp CSV dùng với Excel (*.csv)|*.csv";
                 dialog.DefaultExt = "csv";
                 dialog.AddExtension = true;
                 dialog.FileName = currentOnly
@@ -882,7 +896,7 @@ ORDER BY h.PartNo,h.EngChgLevel,h.BomTypeDb,ISNULL(a.AlternativeNo,'*'),c.LineSe
 
                     if (data.Rows.Count == 0)
                     {
-                        MessageBox.Show("Không có dữ liệu BOM hiệu lực để xuất theo điều kiện đã chọn.", "Export BOM",
+                        MessageBox.Show("Không có dữ liệu BOM hiệu lực để xuất theo điều kiện đã chọn.", "Xuất BOM",
                             MessageBoxButtons.OK, MessageBoxIcon.Information);
                         return;
                     }
@@ -907,12 +921,12 @@ ORDER BY h.PartNo,h.EngChgLevel,h.BomTypeDb,ISNULL(a.AlternativeNo,'*'),c.LineSe
                     }
 
                     MessageBox.Show("Đã xuất " + data.Rows.Count + " dòng BOM.\r\n" + dialog.FileName +
-                        "\r\n\r\nFile CSV UTF-8 có thể mở trực tiếp bằng Microsoft Excel.",
-                        "Export BOM", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                        "\r\n\r\nTệp CSV UTF-8 có thể mở trực tiếp bằng Microsoft Excel.",
+                        "Xuất BOM", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 }
                 catch (Exception ex)
                 {
-                    MessageBox.Show("Xuất BOM thất bại: " + ex.Message, "Export BOM",
+                    MessageBox.Show("Xuất BOM thất bại: " + ex.Message, "Xuất BOM",
                         MessageBoxButtons.OK, MessageBoxIcon.Error);
                 }
             }
@@ -949,7 +963,7 @@ ORDER BY h.PartNo,h.EngChgLevel,h.BomTypeDb,ISNULL(a.AlternativeNo,'*'),c.LineSe
             }
             catch (Exception ex)
             {
-                MessageBox.Show("Không thể đọc component: " + ex.Message, "BOM", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                MessageBox.Show("Không thể đọc linh kiện: " + ex.Message, "BOM", MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
         }
     }

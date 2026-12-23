@@ -122,7 +122,7 @@ ORDER BY CASE la.AreaCode WHEN 'PART' THEN 0 WHEN 'WIP' THEN 1 ELSE 2 END,b.Loca
             {
                 cmd.CommandType=CommandType.StoredProcedure;
                 cmd.Parameters.Add("@SiteCode",SqlDbType.NVarChar,30).Value=site;
-                cmd.Parameters.Add("@HandlingUnitQrPayload",SqlDbType.NVarChar,PCTP.Shared.Labels.FvnLabelCodec.MaxQrLength).Value=qrPayload;
+                cmd.Parameters.Add("@HandlingUnitQrPayload",SqlDbType.NVarChar,PCTP.Shared.Labels.LegacySqlHuQrParameterGuard.MaxLength).Value=PCTP.Shared.Labels.LegacySqlHuQrParameterGuard.RequireSupportedLength(qrPayload, "MES.usp_FVN_ComponentIssue_ResolveHandlingUnit");
                 var dt=new DataTable(); using(var da=new SqlDataAdapter(cmd)) da.Fill(dt);
                 return dt;
             }
@@ -134,7 +134,7 @@ ORDER BY CASE la.AreaCode WHEN 'PART' THEN 0 WHEN 'WIP' THEN 1 ELSE 2 END,b.Loca
             {
                 cmd.CommandType=CommandType.StoredProcedure;
                 cmd.Parameters.Add("@SiteCode",SqlDbType.NVarChar,30).Value=site;
-                cmd.Parameters.Add("@HandlingUnitQrPayload",SqlDbType.NVarChar,PCTP.Shared.Labels.FvnLabelCodec.MaxQrLength).Value=qrPayload;
+                cmd.Parameters.Add("@HandlingUnitQrPayload",SqlDbType.NVarChar,PCTP.Shared.Labels.LegacySqlHuQrParameterGuard.MaxLength).Value=PCTP.Shared.Labels.LegacySqlHuQrParameterGuard.RequireSupportedLength(qrPayload, "MES.usp_FVN_HandlingUnit_GetMaterialBalance");
                 var dt=new DataTable(); using(var da=new SqlDataAdapter(cmd)) da.Fill(dt); return dt;
             }
         }
@@ -225,7 +225,7 @@ ORDER BY b.QrPayload, b.LotNo;";
                 cmd.Parameters.Add("@SiteCode",SqlDbType.NVarChar,30).Value=site;
                 cmd.Parameters.Add("@IssueNo",SqlDbType.NVarChar,80).Value=issueNo;
                 cmd.Parameters.Add("@ComponentDemandLineId",SqlDbType.BigInt).Value=demandLineId;
-                cmd.Parameters.Add("@HandlingUnitQrPayload",SqlDbType.NVarChar,PCTP.Shared.Labels.FvnLabelCodec.MaxQrLength).Value=qrPayload;
+                cmd.Parameters.Add("@HandlingUnitQrPayload",SqlDbType.NVarChar,PCTP.Shared.Labels.LegacySqlHuQrParameterGuard.MaxLength).Value=PCTP.Shared.Labels.LegacySqlHuQrParameterGuard.RequireSupportedLength(qrPayload, "MES.usp_FVN_ComponentIssue_PostHandlingUnit");
                 cmd.Parameters.Add("@FromSlotId",SqlDbType.Int).Value=fromSlot;
                 cmd.Parameters.Add("@ToSlotId",SqlDbType.Int).Value=toSlot;
                 var p=cmd.Parameters.Add("@Quantity",SqlDbType.Decimal); p.Precision=19;p.Scale=6;p.Value=qty;
