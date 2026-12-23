@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using Xunit;
 
@@ -51,6 +52,23 @@ public sealed class WmsHelpMappingContractTests
     }
 
     [Fact]
+    public void ShellFlowsAndRuntimeScreensExposeSafeHelpRoutes()
+    {
+        string flow = Source("FormModuleFlow.source.cs");
+        string runtime = Source("UiScreenRuntimeForm.source.cs");
+        string catalog = Source("WmsHelpCatalog.source.cs");
+        var catalogKeys = Regex.Matches(catalog, "Topic\\(\\s*\\\"([^\\\"]+)\\\"")
+            .Cast<Match>().Select(match => match.Groups[1].Value).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var formRoutes = Regex.Matches(flow + Environment.NewLine + runtime, "return \\\"([^\\\"]+)\\\"")
+            .Cast<Match>().Select(match => match.Groups[1].Value).ToList();
+
+        Assert.Contains("public string HelpKey", flow);
+        Assert.Contains("public string HelpKey", runtime);
+        Assert.NotEmpty(formRoutes);
+        Assert.All(formRoutes, route => Assert.Contains(route, catalogKeys));
+    }
+
+    [Fact]
     public void EveryTopicScreenshotReferenceExistsInCopiedAssets()
     {
         string captureStatus = Source("docs-help-capture-status.md");
@@ -62,5 +80,40 @@ public sealed class WmsHelpMappingContractTests
         Assert.NotEmpty(names);
         foreach (string name in names)
             Assert.True(File.Exists(Path.Combine(AppContext.BaseDirectory, "HelpAssets", name)), "Missing Help image: " + name);
+    }
+
+    [Fact]
+    public void EverySelectableCatalogKeyHasImageAndManifestEntry()
+    {
+        string catalog = Source("WmsHelpCatalog.source.cs");
+        var keys = Regex.Matches(catalog, "Topic\\(\\s*\\\"([^\\\"]+)\\\"")
+            .Cast<Match>().Select(match => match.Groups[1].Value)
+            .Where(key => !string.Equals(key, "Help.NotMapped", StringComparison.OrdinalIgnoreCase))
+            .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        using JsonDocument manifest = JsonDocument.Parse(Source("help-image-manifest.json"));
+
+        Assert.NotEmpty(keys);
+        foreach (string key in keys)
+        {
+            Assert.True(manifest.RootElement.TryGetProperty(key, out _), "Missing manifest entry: " + key);
+            Assert.True(File.Exists(Path.Combine(AppContext.BaseDirectory, "HelpAssets", key + ".png")), "Missing real PNG: " + key);
+        }
+    }
+
+    [Fact]
+    public void EveryHelpMarkdownImageReferenceExists()
+    {
+        string docsRoot = Path.Combine(AppContext.BaseDirectory, "docs-help");
+        Assert.True(Directory.Exists(docsRoot));
+        foreach (string file in Directory.GetFiles(docsRoot, "*.md", SearchOption.AllDirectories))
+        {
+            string markdown = File.ReadAllText(file);
+            foreach (Match image in Regex.Matches(markdown, "!\\[[^\\]]*\\]\\(([^)]+\\.png)\\)"))
+            {
+                string imageName = Path.GetFileName(image.Groups[1].Value);
+                Assert.True(File.Exists(Path.Combine(AppContext.BaseDirectory, "HelpAssets", imageName)),
+                    "Missing Help image " + imageName + " referenced by " + file);
+            }
+        }
     }
 }

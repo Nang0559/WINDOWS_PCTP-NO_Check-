@@ -51,7 +51,11 @@
     <None Include="../PCTP/Shell/Help/WmsHelpService.cs" Link="WmsHelpService.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Shell/Help/WmsHelpTopic.cs" Link="WmsHelpTopic.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Shell/Help/FormWmsHelp.cs" Link="FormWmsHelp.source.cs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../PCTP/Shell/Navigation/FormModuleFlow.cs" Link="FormModuleFlow.source.cs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../PCTP/Framework/UiLayout/UI/UiScreenRuntimeForm.cs" Link="UiScreenRuntimeForm.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../docs/help/assets/**/*.png" Link="HelpAssets/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../docs/help/**/*.md" Link="docs-help/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../docs/help/help-image-manifest.json" Link="help-image-manifest.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../docs/help/capture-status.md" Link="docs-help-capture-status.md" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../docs/help/README.md" Link="docs-help-readme.md" CopyToOutputDirectory="PreserveNewest" />
     <Compile Include="../PCTP/Modules/MesPlanning/ComponentLotAllocationPlanner.cs" Link="Sut/ComponentLotAllocationPlanner.cs" />

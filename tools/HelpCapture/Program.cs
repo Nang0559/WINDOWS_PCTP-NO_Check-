@@ -62,6 +62,7 @@ internal static class Program
             {
                 object topic = getTopic.Invoke(service, new object[] { key })!;
                 using Form form = CreateHelpForm(formType, topic, service);
+                string windowTitle = form.Text;
                 form.StartPosition = FormStartPosition.CenterScreen;
                 form.WindowState = FormWindowState.Normal;
                 form.Width = 1180;
@@ -87,7 +88,7 @@ internal static class Program
                 {
                     ["file"] = key + ".png",
                     ["captureKind"] = "FormWmsHelp topic view",
-                    ["windowTitle"] = form.Text,
+                    ["windowTitle"] = windowTitle,
                     ["width"] = 1180,
                     ["height"] = 800,
                     ["capturedAt"] = DateTimeOffset.Now.ToString("O")

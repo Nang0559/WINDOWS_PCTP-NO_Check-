@@ -14,10 +14,12 @@ namespace PCTP.Shell.Navigation
     public sealed class FormModuleFlow : XtraForm
     {
         private readonly ModuleFlowCanvas _canvas;
+        private readonly string _moduleKey;
 
         public FormModuleFlow(ModuleFlowDefinition definition, Func<string, bool> isAvailable, Action<string> open)
         {
             if (definition == null) throw new ArgumentNullException("definition");
+            _moduleKey = definition.Key;
             Text = "Sơ đồ chức năng - " + definition.Title;
             StartPosition = FormStartPosition.CenterScreen;
             Size = new Size(1180, 640);
@@ -28,6 +30,24 @@ namespace PCTP.Shell.Navigation
             scroll.Controls.Add(_canvas);
             Controls.Add(scroll);
             Resize += (s, e) => _canvas.RecalculateLayout();
+        }
+
+        public string HelpKey
+        {
+            get
+            {
+                switch (_moduleKey)
+                {
+                    case ModuleFlowCatalog.LinhKien: return "MES.Components";
+                    case ModuleFlowCatalog.SanXuat: return "MES.ProductionFlow";
+                    case ModuleFlowCatalog.ThanhPham: return "MES.FinishedGoods";
+                    case ModuleFlowCatalog.GiaoHang: return "GiaoHang.HVN";
+                    case ModuleFlowCatalog.KiemKe: return "WMS.Stocktake";
+                    case ModuleFlowCatalog.Master: return "MES.MasterData";
+                    case ModuleFlowCatalog.HeThong: return "System.Configuration";
+                    default: return "Help.NotMapped";
+                }
+            }
         }
     }
 

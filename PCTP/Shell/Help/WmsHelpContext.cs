@@ -118,21 +118,42 @@ namespace PCTP.Shell.Help
         {
             if (IsAny(name, type, "Main_APP")) return "Dashboard";
             if (IsAny(name, type, "FormMesProductionControlTower")) return "MES.ProductionFlow";
+            if (IsAny(name, type, "FormModuleFlow")) return "System.Configuration";
             if (IsAny(name, type, "FormCustomerOrderPart")) return "MES.CORQ";
             if (IsAny(name, type, "FormMesComponentControlTower") || IsAny(name, type, "FormComponentRequestBoard") ||
                 IsAny(name, type, "FormComponentDemandReviewDialog") || IsAny(name, type, "FormComponentSupplierReplacement") ||
                 IsAny(name, type, "FormYeuCauVaXuatLinhKien") || IsAny(name, type, "FormXuatLinhKienSanXuat") ||
                 IsAny(name, type, "FormChungTuKhoLinhKien") || IsAny(name, type, "FormLapChungTuKhoLinhKien") ||
                 IsAny(name, type, "FormLotPlanPicking") || IsAny(name, type, "FormGhepLotLinhKien") ||
-                IsAny(name, type, "FormDoiSoatTonLinhKien") || IsAny(name, type, "FormTachTemLinhKien")) return "MES.Components";
+                IsAny(name, type, "FormDoiSoatTonLinhKien") || IsAny(name, type, "FormTachTemLinhKien") ||
+                IsAny(name, type, "FormTruyXuatLinhKien")) return "MES.Components";
             if (IsAny(name, type, "FormUploadKeHoachSanXuat") || IsAny(name, type, "FormProductionPlanWorkflow") ||
                 IsAny(name, type, "FormManualBomManagement")) return "MES.Planning";
+            if (IsAny(name, type, "FormIfsMapCenter") || IsAny(name, type, "FormFvnPackagingSpec") ||
+                IsAny(name, type, "FormProductionLineSetup") || IsAny(name, type, "FormProductionPartTrackingPolicy") ||
+                IsAny(name, type, "FormShiftGearSetup") || IsAny(name, type, "FormProductionLinePart") ||
+                IsAny(name, type, "FormSiteSetup") || IsAny(name, type, "FormWorkCenterDepartmentLink") ||
+                IsAny(name, type, "FormLineCodeCrossRef") || IsAny(name, type, "FormDepartmentCodeCrossRef") ||
+                IsAny(name, type, "FormCustomerIfsMap") || IsAny(name, type, "FormSalesPartInventoryVariant") ||
+                IsAny(name, type, "FormSalesPartManagement") || IsAny(name, type, "FormWarehouseIfsMap") ||
+                IsAny(name, type, "FormWarehouseAreaSetup") || IsAny(name, type, "FormIfsSync")) return "MES.MasterData";
+            if (IsAny(name, type, "FormSecurityAdministration") || IsAny(name, type, "DocumentDesignerForm") ||
+                IsAny(name, type, "UiDataSourceForm") || IsAny(name, type, "UiMenuDesignerForm") ||
+                IsAny(name, type, "FormLotCodeRuleAdmin") || IsAny(name, type, "FormLotNoLayoutAdmin") ||
+                IsAny(name, type, "FormUnifiedHistory") || IsAny(name, type, "FormDataLifecycleAdmin") ||
+                IsAny(name, type, "FormLabelCenter") || IsAny(name, type, "FormFvnLabelInspector") ||
+                IsAny(name, type, "UF_CHANGETIME") || IsAny(name, type, "FrmImageControl") ||
+                IsAny(name, type, "ChangePasswordDialog")) return "System.Configuration";
+            if (IsAny(name, type, "FormAiAssistant") || IsAny(name, type, "FormAiSettings") ||
+                IsAny(name, type, "FormAiDataSettings") || IsAny(name, type, "FormAiKnowledgeAdmin")) return "PCTP.AI";
             if (IsAny(name, type, "FormDieuHanhSanXuat") || IsAny(name, type, "FormProductionWorkflowTimeline") ||
                 IsAny(name, type, "FormProductionOutputExecutionPicker")) return "MES.Execution";
             if (IsAny(name, type, "FormMesFgControlTower") || IsAny(name, type, "FormMesFgFlowConsole") ||
                 IsAny(name, type, "FormProductionOutputDistribution") || IsAny(name, type, "FormProductionOutputWarehouseReceiving") ||
                 IsAny(name, type, "FormHandlingUnitPacking") || IsAny(name, type, "FormProductionOutputSupplement") ||
-                IsAny(name, type, "FormProductionOutputDestinationRule")) return "MES.FinishedGoods";
+                IsAny(name, type, "FormProductionOutputDestinationRule") || IsAny(name, type, "TONKHOTP") ||
+                IsAny(name, type, "FormDieuChinhTonKhoLot") || IsAny(name, type, "FormChuyenHangNoiBo") ||
+                IsAny(name, type, "FormThuHoiHangNoiBo")) return "MES.FinishedGoods";
             if (IsAny(name, type, "FormKhoLinhKien") || IsAny(name, type, "FormComponentPurchaseOrderDetail") ||
                 IsAny(name, type, "FormComponentPoShortfall") || IsAny(name, type, "FormComponentPackSpec") ||
                 IsAny(name, type, "FormGhepHuLinhKien") || IsAny(name, type, "FormGhepHaiLotHu") ||
@@ -140,17 +161,23 @@ namespace PCTP.Shell.Help
                 IsAny(name, type, "FormComponentHuLifecycle")) return "WMS.Components";
             if (IsAny(name, type, "FormMesStocktake") || IsAny(name, type, "FormKiemKeHangVeScan") ||
                 IsAny(name, type, "FormMesStocktakeFlowConsole") || IsAny(name, type, "FormKiemKeHangVeList")) return "WMS.Stocktake";
-            if (IsAny(name, type, "FormWarehouseRackArea") || IsAny(name, type, "FormSlotMesLocation")) return "WMS.Storage";
+            if (IsAny(name, type, "FormWarehouseRackArea") || IsAny(name, type, "FormSlotMesLocation") ||
+                IsAny(name, type, "MainStockSV")) return "WMS.Storage";
             if (IsAny(name, type, "FormBaoCaoTraceability") || IsAny(name, type, "FormBaoCaoStockHistory") ||
-                IsAny(name, type, "FormBaoCaoQualityHistory") || IsAny(name, type, "FormBaoCao")) return "BaoCao.TraCuu";
+                IsAny(name, type, "FormBaoCaoQualityHistory") || IsAny(name, type, "FormBaoCao") ||
+                IsAny(name, type, "FormHandlingUnitLabelHistory")) return "BaoCao.TraCuu";
             if (IsAny(name, type, "HVN_PGH") || IsAny(name, type, "Edit_DH") || IsAny(name, type, "FRM_CHON_LOT_KHO") ||
                 IsAny(name, type, "FormCustomerOrderUploadCenter") || IsAny(name, type, "FormCustomerOrderImportHistory") ||
                 IsAny(name, type, "FormDeliveryCustomerPicker") || IsAny(name, type, "FormItemFifoConfig") ||
                 IsAny(name, type, "FormTachLotGiaoHang") || IsAny(name, type, "FormGhepLotThuCong") ||
-                IsAny(name, type, "FormHuLifecycle") || IsAny(name, type, "FormFgHuLifecycle")) return "GiaoHang.HVN";
+                IsAny(name, type, "FormHuLifecycle") || IsAny(name, type, "FormFgHuLifecycle") ||
+                IsAny(name, type, "FormHangChoGiao")) return "GiaoHang.HVN";
             if (IsAny(name, type, "YMVN_PGH") || IsAny(name, type, "GIAOHANGYMN")) return "GiaoHang.YMVN";
             if (IsAny(name, type, "NhapKho")) return "NhapKho.QR";
-            if (IsAny(name, type, "HangLoi")) return "XuLyHangLoi";
+            if (IsAny(name, type, "HangLoi") || IsAny(name, type, "FormQCXacNhanCuoi") ||
+                IsAny(name, type, "FormQCDinhHuong") || IsAny(name, type, "FormInitialQC") ||
+                IsAny(name, type, "FormGhiNhanScrap") || IsAny(name, type, "FormReworkProcess") ||
+                IsAny(name, type, "FormGiaoBuNG") || IsAny(name, type, "FormNhapLaiHangNG")) return "XuLyHangLoi";
             if (IsAny(name, type, "QR.MachineSwitch") || IsAny(name, type, "FormQuanLyMayDocQR")) return "QR.MachineSwitch";
             return null;
         }

@@ -58,6 +58,8 @@ namespace PCTP.Shell.Help
             if (key.StartsWith("BaoCao.", StringComparison.OrdinalIgnoreCase)) return "Tra cứu và báo cáo";
             if (key.StartsWith("XuLyHangLoi", StringComparison.OrdinalIgnoreCase)) return "Chất lượng";
             if (key.StartsWith("QR.", StringComparison.OrdinalIgnoreCase)) return "Thiết bị và QR";
+            if (key.StartsWith("System.", StringComparison.OrdinalIgnoreCase)) return "Cấu hình hệ thống";
+            if (key.StartsWith("PCTP.AI", StringComparison.OrdinalIgnoreCase)) return "PCTP AI";
             return "Tổng quan và hỗ trợ";
         }
 
@@ -70,6 +72,8 @@ namespace PCTP.Shell.Help
             if (key.StartsWith("BaoCao.", StringComparison.OrdinalIgnoreCase)) return "TRA CỨU";
             if (key.StartsWith("XuLyHangLoi", StringComparison.OrdinalIgnoreCase)) return "CHẤT LƯỢNG";
             if (key.StartsWith("QR.", StringComparison.OrdinalIgnoreCase)) return "QR";
+            if (key.StartsWith("System.", StringComparison.OrdinalIgnoreCase)) return "HỆ THỐNG";
+            if (key.StartsWith("PCTP.AI", StringComparison.OrdinalIgnoreCase)) return "PCTP AI";
             return "CHUNG";
         }
 

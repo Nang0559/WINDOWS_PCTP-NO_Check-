@@ -44,6 +44,21 @@ namespace PCTP.Framework.UiLayout
         private int _pageIndex;
         private bool _loadingFilters;
 
+        public string HelpKey
+        {
+            get
+            {
+                if (string.Equals(_screenCode, UiLayoutModule.ComponentPoScreenCode, StringComparison.OrdinalIgnoreCase)) return "WMS.Components";
+                if (string.IsNullOrWhiteSpace(_screenCode)) return "Help.NotMapped";
+                if (_screenCode.IndexOf("PLAN", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    _screenCode.IndexOf("BOM", StringComparison.OrdinalIgnoreCase) >= 0) return "MES.Planning";
+                if (_screenCode.IndexOf("EXECUTION", StringComparison.OrdinalIgnoreCase) >= 0) return "MES.Execution";
+                if (_screenCode.IndexOf("FG", StringComparison.OrdinalIgnoreCase) >= 0) return "MES.FinishedGoods";
+                if (_screenCode.IndexOf("CORQ", StringComparison.OrdinalIgnoreCase) >= 0) return "MES.CORQ";
+                return "Help.NotMapped";
+            }
+        }
+
         public UiScreenRuntimeForm(UiScreenRuntime runtime, string screenCode, string siteCode,
             Func<UiLayoutDesignerService> designerFactory = null, IEnumerable<UiScreenAction> actions = null)
         {

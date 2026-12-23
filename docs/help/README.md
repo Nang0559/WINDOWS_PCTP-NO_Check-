@@ -10,7 +10,7 @@ Các bài chi tiết: [MES production flow](mes-production-flow.md), [PART và c
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\tools\capture_help_ui.ps1 `
-  -ExePath .\PCTP\bin-helpverified\PCTP.exe `
+  -ExePath .\PCTP\bin-menuaudit-final\PCTP.exe `
   -OutDir .\docs\help\assets
 ```
 
@@ -29,7 +29,7 @@ Lệnh mặc định tự chọn `PCTP.exe` mới nhất trong `PCTP/bin-*`:
 Hoặc chỉ định exe/output:
 
 ```powershell
-.\tools\capture_help_ui.ps1 -ExePath .\PCTP\bin-helpverified\PCTP.exe -OutDir .\docs\help\assets
+.\tools\capture_help_ui.ps1 -ExePath .\PCTP\bin-menuaudit-final\PCTP.exe -OutDir .\docs\help\assets
 ```
 
 ## Chụp ảnh theo HelpKey và kiểm tra coverage
@@ -37,10 +37,10 @@ Hoặc chỉ định exe/output:
 Chạy interactive, đăng nhập app, mở đúng form rồi mở cửa sổ WMS Help. Script liệt kê HWND của PCTP, chọn cửa sổ Help để capture PNG `<HelpKey>.png`, sau đó cập nhật `help-image-manifest.json`:
 
 ```powershell
-.\tools\capture_help_ui.ps1 -ExePath .\PCTP\bin-helpverified\PCTP.exe -Interactive
+.\tools\capture_help_ui.ps1 -ExePath .\PCTP\bin-menuaudit-final\PCTP.exe -Interactive
 ```
 
-Để nhập key trong từng vòng, bỏ `-HelpKey`. Chạy kiểm tra coverage (exit code 1 nếu còn thiếu PNG thật):
+Menu chỉ hiện HelpKey còn thiếu kèm tiêu đề; Enter chụp key đầu tiên, nhập số để chọn mục khác. Chạy kiểm tra coverage (exit code 1 nếu còn thiếu PNG thật):
 
 ```powershell
 .\tools\capture_help_ui.ps1 -CheckCoverage
@@ -53,5 +53,7 @@ Chạy interactive, đăng nhập app, mở đúng form rồi mở cửa sổ WM
 Sau khi build app, chạy harness capture an toàn; nó chỉ tạo `FormWmsHelp` cho từng topic, không mở form nghiệp vụ và không kết nối/ghi DB. Thành công ghi `<HelpKey>.png` vào assets và `HelpAssets` cạnh exe; lỗi capture được ghi trong manifest ở `skipped` với lý do.
 
 ```powershell
-dotnet run --project .\tools\HelpCapture\HelpCapture.csproj -c Release -- --capture-help-all .\PCTP\bin-helpverified\PCTP.dll .\docs\help\assets .\docs\help\help-image-manifest.json
+dotnet run --project .\tools\HelpCapture\HelpCapture.csproj -c Release -- --capture-help-all .\PCTP\bin-menuaudit-final\PCTP.dll .\docs\help\assets .\docs\help\help-image-manifest.json
 ```
+
+Additional menu groups now have dedicated topics and articles: [Master/IFS Map](mes-master-data.md), [system configuration](system-configuration.md), and [PCTP AI](pctp-ai.md). The complete per-form family map is in [form-map.md](form-map.md).
