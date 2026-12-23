@@ -20,16 +20,45 @@ BEGIN
     RETURN;
 END;
 
+CREATE TABLE #PlanLineSource
+(
+    ProductionPlanLineId bigint NOT NULL PRIMARY KEY,
+    ProductPartSource varchar(8) NULL,
+    SourceSchemaCheck nvarchar(30) NOT NULL
+);
+IF COL_LENGTH(N'MES.FVN_ProductionPlanLine', N'ProductPartSource') IS NOT NULL
+BEGIN
+    EXEC sys.sp_executesql
+        N'INSERT #PlanLineSource(ProductionPlanLineId, ProductPartSource, SourceSchemaCheck)
+          SELECT l.ProductionPlanLineId, l.ProductPartSource, N''COLUMN_PRESENT''
+          FROM MES.FVN_ProductionPlan p
+          JOIN MES.FVN_ProductionPlanLine l ON l.ProductionPlanId=p.ProductionPlanId
+          WHERE p.PlanNo=@PlanNo AND p.SiteCode=@SiteCode
+            AND (@ProductPartNo IS NULL OR l.ProductPartNo=@ProductPartNo);',
+        N'@PlanNo nvarchar(80), @SiteCode nvarchar(30), @ProductPartNo nvarchar(100)',
+        @PlanNo=@PlanNo, @SiteCode=@SiteCode, @ProductPartNo=@ProductPartNo;
+END;
+ELSE
+BEGIN
+    INSERT #PlanLineSource(ProductionPlanLineId, ProductPartSource, SourceSchemaCheck)
+    SELECT l.ProductionPlanLineId, NULL, N'COLUMN_MISSING'
+    FROM MES.FVN_ProductionPlan p
+    JOIN MES.FVN_ProductionPlanLine l ON l.ProductionPlanId=p.ProductionPlanId
+    WHERE p.PlanNo=@PlanNo AND p.SiteCode=@SiteCode
+      AND (@ProductPartNo IS NULL OR l.ProductPartNo=@ProductPartNo);
+END;
+
 /* Result 1: target plan lines, source, date and effective IFS BOM alternative count. */
 ;WITH Target AS
 (
     SELECT p.ProductionPlanId, p.PlanNo, p.SiteCode AS PlanSiteCode,
            p.Status AS PlanStatus, p.WorkflowStatusCode,
            p.PlanDate, l.ProductionPlanLineId, l.SiteCode AS LineSiteCode,
-           l.LineNo, l.ProductPartNo, l.ProductPartSource, l.PlannedQty, l.UomCode,
+           l.LineNo, l.ProductPartNo, src.ProductPartSource, src.SourceSchemaCheck, l.PlannedQty, l.UomCode,
            ISNULL(l.ProductionDate, p.PlanDate) AS EffectivePlanDate
     FROM MES.FVN_ProductionPlan p
     JOIN MES.FVN_ProductionPlanLine l ON l.ProductionPlanId = p.ProductionPlanId
+    JOIN #PlanLineSource src ON src.ProductionPlanLineId=l.ProductionPlanLineId
     WHERE p.PlanNo = @PlanNo
       AND p.SiteCode = @SiteCode
       AND (@ProductPartNo IS NULL OR l.ProductPartNo = @ProductPartNo)
@@ -39,6 +68,7 @@ SELECT t.*,
        ISNULL(bom.EffectiveComponentCount, 0) AS EffectiveComponentCount,
        ISNULL(bom.InventoryMappedComponentCount, 0) AS InventoryMappedComponentCount,
        CASE WHEN t.PlanSiteCode <> t.LineSiteCode THEN N'PLAN_LINE_SITE_MISMATCH'
+            WHEN t.SourceSchemaCheck = N'COLUMN_MISSING' THEN N'PRODUCT_PART_SOURCE_COLUMN_MISSING_SCHEMA_DRIFT'
             WHEN ISNULL(t.ProductPartSource, N'IFS') = N'MANUAL' THEN N'MANUAL_SOURCE_NO_COMMON_IFS_DEMAND'
             WHEN bom.EffectiveAlternativeCount = 0 THEN N'NO_EFFECTIVE_BOM'
             WHEN bom.EffectiveAlternativeCount > 1 THEN N'AMBIGUOUS_EFFECTIVE_BOM'
@@ -80,9 +110,10 @@ ORDER BY t.LineNo, t.ProductionPlanLineId;
 (
     SELECT p.PlanNo, p.SiteCode AS PlanSiteCode, p.Status AS PlanStatus,
            l.ProductionPlanLineId, l.SiteCode AS LineSiteCode, l.ProductPartNo,
-           l.ProductPartSource, l.LineNo
+           src.ProductPartSource, src.SourceSchemaCheck, l.LineNo
     FROM MES.FVN_ProductionPlan p
     JOIN MES.FVN_ProductionPlanLine l ON l.ProductionPlanId = p.ProductionPlanId
+    JOIN #PlanLineSource src ON src.ProductionPlanLineId=l.ProductionPlanLineId
     WHERE p.PlanNo = @PlanNo AND p.SiteCode = @SiteCode
       AND (@ProductPartNo IS NULL OR l.ProductPartNo = @ProductPartNo)
 )
@@ -160,6 +191,35 @@ WHERE (s.name = N'MES' AND o.name IN
         N'usp_FVN_GenerateComponentDemandV2', N'usp_FVN_GenerateComponentDemand',
         N'usp_FVN_ProductionFlow_Dashboard', N'usp_FVN_ComponentDemand_ListV2'))
 ORDER BY o.name;
+
+/* Result 6: migration ledger + enabled state of the FIRM generator trigger. */
+IF OBJECT_ID(N'MES.FVN_SchemaMigration', N'U') IS NOT NULL
+BEGIN
+    EXEC(N'SELECT MigrationVersion, MigrationName
+          FROM MES.FVN_SchemaMigration
+          WHERE MigrationVersion IN (''033'', ''034'', ''036'', ''038'', ''047'', ''049'', ''096'',
+                                     ''181'', ''184'', ''189'', ''190'', ''194'', ''337'', ''402'', ''403'', ''404'')
+          ORDER BY TRY_CONVERT(int, MigrationVersion), MigrationVersion;');
+END;
+ELSE
+    SELECT N'MISSING_MIGRATION_LEDGER' AS MigrationLedgerStatus;
+
+SELECT t.name AS TriggerName, t.is_disabled,
+       OBJECT_DEFINITION(t.object_id) AS TriggerDefinition
+FROM sys.triggers t
+WHERE t.parent_id = OBJECT_ID(N'MES.FVN_ProductionPlan')
+  AND t.name = N'tr_FVN_ProductionPlan_GenerateComponentDemand';
+
+SELECT c.name AS ColumnName, ty.name AS SqlType, c.max_length, c.is_nullable,
+       dc.name AS DefaultConstraint, dc.definition AS DefaultDefinition,
+       cc.name AS CheckConstraint, cc.definition AS CheckDefinition
+FROM sys.columns c
+JOIN sys.types ty ON ty.user_type_id = c.user_type_id
+LEFT JOIN sys.default_constraints dc
+  ON dc.parent_object_id = c.object_id AND dc.parent_column_id = c.column_id
+LEFT JOIN sys.check_constraints cc ON cc.parent_object_id = c.object_id
+WHERE c.object_id = OBJECT_ID(N'MES.FVN_ProductionPlanLine')
+  AND c.name = N'ProductPartSource';
 
 /* Interpretation:
    - (i) no headers in Result 2 for all target lines + no candidate in Result 4:
