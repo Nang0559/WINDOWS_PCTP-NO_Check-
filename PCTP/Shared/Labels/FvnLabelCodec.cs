@@ -35,6 +35,11 @@ namespace PCTP.Shared.Labels
         /// <summary>Tùy chọn, phải đi cặp với PackageSpecVersion.</summary>
         public string PackageSpecCode { get; set; }
         public string PackageSpecVersion { get; set; }
+        /// <summary>
+        /// Không đưa vào QR. Đặt true cho HU linh kiện một LOT sinh ra từ tách/ghép (không có PackageSpec) để dùng dạng rút gọn FVN3C|
+        /// (&lt;=120 ký tự): các thủ tục SQL xuất / tiêu hao / trả hàng linh kiện chỉ nhận QR tối đa 120 ký tự (LegacySqlHuQrParameterGuard).
+        /// </summary>
+        public bool PreferCompactComponent { get; set; }
 
         /// <summary>Tổng Quantity khi mọi dòng cùng Uom; null khi nhiều Uom (không được cộng thành tổng giả, §4.3).</summary>
         public decimal? TotalQuantity
@@ -218,7 +223,7 @@ namespace PCTP.Shared.Labels
         private static bool CanEncodeCompactComponent(FvnLabelSnapshot s)
         {
             if (s.LabelCategory != CategoryComponent || s.LabelType != TypeCarton || s.Contents.Count != 1 ||
-                s.PackageSpecCode == null || s.IssuedAtUtc.HasValue) return false;
+                (s.PackageSpecCode == null && !s.PreferCompactComponent) || s.IssuedAtUtc.HasValue) return false;
             return HasCompactComponentFields(s);
         }
 

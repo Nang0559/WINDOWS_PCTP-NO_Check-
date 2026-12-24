@@ -28,7 +28,8 @@ namespace PCTP.Shared.Labels
         public static FvnIssuedLabel Issue(
             ILabelIdAllocator allocator, string site, string labelCategory, string labelType, string partNo,
             IEnumerable<FvnLabelContent> sourceLines, string idempotencyKey, string actorCode,
-            string packageSpecCode = null, string packageSpecVersion = null, DateTime? issuedAtUtc = null)
+            string packageSpecCode = null, string packageSpecVersion = null, DateTime? issuedAtUtc = null,
+            bool preferCompactComponent = false)
         {
             if (allocator == null) throw new ArgumentNullException("allocator");
             if (string.IsNullOrWhiteSpace(idempotencyKey)) throw new ArgumentException("Thiếu khóa idempotency.", "idempotencyKey");
@@ -43,13 +44,23 @@ namespace PCTP.Shared.Labels
                 Contents = Normalize(sourceLines),
                 IssuedAtUtc = issuedAtUtc,
                 PackageSpecCode = packageSpecCode,
-                PackageSpecVersion = packageSpecVersion
+                PackageSpecVersion = packageSpecVersion,
+                PreferCompactComponent = preferCompactComponent
             };
 
             // Kiểm contract TRƯỚC khi cấp ID để dữ liệu sai không đốt một LabelId (ID không tái sử dụng).
             snapshot.LabelId = "00000000-0000-0000-0000-000000000001";
             string error;
             if (!FvnLabelCodec.TryValidate(snapshot, out error)) throw new ArgumentException(error);
+
+            // QR linh kiện một LOT phải dùng được ở thủ tục SQL cũ (tối đa 120 ký tự): kiểm với LabelId dài nhất TRƯỚC khi cấp ID.
+            if (preferCompactComponent && snapshot.Contents.Count == 1)
+            {
+                string probe = FvnLabelCodec.Encode(snapshot);
+                if (!probe.StartsWith(FvnLabelCodec.CompactComponentPrefix, StringComparison.Ordinal) || probe.Length > LegacySqlHuQrParameterGuard.MaxLength)
+                    throw new ArgumentException("QR tem linh kiện (Part " + snapshot.PartNo + ", LOT " + snapshot.Contents[0].LotNo + ") dài " + probe.Length +
+                        " ký tự, vượt giới hạn " + LegacySqlHuQrParameterGuard.MaxLength + " của thao tác kho linh kiện. Rút ngắn mã hàng/LOT hoặc dùng quy ước QR khác. Chưa cấp LabelId.");
+            }
 
             string labelId = allocator.Allocate(snapshot.Site, labelCategory, labelType, idempotencyKey.Trim(), actorCode.Trim());
             if (!FvnLabelCodec.IsValidLabelId(labelId))
