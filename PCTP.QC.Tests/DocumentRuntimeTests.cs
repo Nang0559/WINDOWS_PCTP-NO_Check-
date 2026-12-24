@@ -5,6 +5,7 @@ using System.IO;
 using System.Linq;
 using PCTP.Framework.Documents;
 using PCTP.Modules.MesPlanning.Documents;
+using PCTP.Shared.Labels;
 using Xunit;
 
 namespace PCTP.QC.Tests;
@@ -67,6 +68,15 @@ public sealed class DocumentRuntimeTests
         var command = ComponentDemandDefinition.Create().Commands.Single();
         Assert.Equal("MES.COMPONENT_ISSUE", command.PermissionCode);
         Assert.Equal("[MES].[usp_FVN_ComponentIssue_Post]", command.ProcedureName);
+    }
+
+    [Fact]
+    public void ComponentDemandIssue_QrParameterAllowsTheFullFvnV3Payload()
+    {
+        var command = ComponentDemandDefinition.Create().Commands.Single();
+        var qr = Assert.Single(command.Parameters, p => p.Name == "HandlingUnitQrPayload");
+        Assert.Equal(FvnLabelCodec.MaxQrLength, qr.Size);
+        Assert.Equal(850, qr.Size);
     }
 
     [Theory]

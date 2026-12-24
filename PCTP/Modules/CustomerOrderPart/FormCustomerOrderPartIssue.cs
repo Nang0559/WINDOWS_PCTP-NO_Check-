@@ -102,13 +102,15 @@ namespace PCTP.Modules.CustomerOrderPart
             try
             {
                 CorqScanResult res = CustomerOrderPartIssueScanValidator.Evaluate(raw, _partNo, _remaining,
-                    lot => _svc.GetScannedLot(_site, lot), SeqOfScan, PendingQty());
+                    lot => _svc.GetScannedLot(_site, lot), SeqOfScan, PendingQty(),
+                    qr => _svc.ResolveScannedHandlingUnit(_site, qr));
                 if (!res.IsAccepted)
                 {
                     _status.Appearance.ForeColor = Color.Firebrick; _status.Text = "✖ " + res.Message; return;
                 }
-                _pending.Rows.Add(res.ScanKey, res.LotNo, res.PlanQty, res.FromSlotId, res.MaterialLotId,
-                    "CORQ-ISSUE:" + _requestId + ":" + Guid.NewGuid().ToString("N"), string.Empty);
+                foreach (CorqScanAllocation allocation in res.Allocations)
+                    _pending.Rows.Add(res.ScanKey, allocation.LotNo, allocation.Quantity, allocation.FromSlotId, allocation.MaterialLotId,
+                        "CORQ-ISSUE:" + _requestId + ":" + Guid.NewGuid().ToString("N"), string.Empty);
                 _status.Appearance.ForeColor = res.Status == CorqScanStatus.Warn ? Color.DarkOrange : Color.ForestGreen;
                 _status.Text = (res.Status == CorqScanStatus.Warn ? "⚠ " : "✔ ") + res.Message;
                 _view.BestFitColumns();

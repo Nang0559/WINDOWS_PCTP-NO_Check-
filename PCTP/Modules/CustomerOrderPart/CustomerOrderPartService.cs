@@ -48,6 +48,10 @@ namespace PCTP.Modules.CustomerOrderPart
         }
 
         public DataTable GetScannedLot(string site, string lotNo) { View(IssueFn, site); return _repo.GetScannedLot(site, lotNo); }
+        public DataTable ResolveScannedHandlingUnit(string site, string qrPayload)
+        { View(IssueFn, site); return _repo.ResolveScannedHandlingUnit(site, qrPayload); }
+        public DataTable ResolveHandlingUnitLotNos(string site, string qrPayload)
+        { View(ReceiveFn, site); return _repo.ResolveHandlingUnitLotNos(site, qrPayload); }
         public DataTable Issue(string site, long requestId, long lotId, int fromSlotId, decimal qty, string key)
         {
             Act(IssueFn, "CONFIRM", site);

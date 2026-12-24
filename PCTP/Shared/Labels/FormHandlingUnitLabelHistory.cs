@@ -80,7 +80,8 @@ namespace PCTP.Shared.Labels
             {
                 string qr = (_qr.Text ?? string.Empty).Trim();
                 if (qr.Length == 0) throw new InvalidOperationException("Hãy quét hoặc nhập QR tem HU.");
-                if (qr.Length > 500) throw new InvalidOperationException("QR vượt quá 500 ký tự.");
+                if (qr.Length > FvnLabelCodec.MaxQrLength)
+                    throw new InvalidOperationException("QR vượt quá " + FvnLabelCodec.MaxQrLength + " ký tự.");
                 if (string.IsNullOrWhiteSpace(_siteCode)) throw new InvalidOperationException("Chưa chọn Site để tra cứu thùng.");
                 AuthorizationGuard.DemandScope("REPORT.TRACEABILITY", "SITE", _siteCode, _siteCode);
                 HandlingUnitLabelService.ValidateHandlingUnitQrForSite(_siteCode, qr);

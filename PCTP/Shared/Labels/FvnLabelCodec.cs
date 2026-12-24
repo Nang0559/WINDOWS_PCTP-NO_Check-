@@ -37,7 +37,7 @@ namespace PCTP.Shared.Labels
         public string PackageSpecVersion { get; set; }
         /// <summary>
         /// Không đưa vào QR. Đặt true cho HU linh kiện một LOT sinh ra từ tách/ghép (không có PackageSpec) để dùng dạng rút gọn FVN3C|
-        /// (&lt;=120 ký tự): các thủ tục SQL xuất / tiêu hao / trả hàng linh kiện chỉ nhận QR tối đa 120 ký tự (LegacySqlHuQrParameterGuard).
+        /// (&lt;=120 ký tự): giữ dạng compact cho tem một LOT; payload dài hơn dùng FVN3R|LabelId. Các caller SQL hỗ trợ tối đa <see cref="MaxQrLength"/>.
         /// </summary>
         public bool PreferCompactComponent { get; set; }
         /// <summary>Không đưa vào QR. Đặt true khi nội dung không nằm vừa FVN3C|: QR in ra (và lưu làm QrPayload) chỉ là FVN3R|LabelId,

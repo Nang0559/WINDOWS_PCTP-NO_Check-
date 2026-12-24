@@ -57,7 +57,7 @@ Ngày kiểm kê: 2026-12-24. Phạm vi: tem linh kiện, tem thành phẩm, tem
 | `PCTP/Modules/KhoLinhKien/UI/FormComponentHuLabelReprint.cs` | In lại tem HU linh kiện | Dùng history/print request |
 | `PCTP/Modules/KhoLinhKien/UI/FormKiemKeHangVeScan.cs` | Scan hàng về | Nhận diện QR hàng/tem |
 | `PCTP/Modules/KhoLinhKien/ComponentStockFilter.cs` | Lưới tồn/tem linh kiện và fallback đọc | Có đường đọc cũ/fallback; đối chiếu runtime view |
-| `PCTP/Modules/NhapKho/ComponentReceiving/ComponentLabelQr.cs` | Parse QR tem linh kiện khi nhận | Lưu ý luồng nhận cũ có thể chỉ decode trực tiếp và không hỗ trợ mọi FVN3R nếu chưa qua resolver HU |
+| `PCTP/Modules/NhapKho/ComponentReceiving/ComponentLabelQr.cs` | Legacy component QR parser | Used only where a caller explicitly retains the legacy LOT|STT format; this was not the root CORQ FVN v3 issue. |
 | `PCTP/Modules/NhapKho/ComponentReceiving/ComponentReceivingQuery.cs` | Query nhận hàng | Read model receipt |
 | `PCTP/Modules/NhapKho/ComponentReceiving/ComponentReceivingRepository.cs` | Repository receipt | Gắn receipt line với HU/LabelPrint |
 | `PCTP/Modules/NhapKho/ComponentReceiving/ComponentReceivingService.cs` | Nghiệp vụ nhận linh kiện | Transaction/guard receipt |
@@ -67,7 +67,12 @@ Ngày kiểm kê: 2026-12-24. Phạm vi: tem linh kiện, tem thành phẩm, tem
 | `PCTP/Modules/MesPlanning/UI/FormXuatLinhKienSanXuat.cs` | Xuất PART -> WIP và in nhóm tem | Đã chuyển action in LOT chain sang QR HU có trong hàng chờ; không staging qua proc ghép cũ |
 | `PCTP/Modules/MesPlanning/ComponentDemandService.cs` | Component demand và issue workflow | Demand/scan gắn HU |
 | `PCTP/Modules/MesPlanning/ComponentDemandRepository.cs` | SQL access cho demand | Truy vết tham số/guard Site, DemandLineId, HU |
-| `PCTP/Modules/MesPlanning/HandlingUnitOperationService.cs` | Draft/Post/Cancel split/merge HU | Đường biến đổi HU dùng chung |
+| `PCTP/Modules/CustomerOrderPart/CustomerOrderPartIssueScanValidator.cs` | CORQ issue scan validation | Resolves FVN v3 HU/LabelId, validates content LOTs and prepares one allocation per LOT. |
+| `PCTP/Modules/CustomerOrderPart/CustomerOrderPartRepository.cs` | CORQ SQL read/write | Reads HU content by QR or reference LabelId, then balances by Site/LOT. |
+| `PCTP/Modules/CustomerOrderPart/CustomerOrderPartService.cs` | CORQ service/RBAC | Exposes Site-scoped HU resolver for issue and receive screens. |
+| `PCTP/Modules/CustomerOrderPart/FormCustomerOrderPartIssue.cs` | CORQ PART -> FG issue UI | Routes FVN QR through HU resolver; queues every LOT allocation. |
+| `PCTP/Modules/CustomerOrderPart/FormCustomerOrderPartReceive.cs` | CORQ FG receive UI | Resolves scanned HU to all LOTs and selects the matching pending receipt row.
+| `PCTP/Modules/MesPlanning/HandlingUnitOperationService.cs` | Draft/Post/Cancel split/merge HU | Shared HU transformation service |
 | `PCTP/Modules/MesPlanning/ComponentTemSplitCombineRules.cs` | Guard split/merge tem component | Rule trước ghi nhận |
 | `PCTP/Modules/MesPlanning/ComponentLotAllocationPlanner.cs` | Chọn LOT/qty khi xử lý component | Allocation/lineage |
 | `PCTP/Modules/MesPlanning/LotAllocationService.cs` | LotPlan chung | Phải đối chiếu khi review ghép/tách mới |
@@ -148,10 +153,10 @@ Các file dưới đây là lịch sử triển khai/forward change trong Git. K
 - `SQL/FVN_PCTP/05_MES/Migrations/399_MES_ComponentPoIssueLabelIdPairing.sql`
 - `SQL/FVN_PCTP/05_MES/Migrations/400_MES_FvnCompactQrValidatorRepair.sql`
 - `SQL/FVN_PCTP/05_MES/Migrations/401_MES_FvnHuLabelTemplateCatalog.sql`
-- `SQL/FVN_PCTP/05_MES/Migrations/402_MES_ManualDemandRequestIssueGuards.sql` — guard/hands-off.
-- `SQL/FVN_PCTP/05_MES/Migrations/403_MES_RepairProductionPlanProductPartSourceDrift.sql` — repair được cho phép trước đó; ngoài phạm vi tem, không sửa ở inventory này.
-- `SQL/FVN_PCTP/05_MES/Migrations/404_MES_ManualPlanSourceTransitionGuard.sql` — guard/hands-off.
-  Ba file 402–404 chỉ được đối chiếu để hiểu contract; giữ nguyên.- `SQL/FVN_PCTP/05_MES/Migrations/405_MES_FvnReferenceComponentQr.sql`
+- `SQL/FVN_PCTP/05_MES/Migrations/402_MES_ManualDemandRequestIssueGuards.sql` — hands-off guard; review only.
+- `SQL/FVN_PCTP/05_MES/Migrations/403_MES_RepairProductionPlanProductPartSourceDrift.sql` — allowed repair outside label scope; unchanged here.
+- `SQL/FVN_PCTP/05_MES/Migrations/404_MES_ManualPlanSourceTransitionGuard.sql` — hands-off guard; review only.
+- `SQL/FVN_PCTP/05_MES/Migrations/405_MES_FvnReferenceComponentQr.sql`
 
 ### 5.2. Thành phẩm, nhập FG, tách/ghép và giao hàng
 
@@ -279,4 +284,4 @@ Tên object dưới đây là nhóm cần inspect từ migration/runtime; object
 - Bao gồm C# app và SQL workspace `SQL/FVN_PCTP/05_MES`; không kiểm chứng object tồn tại trên DB thật/test trong bước tạo tài liệu.
 - Danh sách migrations phân biệt lịch sử và đường hiện hành; có file trong Git không có nghĩa được chạy lại.
 - Không đưa generated report designer/resources vào danh sách chính vì chúng là layout artifact; nếu cần review bố cục tem riêng, xem `PCTP/Shared/Labels/FvnLabelReport.cs`, `PCTP/Modules/MesPlanning/Reports/HandlingUnitLabelReport.cs`, `PCTP/Modules/KhoLinhKien/Reports/ComponentCartonLabelReport.cs` và các `Reports/*GHEPLOT*` legacy.
-- Điểm cần ưu tiên review tiếp: (1) mọi caller còn gọi `ComponentReceivingService` parser trực tiếp với QR reference, (2) caller SQL width guard/850, (3) source HU candidate/reservation cho delivery merge sau migration 380, (4) so sánh `ProductionLabels/*` với FVN_CARTON để xác định còn đường in FG song song.
+- Review CORQ HU/LabelId resolution and multi-LOT allocation against the target DB schema; confirm request FIFO and quantities in the stored procedure before UAT.

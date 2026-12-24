@@ -1,6 +1,7 @@
 using System;
 using System.Data;
 using System.Drawing;
+using System.Linq;
 using System.Windows.Forms;
 using DevExpress.XtraEditors;
 using DevExpress.XtraGrid;
@@ -145,23 +146,63 @@ namespace PCTP.Modules.CustomerOrderPart
         {
             string raw = (_scan.Text ?? string.Empty).Trim(); _scan.Text = string.Empty;
             if (raw.Length == 0) return;
-            string lotNo; int tem; string error;
-            if (!ComponentLabelQr.TryParse(raw, false, out lotNo, out tem, out error)) lotNo = raw;
+            var lotNos = new System.Collections.Generic.List<string>();
+            string referenceId, referenceCategory;
+            bool isReference = PCTP.Shared.Labels.FvnLabelCodec.TryParseReference(raw, out referenceId, out referenceCategory);
+            bool isFvnPayload = raw.StartsWith(PCTP.Shared.Labels.FvnLabelCodec.Prefix, StringComparison.Ordinal) ||
+                                raw.StartsWith(PCTP.Shared.Labels.FvnLabelCodec.CompactComponentPrefix, StringComparison.Ordinal) || isReference;
+            if (isFvnPayload)
+            {
+                if (isReference && !string.Equals(referenceCategory, PCTP.Shared.Labels.FvnLabelCodec.CategoryComponent, StringComparison.Ordinal))
+                {
+                    Fail("CORQ chỉ nhận tem HU linh kiện, không nhận tem WIP/FG.");
+                    _scan.Focus();
+                    return;
+                }
+                if (!isReference)
+                {
+                    PCTP.Shared.Labels.FvnLabelSnapshot snapshot;
+                    string qrError;
+                    if (!PCTP.Shared.Labels.FvnLabelCodec.TryDecode(raw, out snapshot, out qrError) ||
+                        !string.Equals(snapshot.LabelCategory, PCTP.Shared.Labels.FvnLabelCodec.CategoryComponent, StringComparison.Ordinal))
+                    {
+                        Fail("CORQ chỉ nhận tem HU linh kiện FVN v3: " + (qrError ?? "sai loại tem."));
+                        _scan.Focus();
+                        return;
+                    }
+                }                DataTable resolved = _svc.ResolveHandlingUnitLotNos(_site, raw);
+                foreach (DataRow row in resolved.Rows)
+                {
+                    string lot = Convert.ToString(row["LotNo"]).Trim();
+                    if (lot.Length > 0 && !lotNos.Contains(lot, StringComparer.OrdinalIgnoreCase)) lotNos.Add(lot);
+                }
+                if (lotNos.Count == 0)
+                {
+                    Fail("Không tìm thấy HU/LabelId và các LOT trong Site hiện tại.");
+                    _scan.Focus();
+                    return;
+                }
+            }
+            else
+            {
+                string lotNo; int tem; string error;
+                lotNos.Add(ComponentLabelQr.TryParse(raw, false, out lotNo, out tem, out error) ? lotNo : raw);
+            }
             _filter.Text = string.Empty;
             for (int h = 0; h < _view.DataRowCount; h++)
             {
                 DataRow r = _view.GetDataRow(h);
-                if (r == null || !string.Equals(Convert.ToString(r["LotNo"]), lotNo, StringComparison.OrdinalIgnoreCase)) continue;
+                if (r == null || !lotNos.Contains(Convert.ToString(r["LotNo"]), StringComparer.OrdinalIgnoreCase)) continue;
                 _view.FocusedRowHandle = h;
                 _status.Appearance.ForeColor = Color.ForestGreen;
-                _status.Text = "✔ Tìm thấy LOT " + lotNo + ". Kiểm số lượng thực tế rồi bấm XÁC NHẬN NHẬN.";
+                _status.Text = "Đã resolve " + lotNos.Count + " LOT từ QR/HU. Đang chọn LOT " + r["LotNo"]
+                    + "; kiểm số lượng thực tế rồi xác nhận nhận. Với HU nhiều LOT, chọn từng dòng cần nhận trong lưới.";
                 _qty.Focus();
                 return;
             }
-            Fail("✖ LOT " + lotNo + " không có dòng nào đang chờ nhận (đã nhận đủ, đã trả hoặc chưa xuất).");
+            Fail("Không có dòng chờ nhận cho LOT " + string.Join(", ", lotNos) + " (đã nhận đủ, đã trả hoặc chưa xuất).");
             _scan.Focus();
         }
-
         private void OnRowChanged()
         {
             DataRow r = Current();

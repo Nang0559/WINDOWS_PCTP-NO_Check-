@@ -2,8 +2,10 @@ using System;
 using System.Collections.Generic;
 using System.Data;
 using System.IO;
+using System.Linq;
 using PCTP.Modules.CustomerOrderPart;
 using PCTP.Modules.CustomerOrderPart.Ifs;
+using PCTP.Shared.Labels;
 using Xunit;
 
 namespace PCTP.QC.Tests;
@@ -23,6 +25,25 @@ public sealed class CustomerOrderPartIssueScanValidatorTests
 
     private static CorqScanResult Run(string raw, DataTable lot, decimal remaining = 60m, decimal queued = 0m, Func<string, int> seq = null) =>
         CustomerOrderPartIssueScanValidator.Evaluate(raw, Part, remaining, _ => lot, seq ?? (_ => 0), queued);
+
+    private static DataTable HuLots(params (long Id, string Lot, decimal Qty, decimal Available, int Slot)[] lots)
+    {
+        var t = new DataTable();
+        t.Columns.Add("HandlingUnitId", typeof(long)); t.Columns.Add("QrPayload", typeof(string)); t.Columns.Add("LabelId", typeof(string));
+        t.Columns.Add("MaterialLotId", typeof(long)); t.Columns.Add("LotNo", typeof(string)); t.Columns.Add("PartNo", typeof(string));
+        t.Columns.Add("ContentQty", typeof(decimal)); t.Columns.Add("AreaCode", typeof(string)); t.Columns.Add("StockState", typeof(string));
+        t.Columns.Add("AvailableQty", typeof(decimal)); t.Columns.Add("SlotId", typeof(int));
+        foreach (var lot in lots)
+            t.Rows.Add(90L, "FVN3R|01JQ8X7K2M9ABCDEF012345678", "01JQ8X7K2M9ABCDEF012345678",
+                lot.Id, lot.Lot, Part, lot.Qty, "PART", "AVAILABLE", lot.Available, lot.Slot);
+        return t;
+    }
+
+    private static string ComponentQr(params FvnLabelContent[] contents) => FvnLabelCodec.Encode(new FvnLabelSnapshot
+    {
+        LabelId = "01JQ8X7K2M9ABCDEF012345678", LabelCategory = FvnLabelCodec.CategoryComponent,
+        LabelType = FvnLabelCodec.TypeCarton, PartNo = Part, Site = "VN2W", Contents = contents
+    });
 
     [Fact] public void BadQrIsRejected() => Assert.Equal(CorqScanStatus.Err, Run("a|b|c", Lot()).Status);
 
@@ -65,6 +86,50 @@ public sealed class CustomerOrderPartIssueScanValidatorTests
     {
         Assert.Equal(CorqScanStatus.Err, Run("L1", Lot(available: 0.5m), remaining: 60m).Status);
         Assert.Equal(CorqScanStatus.Err, Run("L1", Lot(available: 40m), remaining: 0.5m).Status);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void FvnComponentQrResolvesHuAndAllocatesEveryLot(bool reference)
+    {
+        string qr = reference
+            ? FvnLabelCodec.ReferencePrefix + "01JQ8X7K2M9ABCDEF012345678"
+            : ComponentQr(new FvnLabelContent("L1", 20m, "PCS"), new FvnLabelContent("L2", 30m, "PCS"));
+        DataTable hu = HuLots((55L, "L1", 20m, 20m, 7), (56L, "L2", 30m, 30m, 8));
+        var result = CustomerOrderPartIssueScanValidator.Evaluate(qr, Part, 60m,
+            _ => throw new InvalidOperationException("FVN QR must resolve HU, not call legacy LOT parser."), _ => 0, 0m, scanned =>
+            {
+                Assert.Equal(qr, scanned);
+                return hu;
+            });
+        Assert.True(result.IsAccepted, result.Message);
+        Assert.Equal("HU:90", result.ScanKey);
+        Assert.Equal(50m, result.PlanQty);
+        Assert.Equal(new[] { "L1", "L2" }, result.Allocations.Select(a => a.LotNo).ToArray());
+        Assert.Equal(new long[] { 55, 56 }, result.Allocations.Select(a => a.MaterialLotId).ToArray());
+    }
+
+    [Fact] public void CompactComponentQrResolvesTheHuInsteadOfParsingItsPayloadAsLot()
+    {
+        string qr = ComponentQr(new FvnLabelContent("L1", 20m, "PCS"));
+        Assert.StartsWith(FvnLabelCodec.CompactComponentPrefix, qr, StringComparison.Ordinal);
+        var result = CustomerOrderPartIssueScanValidator.Evaluate(qr, Part, 60m,
+            _ => throw new InvalidOperationException("Compact FVN QR must resolve HU."), _ => 0, 0m,
+            _ => HuLots((55L, "L1", 20m, 20m, 7)));
+        Assert.True(result.IsAccepted, result.Message);
+        Assert.Single(result.Allocations);
+        Assert.Equal("L1", result.Allocations[0].LotNo);
+    }
+
+    [Fact] public void FvnHuRejectsAnyContentLotWithNoPartStock()
+    {
+        string qr = FvnLabelCodec.ReferencePrefix + "01JQ8X7K2M9ABCDEF012345678";
+        DataTable hu = HuLots((55L, "L1", 20m, 20m, 7), (56L, "L2", 30m, 0m, 8));
+        hu.Rows[1]["AreaCode"] = "FG";
+        var result = CustomerOrderPartIssueScanValidator.Evaluate(qr, Part, 60m, _ => new DataTable(), _ => 0, 0m, _ => hu);
+        Assert.Equal(CorqScanStatus.Err, result.Status);
+        Assert.Contains("L2", result.Message, StringComparison.Ordinal);
     }
 }
 

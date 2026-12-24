@@ -2,6 +2,7 @@ using System;
 using System.Configuration;
 using System.Data;
 using System.Data.SqlClient;
+using PCTP.Shared.Labels;
 
 namespace PCTP.Modules.CustomerOrderPart
 {
@@ -166,6 +167,68 @@ ORDER BY CASE la.AreaCode WHEN 'PART' THEN 0 ELSE 1 END,b.LocationNo;", cn))
             {
                 cmd.Parameters.Add("@SiteCode", SqlDbType.NVarChar, 30).Value = site;
                 cmd.Parameters.Add("@LotNo", SqlDbType.NVarChar, 120).Value = lotNo;
+                return Fill(cmd);
+            }
+        }
+
+        /// <summary>Resolve QR/LabelId to every LOT content line and its current PART balance for CORQ.</summary>
+        public DataTable ResolveScannedHandlingUnit(string site, string qrPayload)
+        {
+            string qr = (qrPayload ?? string.Empty).Trim();
+            if (qr.Length == 0 || qr.Length > FvnLabelCodec.MaxQrLength)
+                throw new ArgumentException("QR HU rỗng hoặc vượt " + FvnLabelCodec.MaxQrLength + " ký tự.", nameof(qrPayload));
+            string labelId, labelCategory;
+            bool reference = FvnLabelCodec.TryParseReference(qr, out labelId, out labelCategory);
+            if (reference && !string.Equals(labelCategory, FvnLabelCodec.CategoryComponent, StringComparison.Ordinal))
+                return new DataTable();
+
+            using (var cn = new SqlConnection(_cs))
+            using (var cmd = new SqlCommand(@"
+SELECT h.HandlingUnitId,h.QrPayload,h.LabelId,c.MaterialLotId,c.LotNo,c.PartNo,
+       c.Quantity AS ContentQty,la.AreaCode,ib.StockState,
+       ib.OnHandQty-ib.ReservedQty AS AvailableQty,la.RepresentativeSlotId AS SlotId,
+       fifo.FifoAtUtc
+FROM MES.FVN_HandlingUnit h
+JOIN MES.vw_FVN_HandlingUnitLabelContent c ON c.HandlingUnitId=h.HandlingUnitId
+JOIN MES.FVN_MaterialLot ml ON ml.SiteCode=h.SiteCode AND ml.MaterialLotId=c.MaterialLotId
+LEFT JOIN MES.vw_FVN_InventoryLotBalance fifo ON fifo.SiteCode=ml.SiteCode AND fifo.MaterialLotId=ml.MaterialLotId
+LEFT JOIN MES.FVN_InventoryBalance ib ON ib.SiteCode=h.SiteCode AND ib.MaterialLotId=c.MaterialLotId AND ib.OnHandQty>0
+LEFT JOIN MES.vw_FVN_LocationArea la ON la.SiteCode=ib.SiteCode AND la.LocationNo=ib.LocationNo AND la.AreaCount=1
+WHERE h.SiteCode=@SiteCode AND h.HandlingUnitStatus='SEALED'
+  AND (h.QrPayload=@QrPayload OR (@LabelId IS NOT NULL AND h.LabelId=@LabelId))
+ORDER BY MES.ufn_FVN_ComponentLotFifoDate(ml.LotNo,fifo.FifoAtUtc),ml.LotNo,
+         ib.OnHandQty-ib.ReservedQty DESC,la.RepresentativeSlotId;", cn))
+            {
+                cmd.Parameters.Add("@SiteCode", SqlDbType.NVarChar, 30).Value = site;
+                cmd.Parameters.Add("@QrPayload", SqlDbType.NVarChar, FvnLabelCodec.MaxQrLength).Value = qr;
+                cmd.Parameters.Add("@LabelId", SqlDbType.VarChar, 36).Value = reference ? (object)labelId : DBNull.Value;
+                return Fill(cmd);
+            }
+        }
+
+        /// <summary>Resolve a scanned HU QR or reference LabelId into all component LOTs in that HU.</summary>
+        public DataTable ResolveHandlingUnitLotNos(string site, string qrPayload)
+        {
+            string qr = (qrPayload ?? string.Empty).Trim();
+            if (qr.Length == 0 || qr.Length > FvnLabelCodec.MaxQrLength)
+                throw new ArgumentException("QR HU rỗng hoặc vượt " + FvnLabelCodec.MaxQrLength + " ký tự.", nameof(qrPayload));
+            string labelId, labelCategory;
+            bool reference = FvnLabelCodec.TryParseReference(qr, out labelId, out labelCategory);
+            if (reference && !string.Equals(labelCategory, FvnLabelCodec.CategoryComponent, StringComparison.Ordinal))
+                return new DataTable();
+
+            using (var cn = new SqlConnection(_cs))
+            using (var cmd = new SqlCommand(@"
+SELECT DISTINCT c.LotNo
+FROM MES.FVN_HandlingUnit h
+JOIN MES.vw_FVN_HandlingUnitLabelContent c ON c.HandlingUnitId=h.HandlingUnitId
+WHERE h.SiteCode=@SiteCode
+  AND (h.QrPayload=@QrPayload OR (@LabelId IS NOT NULL AND h.LabelId=@LabelId))
+ORDER BY c.LotNo;", cn))
+            {
+                cmd.Parameters.Add("@SiteCode", SqlDbType.NVarChar, 30).Value = site;
+                cmd.Parameters.Add("@QrPayload", SqlDbType.NVarChar, FvnLabelCodec.MaxQrLength).Value = qr;
+                cmd.Parameters.Add("@LabelId", SqlDbType.VarChar, 36).Value = reference ? (object)labelId : DBNull.Value;
                 return Fill(cmd);
             }
         }
