@@ -23,9 +23,42 @@ namespace PCTP.Shared.Labels
                 throw new InvalidOperationException("Dữ liệu tem thùng HU thiếu cột '" + QrColumn + "'.");
 
             var qrTexts = new List<string>(raw.Rows.Count);
+            var references = new Dictionary<string, FvnLabelSnapshot>(StringComparer.Ordinal);
             foreach (DataRow row in raw.Rows)
-                qrTexts.Add(row[QrColumn] == DBNull.Value ? string.Empty : Convert.ToString(row[QrColumn], CultureInfo.InvariantCulture).Trim());
-            return FvnLabelPrintTable.BuildFromQr(qrTexts);
+            {
+                string qr = Text(row, QrColumn);
+                string labelId;
+                if (FvnLabelCodec.TryParseReference(qr, out labelId)) references[qr] = FromReferenceRow(row, labelId);
+                qrTexts.Add(qr);
+            }
+            return FvnLabelPrintTable.BuildFromQr(qrTexts, references);
+        }
+
+        /// <summary>QR tham chiếu: danh tính lấy từ dữ liệu DB (cột ContentLines, mỗi dòng "LOT\tSL\tUOM").</summary>
+        public static FvnLabelSnapshot FromReferenceRow(DataRow r, string labelId)
+        {
+            if (!string.Equals(Text(r, "LabelId"), labelId, StringComparison.Ordinal))
+                throw new InvalidOperationException("LabelId của HU khác LabelId trong QR tham chiếu; không in.");
+            var s = new FvnLabelSnapshot
+            {
+                LabelId = labelId, LabelCategory = FvnLabelCodec.CategoryComponent, LabelType = FvnLabelCodec.TypeCarton, UseReference = true,
+                PartNo = Text(r, "PartNo"), Site = Text(r, "SiteCode")
+            };
+            foreach (string line in Text(r, "ContentLines").Split(new[] { '\n' }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                string[] f = line.Split('\t');
+                s.Contents.Add(new FvnLabelContent(f[0], decimal.Parse(f[1], CultureInfo.InvariantCulture), f.Length > 2 ? f[2] : string.Empty));
+            }
+            string error;
+            if (!FvnLabelCodec.TryValidate(s, out error))
+                throw new InvalidOperationException("Dữ liệu HU của QR tham chiếu không hợp lệ: " + error);
+            return s;
+        }
+
+        private static string Text(DataRow r, string column)
+        {
+            return r.Table.Columns.Contains(column) && !r.IsNull(column)
+                ? Convert.ToString(r[column], CultureInfo.InvariantCulture).Trim() : string.Empty;
         }
     }
 }

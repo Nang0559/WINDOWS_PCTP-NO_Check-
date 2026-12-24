@@ -3,14 +3,12 @@ using System;
 namespace PCTP.Shared.Labels
 {
     /// <summary>
-    /// Preserves the application contract for legacy MES operations at 120 characters.
-    /// Some SQL procedure signatures may be wider after migration 377, but callers keep
-    /// this cap until an explicit LabelId/reference-based operation contract is approved.
-    /// Rejects longer HU v3 payloads before parameter binding instead of truncating them.
+    /// Chặn QR dài hơn độ rộng tham số SQL trước khi bind, thay vì để ADO.NET/T-SQL cắt cụt.
+    /// Yêu cầu CSDL đã chạy migration 377 và 406 (406 kiểm tra các tham số này đã là nvarchar(850)).
     /// </summary>
     public static class LegacySqlHuQrParameterGuard
     {
-        public const int MaxLength = 120;
+        public const int MaxLength = FvnLabelCodec.MaxQrLength;
 
         public static string RequireSupportedLength(string qrPayload, string procedureName)
         {
@@ -20,7 +18,7 @@ namespace PCTP.Shared.Labels
                 throw new ArgumentException(
                     "QR thùng dài " + qrPayload.Length + " ký tự nhưng " + procedureName +
                     " chỉ nhận @HandlingUnitQrPayload nvarchar(" + MaxLength +
-                    "). Dừng trước khi gọi SQL để tránh cắt QR; thao tác legacy hiện chỉ hỗ trợ tối đa 120 ký tự.",
+                    "). Dừng trước khi gọi SQL để tránh cắt QR.",
                     nameof(qrPayload));
             }
 

@@ -46,7 +46,7 @@ namespace PCTP.Shared.Labels
         }
 
         /// <summary>Dựng từ chuỗi QR đã phát hành: giải mã bằng parser FVN duy nhất rồi in lại từ snapshot (REPRINT giữ nguyên payload).</summary>
-        public static DataTable BuildFromQr(IEnumerable<string> qrTexts)
+        public static DataTable BuildFromQr(IEnumerable<string> qrTexts, IDictionary<string, FvnLabelSnapshot> references = null)
         {
             if (qrTexts == null) throw new ArgumentNullException("qrTexts");
             DataTable table = CreateSchema();
@@ -55,7 +55,8 @@ namespace PCTP.Shared.Labels
             {
                 index++;
                 FvnLabelSnapshot s; string error;
-                if (!FvnLabelCodec.TryDecode(qr, out s, out error))
+                if (references != null && references.TryGetValue(qr, out s)) error = null; // FVN3R: nội dung từ CSDL
+                else if (!FvnLabelCodec.TryDecode(qr, out s, out error))
                     throw new InvalidOperationException("QR #" + index + " không phải tem FVN v3 hợp lệ: " + error);
                 AddRow(table, FvnLabelPrintModel.FromSnapshot(s, qr.Trim()), index); // in lại giữ nguyên chuỗi QR
             }

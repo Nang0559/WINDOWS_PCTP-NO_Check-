@@ -25,6 +25,9 @@ namespace PCTP.Shared.Labels
     /// </summary>
     public static class FvnLabelIssuer
     {
+        /// <summary>Tem linh kiện tách/ghép dài hơn mức này dùng FVN3R để QR in ra còn gọn, dễ quét.</summary>
+        public const int CompactQrMaxLength = 120;
+
         public static FvnIssuedLabel Issue(
             ILabelIdAllocator allocator, string site, string labelCategory, string labelType, string partNo,
             IEnumerable<FvnLabelContent> sourceLines, string idempotencyKey, string actorCode,
@@ -61,7 +64,7 @@ namespace PCTP.Shared.Labels
                 try { probe = FvnLabelCodec.Encode(snapshot); }
                 catch (ArgumentException) { /* JSON vượt 850: dùng tham chiếu */ }
                 snapshot.UseReference = !probe.StartsWith(FvnLabelCodec.CompactComponentPrefix, StringComparison.Ordinal)
-                    || probe.Length > LegacySqlHuQrParameterGuard.MaxLength;
+                    || probe.Length > CompactQrMaxLength;
             }
 
             string labelId = allocator.Allocate(snapshot.Site, labelCategory, labelType, idempotencyKey.Trim(), actorCode.Trim());

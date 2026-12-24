@@ -37,7 +37,7 @@ namespace PCTP.Modules.KhoLinhKien
                 index++;
                 string qr = Str(r, "QrPayload");
                 FvnLabelSnapshot s; string error = null; string referenceId;
-                if (FvnLabelCodec.TryParseReference(qr, out referenceId)) s = FromRow(r, referenceId);
+                if (FvnLabelCodec.TryParseReference(qr, out referenceId)) s = HandlingUnitLabelData.FromReferenceRow(r, referenceId);
                 else if (!FvnLabelCodec.TryDecode(qr, out s, out error))
                     throw new InvalidOperationException("Tem #" + index + " không phải QR FVN v3 hợp lệ: " + error);
                 if (s.Contents == null || s.Contents.Count == 0)
@@ -96,27 +96,6 @@ namespace PCTP.Modules.KhoLinhKien
                     : string.Join(" + ", s.Contents.Select(c => QtyText(c.Quantity) + " " + c.Uom));
             }
             return t;
-        }
-
-        /// <summary>QR tham chiếu: danh tính lấy từ dữ liệu DB (cột ContentLines, mỗi dòng "LOT\tSL\tUOM").</summary>
-        private static FvnLabelSnapshot FromRow(DataRow r, string labelId)
-        {
-            if (!string.Equals(Str(r, "LabelId"), labelId, StringComparison.Ordinal))
-                throw new InvalidOperationException("LabelId của HU khác LabelId trong QR tham chiếu; không in.");
-            var s = new FvnLabelSnapshot
-            {
-                LabelId = labelId, LabelCategory = FvnLabelCodec.CategoryComponent, LabelType = FvnLabelCodec.TypeCarton,
-                PartNo = Str(r, "PartNo"), Site = Str(r, "SiteCode")
-            };
-            foreach (string line in Str(r, "ContentLines").Split(new[] { '\n' }, StringSplitOptions.RemoveEmptyEntries))
-            {
-                string[] f = line.Split('\t');
-                s.Contents.Add(new FvnLabelContent(f[0], decimal.Parse(f[1], Inv), f.Length > 2 ? f[2] : string.Empty));
-            }
-            string error;
-            if (!FvnLabelCodec.TryValidate(s, out error))
-                throw new InvalidOperationException("Dữ liệu HU của QR tham chiếu không hợp lệ: " + error);
-            return s;
         }
 
         /// <summary>Giờ in đã ghi trong lịch sử (in lại ra đúng giờ cũ); chưa in thì giờ hiện tại.</summary>

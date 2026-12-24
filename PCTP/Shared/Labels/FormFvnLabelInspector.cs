@@ -209,6 +209,18 @@ namespace PCTP.Shared.Labels
                 return;
             }
 
+            string referenceId;
+            if (FvnLabelCodec.TryParseReference(raw, out referenceId))
+            {
+                _lastValidLabelId = referenceId;
+                _lastValidQr = raw;
+                _txtOfflineSummary.Text = "Tem tham chiếu FVN3R: LOT/SL chỉ có trong CSDL.\r\nBấm \"Resolve Online\" hoặc xem trước tem.";
+                _txtJson.Text = string.Empty;
+                _gridContents.DataSource = null;
+                SetStatus("Tem tham chiếu hợp lệ về định dạng: " + referenceId, false);
+                return;
+            }
+
             FvnLabelSnapshot snap;
             string error;
             if (!FvnLabelCodec.TryDecode(raw, out snap, out error))
@@ -375,13 +387,40 @@ ORDER BY hu.HandlingUnitId DESC;", cn))
             }
         }
 
+        private static DataTable LoadReferenceLabel(string qr)
+        {
+            const string sql = @"
+SELECT h.QrPayload, h.LabelId, h.SiteCode, MAX(c.PartNo) AS PartNo,
+       (SELECT c2.InternalLotNo + NCHAR(9) + CONVERT(nvarchar(40), c2.PackedQty) + NCHAR(9) + ISNULL(c2.Uom, ip.UnitMeas) + NCHAR(10)
+        FROM MES.FVN_HandlingUnitContent c2
+        LEFT JOIN IFS.FVN_InventoryPart ip ON ip.SiteCode = h.SiteCode AND ip.PartNo = c2.PartNo
+        WHERE c2.HandlingUnitId = h.HandlingUnitId
+        ORDER BY c2.HandlingUnitContentId
+        FOR XML PATH(''), TYPE).value('.', 'nvarchar(max)') AS ContentLines
+FROM MES.FVN_HandlingUnit h
+JOIN MES.FVN_HandlingUnitContent c ON c.HandlingUnitId = h.HandlingUnitId
+WHERE h.QrPayload = @Qr
+GROUP BY h.HandlingUnitId, h.QrPayload, h.LabelId, h.SiteCode;";
+            var table = new DataTable();
+            using (var cn = new SqlConnection(SQLPROVIDER.GetConfiguredConnection()))
+            using (var cmd = new SqlCommand(sql, cn))
+            {
+                cmd.Parameters.Add("@Qr", SqlDbType.NVarChar, FvnLabelCodec.MaxQrLength).Value = qr;
+                using (var da = new SqlDataAdapter(cmd)) da.Fill(table);
+            }
+            if (table.Rows.Count != 1) throw new InvalidOperationException("Không tìm thấy đúng một HU cho tem tham chiếu này.");
+            return table;
+        }
+
         private void PreviewLabel()
         {
             if (string.IsNullOrEmpty(_lastValidQr)) DecodeOffline();
             if (string.IsNullOrEmpty(_lastValidQr)) return;
             try
             {
-                DataTable table = FvnLabelPrintTable.BuildFromQr(new[] { _lastValidQr });
+                DataTable table = FvnLabelCodec.IsReference(_lastValidQr)
+                    ? HandlingUnitLabelData.Prepare(LoadReferenceLabel(_lastValidQr))
+                    : FvnLabelPrintTable.BuildFromQr(new[] { _lastValidQr });
                 FvnLabelSnapshot snap; string err;
                 FvnLabelCodec.TryDecode(_lastValidQr, out snap, out err);
                 LabelDefinition def = snap != null && snap.LabelType == FvnLabelCodec.TypePallet

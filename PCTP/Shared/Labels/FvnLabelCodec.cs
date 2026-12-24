@@ -369,7 +369,8 @@ namespace PCTP.Shared.Labels
                 if (!IsCleanText(c.LotNo, MaxLotNoLength)) { error = "lotNo không hợp lệ."; return false; }
                 if (!IsCleanText(c.Uom, MaxUomLength)) { error = "uom không hợp lệ."; return false; }
                 if (c.Quantity <= 0m || c.Quantity > MaxQuantity) { error = "quantity phải > 0 và ≤ " + MaxQuantity.ToString(CultureInfo.InvariantCulture) + "."; return false; }
-                if (Scale(c.Quantity) > MaxQuantityScale) { error = "quantity tối đa " + MaxQuantityScale + " chữ số thập phân."; return false; }
+                // decimal(19,6) từ SQL mang scale 6 (10.000000): bỏ số 0 cuối trước khi kiểm.
+                if (Scale(c.Quantity / 1.000000000000000000000000000000000m) > MaxQuantityScale) { error = "quantity tối đa " + MaxQuantityScale + " chữ số thập phân."; return false; }
                 // §4.3: một LOT không lặp trong cùng HU (chặt hơn khoá (HU, LOT, Uom) của HANDLING_UNIT_LIFECYCLE §2).
                 if (!seenLots.Add(c.LotNo)) { error = "lotNo '" + c.LotNo + "' lặp trong contents; phải cộng gộp thành một dòng trước khi phát hành."; return false; }
             }
