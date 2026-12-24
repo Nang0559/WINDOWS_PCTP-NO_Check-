@@ -1,4 +1,4 @@
-﻿using PCTP.Infrastructure.Security;
+using PCTP.Infrastructure.Security;
 using PCTP.Security;
 using PCTP.Shared.MesControls;
 using DevExpress.XtraEditors;
@@ -1222,29 +1222,32 @@ namespace PCTP.Modules.MesPlanning.UI
         {
             try
             {
-                var items = new List<PCTP.Domain.Entities.GhepLotItem>();
+                var qrs = new List<string>();
                 foreach (DataRow line in _lines.Rows)
                 {
-                    string chain = LineLotChain(Lng(line, "ComponentDemandLineId"), false);
+                    long demandLineId = Lng(line, "ComponentDemandLineId");
+                    string chain = LineLotChain(demandLineId, false);
                     if (chain.IndexOf(',') < 0) continue;
-                    items.Add(new PCTP.Domain.Entities.GhepLotItem { MaHang = Txt(line, "ComponentPartNo"), Lot = chain });
+                    foreach (DataRow queued in _queue.Rows)
+                    {
+                        if (Txt(queued, "Status") != "OK" && Txt(queued, "Status") != "DONE") continue;
+                        if (Convert.ToInt64(queued["DemandLineId"], CultureInfo.InvariantCulture) != demandLineId) continue;
+                        string qr = Txt(queued, "HandlingUnitQrPayload");
+                        if (!string.IsNullOrWhiteSpace(qr)) qrs.Add(qr);
+                    }
                 }
-                if (items.Count == 0) { SetStatus("Chưa có linh kiện nào ghép từ 2 LOT trở lên (chỉ tính tem đã quét).", true); return; }
-
-                var sql = new PCTP.ClassSQL.SQLPROVIDER();
-                var repository = new PCTP.Infrastructure.Repositories.SqlRepository(
-                    new PCTP.Modules.GiaoHangKhach.PhieuSqlExecutor(sql), new PCTP.Shared.Common.UnitOfWork(sql));
-                repository.XoaVaInsertTmpLotGhep(items, Environment.MachineName);
-                DataTable data = repository.GetGhepLotPrint(Environment.MachineName);
-                if (data == null || data.Rows.Count == 0) throw new InvalidOperationException("Không có dữ liệu tem ghép LOT.");
-                new DevExpress.XtraReports.UI.ReportPrintTool(PCTP.Shared.Labels.LabelReportService.CreateReport("GHEPLOT", data)).ShowPreviewDialog();
+                qrs = qrs.Distinct(StringComparer.Ordinal).ToList();
+                if (qrs.Count == 0)
+                    throw new InvalidOperationException("Không có HU đã xác nhận trong hàng chờ cho các dòng ghép từ nhiều LOT.");
+                int count = PCTP.Modules.GiaoHangKhach.SubForm.FormTachLotGiaoHang.PreviewCartonLabels(qrs);
+                SetStatus("Đã mở xem trước " + count + " tem HU FVN v3 cho các dòng ghép LOT.", false);
             }
             catch (Exception ex)
             {
-                SetStatus("Không thể in tem ghép LOT: " + ex.Message, true);
+                SetStatus("Không thể in tem HU ghép LOT: " + ex.Message, true);
+                XtraMessageBox.Show(this, ex.Message, "Tem HU ghép LOT", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             }
         }
-
         private static string BuildMergeIdempotencyKey(string site, IEnumerable<string> sourceQrs)
         {
             string raw = (site ?? string.Empty) + "|" + string.Join("|", sourceQrs.OrderBy(x => x, StringComparer.OrdinalIgnoreCase));

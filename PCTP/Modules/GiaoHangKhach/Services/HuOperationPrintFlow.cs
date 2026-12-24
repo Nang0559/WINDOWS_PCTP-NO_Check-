@@ -18,22 +18,31 @@ namespace PCTP.Modules.GiaoHangKhach.Services
     public static class HuOperationPrintFlow
     {
         /// <summary>
-        /// labelData: đúng một dòng cho mỗi HU đầu ra, theo thứ tự đầu ra của chứng từ; QRCODE được ghi đè bằng QR HU mới.
+        /// labelData: FVN print table, đúng một dòng cho mỗi QR HU đầu ra, cùng thứ tự với chứng từ.
         /// Trả true khi đã in đạt và ghi sổ. Lỗi ghi sổ sau khi tem đã in: ném lỗi kèm số chứng từ, KHÔNG hủy (tem đã dán).
         /// </summary>
         public static bool PrintAndPost(string site, HandlingUnitOperationDraft draft, string template, DataTable labelData, string what)
         {
             if (draft == null || draft.Outputs.Count == 0) throw new InvalidOperationException("Chứng từ không có HU đầu ra.");
+            if (!string.Equals(template, FvnLabelCatalog.CartonCode, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("Chứng từ HU mới phải dùng mẫu tem " + FvnLabelCatalog.CartonCode + ".");
             HandlingUnitOperationService.DemandPrintPermission(draft.OperationId);
             List<HandlingUnitOperationOutput> toPrint = draft.Outputs.Where(o => o.PendingPrintId.HasValue).ToList();
             if (toPrint.Count > 0)
             {
-                if (labelData == null || labelData.Rows.Count != draft.Outputs.Count || !labelData.Columns.Contains("QRCODE"))
+                if (labelData == null || labelData.Rows.Count != draft.Outputs.Count
+                    || !labelData.Columns.Contains(FvnLabelPrintTable.ColQrPayload))
                 {
                     Abandon(draft.OperationId, "Dữ liệu tem không khớp số HU đầu ra.");
                     throw new InvalidOperationException("Dữ liệu tem (" + (labelData == null ? 0 : labelData.Rows.Count) + " dòng) không khớp " + draft.Outputs.Count + " HU đầu ra; đã hủy chứng từ.");
                 }
-                for (int i = 0; i < draft.Outputs.Count; i++) labelData.Rows[i]["QRCODE"] = draft.Outputs[i].QrPayload;
+                for (int i = 0; i < draft.Outputs.Count; i++)
+                    if (!string.Equals(Convert.ToString(labelData.Rows[i][FvnLabelPrintTable.ColQrPayload]), draft.Outputs[i].QrPayload, StringComparison.Ordinal))
+                    {
+                        Abandon(draft.OperationId, "QR trong dữ liệu tem không khớp HU đầu ra.");
+                        throw new InvalidOperationException("QR dòng tem #" + (i + 1).ToString(CultureInfo.InvariantCulture)
+                            + " không khớp HU đầu ra; đã hủy chứng từ.");
+                    }
 
                 string version = LabelLayoutStore.GetVersion(template);
                 foreach (HandlingUnitOperationOutput o in toPrint)
@@ -56,7 +65,7 @@ namespace PCTP.Modules.GiaoHangKhach.Services
                 try
                 {
                     bool previewed = false;
-                    using (XtraReport report = TachLotPrintService.BuildMergeLabelReport(site, labelData))
+                    using (XtraReport report = LabelReportService.CreateReport(FvnLabelCatalog.Carton, labelData))
                     {
                         var tool = new ReportPrintTool(report);
                         tool.PrintingSystem.EndPrint += (s, e) => previewed = true;

@@ -31,7 +31,7 @@ namespace PCTP.Modules.GiaoHangKhach.Services
             string problem = FgDeliveryHuPlanner.Problem(plan, IsMultiLotAllowedForFg());
             if (problem != null) throw new InvalidOperationException(problem);
 
-            string template = TachLotPrintService.IsYmvnPart(site, plan.PartNo) ? "GHEPLOT_YMVN" : "GHEPLOT";
+            string template = FvnLabelCatalog.CartonCode;
             string version = LabelLayoutStore.GetVersion(template);
             LotAllocationService.DemandLayoutSchema();
             List<List<CartonPiece>> boxes = CartonLayout.Build(FgDeliveryHuPlanner.Pieces(plan), plan.PackQty.Value);
@@ -65,9 +65,7 @@ namespace PCTP.Modules.GiaoHangKhach.Services
                     // Chuỗi LOT của RIÊNG thùng này (tem ghép không còn mang tổng của cả dòng giao).
                     var lots = content.GroupBy(p => p.LotNo).ToList();
                     string chain = string.Join(",", lots.Select(g => g.Key + "-" + g.Sum(p => p.Take).ToString("0", CultureInfo.InvariantCulture)));
-                    DataTable labelData = lots.Count > 1
-                        ? HuLabelData.ForMerge(site, plan.PartNo, chain)
-                        : HuLabelData.ForCartons(site, merge.OutputQrs);
+                    DataTable labelData = HuLabelData.ForCartons(site, merge.OutputQrs);
                     if (!HuOperationPrintFlow.PrintAndPost(site, merge, template, labelData, "ghép thùng " + box))
                         throw new InvalidOperationException("Chưa in xong tem ghép: đã hủy chứng từ, thùng nguồn giữ nguyên.");
                     Query("MES.usp_FVN_Delivery_RecordHuMerge", cmd =>

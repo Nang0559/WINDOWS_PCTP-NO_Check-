@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Data;
 using System.Data.SqlClient;
@@ -342,11 +342,7 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
 
             string part = Convert.ToString(_plan["PartNo"]);
             string chain = Convert.ToString(_plan["LotChain"]);
-            // Kiểm dữ liệu tem (độ dài, Gear YMVN) TRƯỚC khi lập chứng từ.
-            TachLotPrintService.CheckMergeSelection(Site, new[] { new KeyValuePair<string, string>(part, chain) });
-            DataTable labelData = FgManualCombineService.LabelData(Site, part, chain);
-            if (labelData.Rows.Count != 1) throw new InvalidOperationException("Không dựng được dữ liệu tem ghép.");
-            string template = TachLotPrintService.GetMergeLabelTemplateCode(Site, labelData);
+            string template = PCTP.Shared.Labels.FvnLabelCatalog.CartonCode;
 
             string warnings = _message.Text;
             string ask = "Ghép " + picked.Count + " thùng theo LOT/FIFO thành thùng MỚI (QR mới): " + Number(_plan["TargetQty"], "?") + " " + part
@@ -386,6 +382,7 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
                 throw new InvalidOperationException("Chứng từ ghép không có đúng 1 thùng đầu ra; đã hủy, thùng nguồn giữ nguyên.");
             }
 
+            DataTable labelData = PCTP.Modules.GiaoHangKhach.Services.HuLabelData.ForCartons(Site, draft.OutputQrs);
             bool printed;
             try { printed = PrintMergeLabel(draft, labelData, template); }
             catch
@@ -434,13 +431,14 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
                 || !string.Equals(Convert.ToString(pending["LabelTemplateCode"]), template, StringComparison.OrdinalIgnoreCase)
                 || !string.Equals(Convert.ToString(pending["LabelTemplateVersion"]), LabelLayoutStore.GetVersion(template), StringComparison.Ordinal))
                 throw new InvalidOperationException("Yêu cầu in tem thùng ghép không còn REQUESTED hoặc đã đổi mẫu / phiên bản mẫu tem.");
-            if (!data.Columns.Contains("QRCODE")) throw new InvalidOperationException("Dataset tem ghép thiếu cột QRCODE.");
-            data.Rows[0]["QRCODE"] = output.QrPayload;
+            string qr = Convert.ToString(data.Rows[0][PCTP.Shared.Labels.FvnLabelPrintTable.ColQrPayload], CultureInfo.InvariantCulture);
+            if (!string.Equals(qr, output.QrPayload, StringComparison.Ordinal))
+                throw new InvalidOperationException("QR trên dữ liệu tem không khớp HU đầu ra của chứng từ ghép.");
 
             try
             {
                 bool previewed = false;
-                using (XtraReport report = TachLotPrintService.BuildMergeLabelReport(Site, data))
+                using (XtraReport report = LabelReportService.CreateReport(PCTP.Shared.Labels.FvnLabelCatalog.Carton, data))
                 {
                     var tool = new ReportPrintTool(report);
                     tool.PrintingSystem.EndPrint += (s, e) => previewed = true;
@@ -467,111 +465,10 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
             }
         }
 
-        private void PrintCombineLabel(long id, string part, string chain)
-        {
-            DataTable data = FgManualCombineService.LabelData(Site, part, chain);
-            if (data.Rows.Count != 1) throw new InvalidOperationException("Không dựng được dữ liệu tem ghép.");
-            string template = TachLotPrintService.GetMergeLabelTemplateCode(Site, data);
-            string qr = Convert.ToString(data.Rows[0]["QRCODE"]).Trim();
-
-            long? printId = null;
-            try
-            {
-                FgCartonService.SetLotCombinePrintQr(id, qr, template);
-                DataTable history = FgCartonService.LabelPrintHistoryForSubject("FG_LOT_COMBINE", id);
-                long? prior = history.Rows.Cast<DataRow>()
-                    .Where(h => Convert.ToString(h["PrintStatus"]) == "PRINTED" || Convert.ToString(h["PrintStatus"]) == "LEGACY_UNK")
-                    .Select(h => (long?)Convert.ToInt64(h["LabelPrintId"])).FirstOrDefault();
-                bool reprint = prior.HasValue || HandlingUnitLabelService.NeedsReprint(history);
-                string reason = null, disposition = null;
-                if (reprint)
-                {
-                    reason = AskCode("Lý do in lại", ReprintReasons);
-                    disposition = reason == null ? null : AskCode("Cách xử lý tem cũ", Dispositions);
-                    if (disposition == null) return;
-                }
-                DataTable request = FgCartonService.RequestLabelPrintForSubject("FG_LOT_COMBINE", id, qr,
-                    reprint ? "REPRINT" : "ORIGINAL", reason, null, disposition, prior, template,
-                    LabelLayoutStore.GetVersion(template), 1, "FG-MANUAL-COMBINE-" + id + "-" + Guid.NewGuid().ToString("N"));
-                printId = Convert.ToInt64(request.Rows[0]["LabelPrintId"]);
-            }
-            catch (SqlException ex)
-            {
-                // 59656: phiếu khác có cùng chuỗi LOT + SL nên QR dạng cũ trùng; vẫn cho in, không đăng ký lịch sử QR.
-                if (ex.Number != 59656) throw;
-                XtraMessageBox.Show("Tem này trùng nội dung với một phiếu ghép trước (cùng LOT và SL). Vẫn in, nhưng không ghi lịch sử in cho QR.", "Tem ghép");
-            }
-
-            bool sent = false;
-            using (XtraReport report = TachLotPrintService.BuildMergeLabelReport(Site, data))
-            {
-                report.PrintingSystem.EndPrint += (s, e) => sent = true;
-                new ReportPrintTool(report).ShowPreviewDialog();
-            }
-            bool ok = sent && XtraMessageBox.Show("Tem ghép đã in ra giấy và QR đọc được?", "Xác nhận in",
-                MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes;
-            if (printId.HasValue)
-                FgCartonService.CompleteLabelPrint(printId.Value, ok ? "PRINTED" : sent ? "FAILED" : "CANCELLED",
-                    ok ? HandlingUnitLabelService.GetDefaultPrinterName() : null, Environment.MachineName,
-                    ok || !sent ? null : "Người vận hành xác nhận tem in không đạt.");
-            if (ok) FgCartonService.MarkPrinted(new[] { id });
-        }
-
-        private static string AskCode(string title, string[] allowed)
-        {
-            string value = XtraInputBox.Show(title + ": " + string.Join(" / ", allowed), title, allowed[0]);
-            if (string.IsNullOrWhiteSpace(value)) return null;
-            value = value.Trim().ToUpperInvariant();
-            if (!allowed.Contains(value)) throw new InvalidOperationException("Mã không hợp lệ: " + value);
-            return value;
-        }
-
         private void ShowOpenDocuments()
         {
-            DataTable open = FgManualCombineService.ListOpen(Site);
-            if (open.Rows.Count == 0)
-            {
-                XtraMessageBox.Show("Không có phiếu ghép kiểu cũ nào còn mở.", "Phiếu kiểu cũ", MessageBoxButtons.OK, MessageBoxIcon.Information);
-                RefreshState();
-                return;
-            }
-            using (var dialog = new XtraForm { Text = "Phiếu ghép kiểu cũ còn mở (chỉ để hủy hoặc in lại tem)", Size = new Size(960, 420), StartPosition = FormStartPosition.CenterParent })
-            {
-                var grid = new DataGridView
-                {
-                    Dock = DockStyle.Fill, ReadOnly = true, AllowUserToAddRows = false, MultiSelect = false,
-                    SelectionMode = DataGridViewSelectionMode.FullRowSelect, AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.AllCells,
-                    DataSource = open
-                };
-                LocalizeOpenGrid(grid);
-                var bar = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 46, FlowDirection = FlowDirection.RightToLeft, Padding = new Padding(6) };
-                bar.Controls.Add(MakeButton("IN LẠI TEM", 130, (s, e) => Run(() =>
-                {
-                    DataRowView row = grid.CurrentRow == null ? null : grid.CurrentRow.DataBoundItem as DataRowView;
-                    if (row == null) return;
-                    PrintCombineLabel(Convert.ToInt64(row["FgLotCombineId"]), Convert.ToString(row["PartNo"]), Convert.ToString(row["LotChain"]));
-                })));
-                bar.Controls.Add(MakeButton("HỦY PHIẾU", 130, (s, e) => Run(() =>
-                {
-                    DataRowView row = grid.CurrentRow == null ? null : grid.CurrentRow.DataBoundItem as DataRowView;
-                    if (row == null) return;
-                    string reason = XtraInputBox.Show("Lý do hủy " + row["CombineNo"], "Hủy phiếu ghép", string.Empty);
-                    if (string.IsNullOrWhiteSpace(reason)) return;
-                    FgManualCombineService.Void(Convert.ToInt64(row["FgLotCombineId"]), reason.Trim());
-                    grid.DataSource = FgManualCombineService.ListOpen(Site);
-                    LocalizeOpenGrid(grid);
-                })));
-                var note = new Label
-                {
-                    Dock = DockStyle.Top, Height = 44, Padding = new Padding(8, 6, 8, 0),
-                    Text = "Đây là phiếu giữ chỗ kiểu cũ (migration 305); ghép mới không tạo phiếu này nữa. "
-                         + "HỦY PHIẾU để giải phóng thùng, IN LẠI TEM để in lại tem QR kiểu cũ."
-                };
-                dialog.Controls.Add(grid);
-                dialog.Controls.Add(note);
-                dialog.Controls.Add(bar);
-                dialog.ShowDialog(this);
-            }
+            XtraMessageBox.Show("Phiếu ghép LOT kiểu cũ đã được loại bỏ ở migration 380. Thao tác ghép mới phải đi qua chứng từ HU v3.",
+                "Phiếu ghép LOT", MessageBoxButtons.OK, MessageBoxIcon.Information);
             RefreshState();
         }
     }

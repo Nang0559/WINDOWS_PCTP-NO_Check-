@@ -454,18 +454,21 @@ namespace PCTP.Presentation.Presenters
                 _v.ShowInfo("Chọn (tích) các dòng LOT ghép cần in trong bảng THÔNG TIN LOT CẦN GHÉP trước.");
                 return;
             }
-            string site = PCTP.Shared.Common.AppSettingsSiteContext.Default.SiteCode;
-            bool printable = _c.RunWithLoadingSync(
-                () => PCTP.Modules.GiaoHangKhach.Services.TachLotPrintService.CheckMergeSelection(site,
-                    selectedRows.Select(x => new KeyValuePair<string, string>(x.MaHang ?? string.Empty, x.Lot ?? string.Empty))),
-                "Đang kiểm tra dữ liệu tem ghép LOT...");
-            if (!printable) return;
-
             DataTable picks = null;
-            bool loaded = _c.RunWithLoadingSync(
-                () => picks = PCTP.Modules.GiaoHangKhach.Services.FgDeliveryHuMergeService.LoadPicks(session.DeliverySessionId),
-                "Đang lập kế hoạch thùng ghép...");
+            bool loaded;
+            try
+            {
+                loaded = _c.RunWithLoadingSync(
+                    () => picks = PCTP.Modules.GiaoHangKhach.Services.FgDeliveryHuMergeService.LoadPicks(session.DeliverySessionId),
+                    "Đang lập kế hoạch thùng ghép...");
+            }
+            catch (NotSupportedException ex)
+            {
+                _v.ShowWarning("Chưa thể ghép LOT trong phiên này: migration 380 đã loại bỏ bộ lập kế hoạch HU giao hàng cũ, còn read model thay thế chưa được triển khai. Không có thay đổi kho nào được ghi. " + ex.Message);
+                return;
+            }
             if (!loaded) return;
+            string site = PCTP.Shared.Common.AppSettingsSiteContext.Default.SiteCode;
 
             IList<PCTP.Modules.GiaoHangKhach.Services.FgDeliveryLinePlan> plans = PCTP.Modules.GiaoHangKhach.Services.FgDeliveryHuPlanner.Build(
                 picks, selectedRows.Select(x => new KeyValuePair<string, string>(x.MaHang ?? string.Empty, x.Lot ?? string.Empty)));

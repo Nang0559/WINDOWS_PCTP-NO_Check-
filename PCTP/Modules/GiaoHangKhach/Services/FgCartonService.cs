@@ -32,14 +32,10 @@ namespace PCTP.Modules.GiaoHangKhach.Services
             return t.Rows.Count == 0 ? null : t.Rows[0];
         }
 
-        /// <summary>Dữ liệu in 11 cột (như GHEPLOT), QRCODE = QR thùng để quét giao theo thùng.</summary>
+        /// <summary>Dữ liệu in chuẩn FVN v3 lấy từ QR HU và nội dung/snapshot HU theo Site.</summary>
         public static DataTable LabelData(string site, IEnumerable<string> qrs)
         {
-            return Query("MES.usp_FVN_FgHU_LabelData", cmd =>
-            {
-                cmd.Parameters.AddWithValue("@SiteCode", site);
-                cmd.Parameters.AddWithValue("@QrList", string.Join(";", qrs));
-            });
+            return HuLabelData.ForCartons(site, qrs);
         }
 
         /// <summary>

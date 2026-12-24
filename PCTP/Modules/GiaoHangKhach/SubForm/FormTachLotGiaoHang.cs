@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Data;
 using System.Drawing;
@@ -419,7 +419,7 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
             if (parts.Count > HandlingUnitOperationService.MaxSplitParts)
                 throw new InvalidOperationException("Số HU đầu ra vượt giới hạn " + HandlingUnitOperationService.MaxSplitParts
                     + ". Hãy giảm số LOT lấy trong một lần tách hoặc chia thành nhiều đợt.");
-            string template = TachLotPrintService.IsYmvnPart(site, row.Source.ItemCode) ? "GHEPLOT_YMVN" : "GHEPLOT";
+            string template = PCTP.Shared.Labels.FvnLabelCatalog.CartonCode;
             HandlingUnitOperationDraft draft;
             try
             {
@@ -474,7 +474,7 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
                 return done;
             }
 
-            string template = TachLotPrintService.IsYmvnPart(site, row.Source.ItemCode) ? "GHEPLOT_YMVN" : "GHEPLOT";
+            string template = PCTP.Shared.Labels.FvnLabelCatalog.CartonCode;
             HandlingUnitOperationDraft draft = HandlingUnitOperationService.DraftSplit(
                 site, row.HuQr, parts.Select(p => (decimal)p).ToList(), "Giao thiếu thùng: tách thùng khi giao hàng",
                 row.SplitKey, template, LabelLayoutStore.GetVersion(template));
@@ -543,7 +543,7 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
             try
             {
                 bool previewed = false;
-                using (XtraReport report = BuildReport(site, BuildLines(data), data))
+                using (XtraReport report = LabelReportService.CreateReport(PCTP.Shared.Labels.FvnLabelCatalog.Carton, data))
                 {
                     var tool = new ReportPrintTool(report);
                     tool.PrintingSystem.EndPrint += (s, e) => previewed = true;
@@ -575,39 +575,15 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
         {
             string site = AppSettingsSiteContext.Default.SiteCode;
             DataTable data = FgCartonService.LabelData(site, qrs);
-            var lines = new List<TachLotLine>();
-            int stt = 0;
-            foreach (DataRow r in data.Rows)
-                lines.Add(new TachLotLine
-                {
-                    Stt = ++stt,
-                    PartNo = Convert.ToString(r["ItemCode"]),
-                    LotFull = Convert.ToString(r["ItemLotCode"]),
-                    Qty = Convert.ToInt32(Convert.ToDecimal(r["Quantity9"])),
-                    SourceLotNo = string.Empty,
-                    SourceQty = 0
-                });
             PrintHandlingUnitLabels(site, qrs, data, "tách thùng thật");
-            return lines.Count;
+            return data.Rows.Count;
         }
 
         private void PrintCartonLabels(string site, IList<string> qrs, string what)
         {
             DataTable data = FgCartonService.LabelData(site, qrs);
-            var lines = new List<TachLotLine>();
-            int stt = 0;
-            foreach (DataRow r in data.Rows)
-                lines.Add(new TachLotLine
-                {
-                    Stt = ++stt,
-                    PartNo = Convert.ToString(r["ItemCode"]),
-                    LotFull = Convert.ToString(r["ItemLotCode"]),
-                    Qty = Convert.ToInt32(Convert.ToDecimal(r["Quantity9"])),
-                    SourceLotNo = string.Empty,
-                    SourceQty = 0
-                });
             PrintHandlingUnitLabels(site, qrs, data, what);
-            SetStatus("Đã xử lý " + lines.Count + " tem thùng (" + what + ").", false);
+            SetStatus("Đã xử lý " + data.Rows.Count + " tem thùng (" + what + ").", false);
         }
 
         private void PrintReprint()
@@ -623,15 +599,14 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
         private static void PrintHandlingUnitLabels(string site, IList<string> qrs, DataTable data, string purposeText)
         {
             if (data == null || data.Rows.Count == 0) throw new InvalidOperationException("Không có dữ liệu tem HU để in.");
-            if (!data.Columns.Contains("QRCODE")) throw new InvalidOperationException("Dataset tem HU thiếu cột QRCODE.");
-            bool ymvn = TachLotPrintService.IsYmvnPart(site, Convert.ToString(data.Rows[0]["ItemCode"]));
-            string templateCode = ymvn ? "GHEPLOT_YMVN" : "GHEPLOT";
+            if (!data.Columns.Contains(PCTP.Shared.Labels.FvnLabelPrintTable.ColQrPayload)) throw new InvalidOperationException("Dataset tem HU thiếu cột QrPayload.");
+            string templateCode = PCTP.Shared.Labels.FvnLabelCatalog.CartonCode;
 
             var rows = new List<Tuple<string, long?, bool>>();
             bool hasPriorPrint = false;
             foreach (DataRow row in data.Rows)
             {
-                string qr = Convert.ToString(row["QRCODE"]);
+                string qr = Convert.ToString(row[PCTP.Shared.Labels.FvnLabelPrintTable.ColQrPayload]);
                 if (string.IsNullOrWhiteSpace(qr)) throw new InvalidOperationException("Dataset có dòng thiếu QR HU.");
                 DataTable history = HandlingUnitLabelService.LabelPrintHistory(qr);
                 long? prior = null;
@@ -682,7 +657,7 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
                     printIds.Add(Convert.ToInt64(request.Rows[0]["LabelPrintId"], CultureInfo.InvariantCulture));
                 }
 
-                using (XtraReport report = BuildReport(site, BuildLines(data), data))
+                using (XtraReport report = LabelReportService.CreateReport(PCTP.Shared.Labels.FvnLabelCatalog.Carton, data))
                 {
                     bool printed = false;
                     var tool = new ReportPrintTool(report);
@@ -705,23 +680,6 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
             }
         }
 
-        private static List<TachLotLine> BuildLines(DataTable data)
-        {
-            var lines = new List<TachLotLine>();
-            int stt = 0;
-            foreach (DataRow row in data.Rows)
-                lines.Add(new TachLotLine
-                {
-                    Stt = ++stt,
-                    PartNo = Convert.ToString(row["ItemCode"]),
-                    LotFull = Convert.ToString(row["ItemLotCode"]),
-                    Qty = Convert.ToInt32(Convert.ToDecimal(row["Quantity9"])),
-                    SourceLotNo = string.Empty,
-                    SourceQty = 0
-                });
-            return lines;
-        }
-
         private static void CompleteHuPrints(IEnumerable<long> ids, string status, string printer, string workstation, string failure)
         {
             foreach (long id in ids)
@@ -729,44 +687,6 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
         }
 
         /// <summary>Khách YMVN: mẫu GHEPLOT_YMVN, Gear điền vào cột Model (giống FormGhepLotThuCong); khách khác: mẫu GHEPLOT.</summary>
-        private static XtraReport BuildReport(string site, IList<TachLotLine> lines, DataTable data)
-        {
-            // Thùng ghép nhiều LOT: ItemLotCode là chuỗi "LOT-SL,LOT-SL" (migration 311) -> dùng bộ dựng tem ghép (đọc Gear từ chuỗi).
-            int chained = data.Rows.Cast<DataRow>().Count(r => Convert.ToString(r["ItemLotCode"]).IndexOf(',') >= 0);
-            if (chained > 0)
-            {
-                if (chained != data.Rows.Count)
-                    throw new InvalidOperationException("Không in chung tem thùng nhiều LOT với tem thùng một LOT. Hãy in riêng.");
-                return TachLotPrintService.BuildMergeLabelReport(site, data);
-            }
-            var ymvn = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
-            int ymvnCount = 0;
-            foreach (TachLotLine l in lines)
-            {
-                bool flag;
-                if (!ymvn.TryGetValue(l.PartNo, out flag)) { flag = TachLotPrintService.IsYmvnPart(site, l.PartNo); ymvn[l.PartNo] = flag; }
-                if (flag) ymvnCount++;
-            }
-            if (ymvnCount == 0) return LabelReportService.CreateReport("GHEPLOT", data);
-            if (ymvnCount != lines.Count)
-                throw new InvalidOperationException("Các tem đang lẫn hàng YMVN (có Gear) và hàng khách khác. Hãy in riêng từng loại.");
-            if (!data.Columns.Contains("Model") || !data.Columns.Contains("ItemLotCode"))
-                throw new InvalidOperationException("Dữ liệu in thiếu cột Model/ItemLotCode nên không điền được Gear.");
-
-            foreach (DataRow row in data.Rows)
-            {
-                string lotFull = Convert.ToString(row["ItemLotCode"]).Trim();
-                string lotBase = lotFull.Length > 4 ? lotFull.Substring(0, lotFull.Length - 4) : lotFull;
-                string gearPart = PCTP.Common.LotNoLayoutAmbient.GetGearCode(lotBase);
-                int gearCode;
-                if (gearPart.Length != 1 || !char.IsDigit(gearPart[0]))
-                    throw new InvalidOperationException("Không đọc được mã Gear từ LOT '" + lotBase + "'.");
-                gearCode = gearPart[0] - '0';
-                row["Model"] = TachLotPrintService.GearName(gearCode);
-            }
-            return LabelReportService.CreateReport("GHEPLOT_YMVN", data);
-        }
-
         private void OpenLifecycle()
         {
             string site = AppSettingsSiteContext.Default.SiteCode;

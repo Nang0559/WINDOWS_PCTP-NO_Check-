@@ -271,17 +271,18 @@ namespace PCTP.Modules.MesPlanning.UI
             {
                 var table = new DataTable();
                 using (var cn = new SqlConnection(_connectionString))
-                using (var cmd = new SqlCommand(@"SELECT v.*, m.MergedLotCode, m.LotListText
-                    FROM MES.vw_FVN_HandlingUnitLabel v
-                    OUTER APPLY MES.ufn_FVN_HandlingUnitLabelMerge(v.HandlingUnitId) m
-                    WHERE v.HandlingUnitId=@HandlingUnitId;", cn))
+                using (var cmd = new SqlCommand(@"SELECT QrPayload
+                    FROM MES.vw_FVN_HandlingUnitLabel
+                    WHERE HandlingUnitId=@HandlingUnitId AND SiteCode=@SiteCode;", cn))
                 {
                     cmd.Parameters.Add("@HandlingUnitId", SqlDbType.BigInt).Value = _activeHandlingUnitId.Value;
+                    cmd.Parameters.Add("@SiteCode", SqlDbType.NVarChar, 30).Value = _site;
                     new SqlDataAdapter(cmd).Fill(table);
                 }
                 if (table.Rows.Count == 0) throw new InvalidOperationException("Không tìm thấy dữ liệu tem thùng.");
 
                 string qr = Convert.ToString(table.Rows[0]["QrPayload"], CultureInfo.InvariantCulture);
+                table = PCTP.Modules.GiaoHangKhach.Services.HuLabelData.ForCartons(_site, new[] { qr });
                 DataTable history = HandlingUnitLabelService.LabelPrintHistory(qr);
                 long? replaces = null;
                 if (history.Columns.Contains("LabelPrintId") && history.Columns.Contains("PrintStatus"))
@@ -320,13 +321,13 @@ namespace PCTP.Modules.MesPlanning.UI
 
                 DataTable request = HandlingUnitLabelService.RequestLabelPrint(
                     qr, reprint ? "REPRINT" : "ORIGINAL", reason, disposition, replaces,
-                    "FG_HU_CARTON", LabelLayoutStore.GetVersion("FG_HU_CARTON"), 1,
+                    FvnLabelCatalog.CartonCode, LabelLayoutStore.GetVersion(FvnLabelCatalog.CartonCode), 1,
                     "FG-HU-" + _activeHandlingUnitId.Value.ToString(CultureInfo.InvariantCulture) + "-" + Guid.NewGuid().ToString("N"));
                 if (request.Rows.Count != 1) throw new InvalidOperationException("Không nhận được mã yêu cầu in tem.");
                 printId = Convert.ToInt64(request.Rows[0]["LabelPrintId"], CultureInfo.InvariantCulture);
 
                 bool printed = false;
-                using (var report = LabelReportService.CreateReport("FG_HU_CARTON", table))
+                using (var report = LabelReportService.CreateReport(FvnLabelCatalog.Carton, table))
                 {
                     var tool = new ReportPrintTool(report);
                     tool.PrintingSystem.EndPrint += (s, e) => printed = true;

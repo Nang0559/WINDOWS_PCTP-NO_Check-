@@ -1,4 +1,4 @@
-﻿using PCTP.ClassSQL;
+using PCTP.ClassSQL;
 using PCTP.Domain.Entities;
 using PCTP.Domain.Interfaces;
 using PCTP.Infrastructure.Security;
@@ -69,35 +69,17 @@ namespace PCTP.Infrastructure.Repositories
         }
 
         // ── Ghép lot ─────────────────────────────────────────────────
+        [Obsolete("Các thủ tục in ghép LOT legacy đã bị loại bỏ ở migration 380; dùng dữ liệu HU và FvnLabelPrintTable.")]
         public void XoaVaInsertTmpLotGhep(IEnumerable<GhepLotItem> items, string machineName)
         {
-            if (string.IsNullOrWhiteSpace(machineName))
-                throw new ArgumentException("machineName không được rỗng.", nameof(machineName));
-
-            // dbo.usp_FVN_Delivery_StageGhepLotPrint (migration 171): thay toàn bộ dòng của (Site, Máy) trong một transaction.
-            var table = new DataTable();
-            table.Columns.Add("PartNo", typeof(string));
-            table.Columns.Add("LotChain", typeof(string));
-            foreach (var item in items)
-                table.Rows.Add((item.MaHang ?? "").Trim(), (item.Lot ?? "").Trim());
-
-            ExecuteStoredProcedure(
-                "dbo.usp_FVN_Delivery_StageGhepLotPrint",
-                new SqlParameter("@SiteCode", SqlDbType.NVarChar, 30) { Value = AppSettingsSiteContext.Default.SiteCode },
-                new SqlParameter("@MachineName", SqlDbType.NVarChar, 50) { Value = machineName.Trim() },
-                new SqlParameter("@Lines", SqlDbType.Structured) { TypeName = "dbo.FVN_GhepLotPrintLineType", Value = table },
-                new SqlParameter("@Actor", SqlDbType.NVarChar, 100) { Value = (object)AuthorizationGuard.ActorCode ?? DBNull.Value });
+            throw new NotSupportedException("Đường staging/report ghép LOT legacy đã bị loại bỏ ở migration 380.");
         }
 
+        [Obsolete("Các thủ tục in ghép LOT legacy đã bị loại bỏ ở migration 380; dùng dữ liệu HU và FvnLabelPrintTable.")]
         public DataTable GetGhepLotPrint(string machineName)
         {
-            DataSet ds = Db.ExecuteStoredProcedureDataSet(
-                "dbo.usp_FVN_Report_MergeLotLabel",
-                new SqlParameter("@SiteCode", SqlDbType.NVarChar, 30) { Value = AppSettingsSiteContext.Default.SiteCode },
-                new SqlParameter("@MachineName", SqlDbType.NVarChar, 50) { Value = (machineName ?? "").Trim() });
-            return ds != null && ds.Tables.Count > 0 ? ds.Tables[0] : new DataTable();
+            throw new NotSupportedException("Đường staging/report ghép LOT legacy đã bị loại bỏ ở migration 380.");
         }
-
         // ── Tên máy bắn QR ───────────────────────────────────────────
         public string GetTenMayBanQR()
         {
