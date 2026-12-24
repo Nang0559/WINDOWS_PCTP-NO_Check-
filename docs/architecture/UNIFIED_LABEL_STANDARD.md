@@ -341,3 +341,9 @@ Phân quyền cấp tem/split/merge/void/history; audit actor, client/workstatio
 ## 16. Quy tắc tài liệu
 
 Tài liệu này là chuẩn duy nhất có thẩm quyền cho FVN Label Standard. QR sử dụng tiền tố `FVN|`; schema là `FVN`, version là số nguyên `3`. `docs/TEM_STANDARD.md` là trang điều hướng tới tài liệu này. `FVN Label Service` là dịch vụ phân giải dùng chung, không đồng nghĩa với PCTP. Tài liệu lifecycle chỉ mô tả chi tiết triển khai HU/service và không được định nghĩa QR/LabelId khác. Các tài liệu lịch sử, kế hoạch cũ, catalogue prefix cũ và tài liệu cutover tương thích đã bị loại khỏi bộ tài liệu chuẩn để tránh áp dụng nhầm.
+
+## Phụ lục: tem tham chiếu FVN3R (ngoại lệ của quy định `contents`)
+
+- Phạm vi: tem CARTON. COMPONENT (`FVN3R|`) khi tách/ghép không biểu diễn gọn được bằng FVN3C|; FG (`FVN3RF|`) và WIP (`FVN3RW|`) khi JSON vượt 850 ký tự. PALLET không có đường lui.
+- Chuỗi QR: tiền tố + LabelId. LOT, Quantity, Uom đọc từ `MES.vw_FVN_HandlingUnitLabelContent` (bản chụp lúc in; chưa in thì nội dung hiện tại); không giải mã offline được.
+- Consumer phải tra CSDL. Luồng phát hành/nhận tem PO không chấp nhận FVN3R.

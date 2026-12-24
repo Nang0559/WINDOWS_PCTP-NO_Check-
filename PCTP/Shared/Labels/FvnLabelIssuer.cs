@@ -66,6 +66,12 @@ namespace PCTP.Shared.Labels
                 snapshot.UseReference = !probe.StartsWith(FvnLabelCodec.CompactComponentPrefix, StringComparison.Ordinal)
                     || probe.Length > CompactQrMaxLength;
             }
+            else if (labelType == FvnLabelCodec.TypeCarton)
+            {
+                // Đã qua TryValidate, nên Encode chỉ còn có thể lỗi vì QR vượt MaxQrLength.
+                try { FvnLabelCodec.Encode(snapshot); }
+                catch (ArgumentException) { snapshot.UseReference = true; }
+            }
 
             string labelId = allocator.Allocate(snapshot.Site, labelCategory, labelType, idempotencyKey.Trim(), actorCode.Trim());
             if (!FvnLabelCodec.IsValidLabelId(labelId))

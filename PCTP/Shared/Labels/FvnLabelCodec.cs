@@ -75,14 +75,37 @@ namespace PCTP.Shared.Labels
         public const string Schema = "FVN";
         /// <summary>Tem tham chiếu linh kiện: FVN3R|LabelId. Không giải mã offline được; tra nội dung trong DB.</summary>
         public const string ReferencePrefix = "FVN3R|";
+        /// <summary>Tem tham chiếu thành phẩm / bán thành phẩm, dùng khi JSON vượt <see cref="MaxQrLength"/>.</summary>
+        public const string FgReferencePrefix = "FVN3RF|";
+        public const string WipReferencePrefix = "FVN3RW|";
 
         public static bool TryParseReference(string raw, out string labelId)
         {
+            string category;
+            return TryParseReference(raw, out labelId, out category);
+        }
+
+        public static bool TryParseReference(string raw, out string labelId, out string labelCategory)
+        {
             string text = (raw ?? string.Empty).Trim();
-            labelId = text.StartsWith(ReferencePrefix, StringComparison.Ordinal) ? text.Substring(ReferencePrefix.Length) : null;
-            if (IsValidLabelId(labelId)) return true;
+            foreach (string category in new[] { CategoryComponent, CategoryFg, CategoryWip })
+            {
+                string prefix = ReferencePrefixFor(category);
+                if (!text.StartsWith(prefix, StringComparison.Ordinal)) continue;
+                labelId = text.Substring(prefix.Length);
+                labelCategory = category;
+                if (IsValidLabelId(labelId)) return true;
+                break;
+            }
             labelId = null;
+            labelCategory = null;
             return false;
+        }
+
+        public static string ReferencePrefixFor(string labelCategory)
+        {
+            return labelCategory == CategoryFg ? FgReferencePrefix
+                : labelCategory == CategoryWip ? WipReferencePrefix : ReferencePrefix;
         }
 
         public static bool IsReference(string raw) { string id; return TryParseReference(raw, out id); }
@@ -124,9 +147,9 @@ namespace PCTP.Shared.Labels
 
             if (s.UseReference)
             {
-                if (s.LabelCategory != CategoryComponent || s.LabelType != TypeCarton)
-                    throw new ArgumentException("QR tham chiếu chỉ dùng cho tem linh kiện CARTON.", "s");
-                return ReferencePrefix + s.LabelId;
+                if (s.LabelType != TypeCarton)
+                    throw new ArgumentException("QR tham chiếu chỉ dùng cho tem CARTON.", "s");
+                return ReferencePrefixFor(s.LabelCategory) + s.LabelId;
             }
 
             if (CanEncodeCompactComponent(s))
@@ -191,7 +214,8 @@ namespace PCTP.Shared.Labels
             string text = (raw ?? string.Empty).Trim();
             if (text.Length == 0) { error = "QR trống."; return false; }
             if (text.Length > MaxQrLength) { error = "QR vượt quá " + MaxQrLength + " ký tự."; return false; }
-            if (text.StartsWith(ReferencePrefix, StringComparison.Ordinal))
+            if (text.StartsWith(ReferencePrefix, StringComparison.Ordinal) || text.StartsWith(FgReferencePrefix, StringComparison.Ordinal)
+                || text.StartsWith(WipReferencePrefix, StringComparison.Ordinal))
             { error = "QR tham chiếu FVN3R chỉ mang LabelId; phải tra nội dung trong cơ sở dữ liệu."; return false; }
             if (text.StartsWith(CompactComponentPrefix, StringComparison.Ordinal))
                 return TryDecodeCompactComponent(text, out snapshot, out error);

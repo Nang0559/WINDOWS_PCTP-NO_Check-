@@ -46,6 +46,20 @@ namespace PCTP.QC.Tests
         }
 
         [Theory]
+        [InlineData("FG", "FVN3RF|")]
+        [InlineData("WIP", "FVN3RW|")]
+        public void Over850_FallsBackToTypedReference(string category, string prefix)
+        {
+            var lines = new FvnLabelContent[20];
+            for (int i = 0; i < lines.Length; i++) lines[i] = new FvnLabelContent("LOT-" + i.ToString("D16"), 5, "PCS");
+            var label = FvnLabelIssuer.Issue(new Allocator(), "HN", category, FvnLabelCodec.TypeCarton, "P-1", lines, "k", "me");
+            Assert.StartsWith(prefix, label.QrText);
+            string id, parsed;
+            Assert.True(FvnLabelCodec.TryParseReference(label.QrText, out id, out parsed));
+            Assert.Equal(category, parsed);
+        }
+
+        [Theory]
         [InlineData(49, "FVN3C|", 120)]
         [InlineData(50, "FVN3R|", 42)]
         public void LengthBoundary(int lotLength, string prefix, int length)

@@ -181,7 +181,7 @@ namespace PCTP.Shared.Labels
             // the resolved QR/LabelId remains the canonical identity used below.
             if (!raw.StartsWith(FvnLabelCodec.Prefix, StringComparison.Ordinal) &&
                 !raw.StartsWith(FvnLabelCodec.CompactComponentPrefix, StringComparison.Ordinal) &&
-                !FvnLabelCodec.IsValidLabelId(raw))
+                !FvnLabelCodec.IsReference(raw) && !FvnLabelCodec.IsValidLabelId(raw))
             {
                 string resolvedQr;
                 try { resolvedQr = ResolveHumanLookup(raw); }
@@ -214,7 +214,7 @@ namespace PCTP.Shared.Labels
             {
                 _lastValidLabelId = referenceId;
                 _lastValidQr = raw;
-                _txtOfflineSummary.Text = "Tem tham chiếu FVN3R: LOT/SL chỉ có trong CSDL.\r\nBấm \"Resolve Online\" hoặc xem trước tem.";
+                _txtOfflineSummary.Text = "Tem tham chiếu: LOT/SL chỉ có trong CSDL.\r\nBấm \"Resolve Online\" hoặc xem trước tem.";
                 _txtJson.Text = string.Empty;
                 _gridContents.DataSource = null;
                 SetStatus("Tem tham chiếu hợp lệ về định dạng: " + referenceId, false);
@@ -391,11 +391,11 @@ ORDER BY hu.HandlingUnitId DESC;", cn))
         {
             const string sql = @"
 SELECT h.QrPayload, h.LabelId, h.SiteCode, MAX(c.PartNo) AS PartNo,
-       (SELECT c2.InternalLotNo + NCHAR(9) + CONVERT(nvarchar(40), c2.PackedQty) + NCHAR(9) + ISNULL(c2.Uom, ip.UnitMeas) + NCHAR(10)
-        FROM MES.FVN_HandlingUnitContent c2
+       (SELECT c2.LotNo + NCHAR(9) + CONVERT(nvarchar(40), c2.Quantity) + NCHAR(9) + ISNULL(c2.Uom, ip.UnitMeas) + NCHAR(10)
+        FROM MES.vw_FVN_HandlingUnitLabelContent c2
         LEFT JOIN IFS.FVN_InventoryPart ip ON ip.SiteCode = h.SiteCode AND ip.PartNo = c2.PartNo
         WHERE c2.HandlingUnitId = h.HandlingUnitId
-        ORDER BY c2.HandlingUnitContentId
+        ORDER BY c2.LotNo
         FOR XML PATH(''), TYPE).value('.', 'nvarchar(max)') AS ContentLines
 FROM MES.FVN_HandlingUnit h
 JOIN MES.FVN_HandlingUnitContent c ON c.HandlingUnitId = h.HandlingUnitId

@@ -39,9 +39,12 @@ namespace PCTP.Shared.Labels
         {
             if (!string.Equals(Text(r, "LabelId"), labelId, StringComparison.Ordinal))
                 throw new InvalidOperationException("LabelId của HU khác LabelId trong QR tham chiếu; không in.");
+            string parsedId, category;
+            if (!FvnLabelCodec.TryParseReference(Text(r, QrColumn), out parsedId, out category))
+                throw new InvalidOperationException("Dòng tem tham chiếu thiếu QrPayload hợp lệ.");
             var s = new FvnLabelSnapshot
             {
-                LabelId = labelId, LabelCategory = FvnLabelCodec.CategoryComponent, LabelType = FvnLabelCodec.TypeCarton, UseReference = true,
+                LabelId = labelId, LabelCategory = category, LabelType = FvnLabelCodec.TypeCarton, UseReference = true,
                 PartNo = Text(r, "PartNo"), Site = Text(r, "SiteCode")
             };
             foreach (string line in Text(r, "ContentLines").Split(new[] { '\n' }, StringSplitOptions.RemoveEmptyEntries))

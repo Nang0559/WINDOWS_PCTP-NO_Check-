@@ -154,7 +154,10 @@ namespace PCTP.Shared
             bool raw = string.Equals(lotType, "RAW", StringComparison.OrdinalIgnoreCase);
             bool ok = decoded && ((fg && snapshot.LabelCategory == FvnLabelCodec.CategoryFg)
                                || (raw && snapshot.LabelCategory == FvnLabelCodec.CategoryComponent));
-            if (ok || (raw && FvnLabelCodec.IsReference(qr))) return;
+            string referenceId, referenceCategory;
+            if (FvnLabelCodec.TryParseReference(qr, out referenceId, out referenceCategory))
+                ok = (fg && referenceCategory == FvnLabelCodec.CategoryFg) || (raw && referenceCategory == FvnLabelCodec.CategoryComponent);
+            if (ok) return;
             HuDomainProfile need = fg ? Fg : Comp;
             throw new InvalidOperationException("QR " + (qr ?? string.Empty).Trim() + " không khớp loại LOT " + lotType + ": thùng " + need.Title
                 + " chỉ dùng " + need.QrHint + ". Kiểm tra đúng menu \"" + need.GroupText + "\".");
