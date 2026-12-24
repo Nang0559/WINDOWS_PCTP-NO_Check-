@@ -223,3 +223,16 @@ Chạy trên DB test, nhập `PASS` hoặc `FAIL` sau mỗi ca. Script chỉ đ�
 | Trước tiên backup DB test, chạy 403, xác minh schema, rồi chạy lại 402. | 402 chỉ được chạy sau khi object/column prerequisites đúng. | Không chạy 337 lần nữa; không ghi thêm migration ledger; 403/402 chạy bằng batch-aware runner. |
 
 Thứ tự: **backup đã xác minh → `403_MES_RepairProductionPlanProductPartSourceDrift.sql` → kiểm tra metadata cột/default/check → chạy lại `402_MES_ManualDemandRequestIssueGuards.sql`**. Nếu 403 báo cột đã tồn tại nhưng định nghĩa khác, dừng và xử lý drift thủ công sau khi kiểm tra dữ liệu. Không đụng migrations 386–394, migration 337, KhoCore/ReceiptComplete, QR adapter hoặc unique key.
+## QR legacy parameter boundary — 2026-12-24
+
+### Decision Log
+
+| Vấn đề / phương án | Quyết định | Lý do và đánh đổi | Rủi ro / bước kiểm soát DBA |
+|---|---|---|---|
+| Tám thao tác legacy có chín lời gọi `LegacySqlHuQrParameterGuard` (resolve issue có hai caller). C# codec hỗ trợ QR v3 tới 850 ký tự; QR thực tế được nêu 270–315 ký tự. | Giữ `MaxLength=120`, giữ guard ở mọi caller, không bind payload quá giới hạn. | Chặn trước SQL tránh cắt QR hoặc tra cứu sai HU. Payload v3 dài hiện không dùng được trong các thao tác legacy PART/WIP/voucher/NG-return; đây là giới hạn tương thích được chấp nhận. | QA xác nhận 120 được nhận và 121 bị từ chối trước DB; không chạy write trên DB thật. |
+| SP nguồn 186/192/196 và 310 dùng `nvarchar(120)`; migration 377 có dynamic widening các tham số QR liên quan lên `nvarchar(850)`. | Không tạo forward migration: chữ ký SQL rộng hơn caller C# nên không gây truncation cho caller này. Giữ nguyên lịch sử 377. | Thu hẹp SP sẽ có thể phá caller SQL khác; mở C# lên 850 sẽ trái quyết định kiến trúc và làm thay đổi contract vận hành. Verifier read-only đo SQL signature, không quyết định app guard. | DBA chỉ chạy verifier SELECT trên DB test để ghi nhận width thực tế. Không sửa/replay migration đã áp và không đổi SP trực tiếp. |
+| Cân nhắc compact/reference token ≤120 hoặc map riêng qua `LabelId`. | Không chuyển đổi ở DTO/caller; hoãn luồng LabelId. | Compact `FVN3C|` có thể ngắn với dữ liệu ngắn nhưng không đảm bảo ≤120 ở mọi Site/Part/LOT/UOM hợp lệ. Các SP hiện resolve chính xác `QrPayload`, không nhận LabelId; token cần SQL contract riêng bảo toàn Site, category, lifecycle, FIFO, idempotency và transaction. | Thay đổi sau này cần thiết kế/kiểm thử riêng và phê duyệt DBA; không đụng QR/LabelId core hoặc uniqueness. |
+
+Evidence inventory and the withdrawn historical proposal are in `docs/sql-audit/PATCH_PROPOSALS.md`; live widths can be checked with the SELECT-only `docs/sql-audit/Verify_HuQrProcedureParameterWidths_READONLY.sql`.
+
+\r\n

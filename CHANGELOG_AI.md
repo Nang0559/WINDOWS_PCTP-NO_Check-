@@ -592,3 +592,11 @@ Build lệnh chuẩn `dotnet build .\PCTP\PCTP.Net10.csproj -c Release` compile 
 - Added focused contract checks for form routes, topic/manifest/PNG coverage and every Help Markdown image reference. Added three help articles and `MENU_AUDIT_OVERNIGHT.md` with one checkpoint row per requested menu item and SQL/runtime WARN boundaries.
 - No SQL/migration, secret/config, KhoCore/ReceiptComplete, QR/LabelId, or 402–404 guard changes. DB-dependent menu behavior is marked WARN because no isolated DB fixture was available.
 - Validation: isolated app Release (`bin-menuaudit-final`) 0 errors (MSB3539/DX1000 warnings); HelpCapture Release build 0 errors/0 warnings; QC test project compile 0 errors (20 existing warnings). Offline capture completed 28/28, 0 skipped; `-CheckCoverage` passed. Focused VSTest with a 30s hang watchdog produced no test output after discovery and was stopped at ~40s; runtime remains BLOCKED, no tests claimed passing. `git diff --check` passed.
+## 2026-12-24 — Keep 120-character legacy HU QR caller boundary
+
+- Audited eight logical operations and nine guard call expressions across PART issue, WIP consume, voucher and NG-return services. Kept `LegacySqlHuQrParameterGuard.MaxLength=120` and corrected its error text to describe the current boundary without implying a pending widening patch.
+- Compared source signatures from migrations 186/192/196/310 with migration 377: 377 widens matching SQL QR parameters to 850, a safe SQL superset for C# callers capped at 120. No forward migration is needed; prior proposal P-001 is marked superseded. The SQL verifier remains SELECT-only and checks deployed SQL signature widths.
+- Recorded the v3 tradeoff: 270–315-character payloads are rejected by these legacy operations. Compact QR is not guaranteed to fit all supported field values; LabelId is not accepted by current operation SPs and would need a separate guarded SQL contract. No QR/LabelId, `@PalletQr`/`PalletQr`, `UQ_FVN_HandlingUnit_Qr`, 337/386–394/402–404, KhoCore or ReceiptComplete changes; no DB writes.
+- Updated `MENU_AUDIT_OVERNIGHT.md`, `MES_PRODUCTION_PART_REVIEW.md` and `docs/sql-audit/PATCH_PROPOSALS.md` with the decision and evidence.
+
+\r\n

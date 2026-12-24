@@ -3,10 +3,10 @@ using System;
 namespace PCTP.Shared.Labels
 {
     /// <summary>
-    /// Guards calls to legacy MES procedures whose @HandlingUnitQrPayload parameter
-    /// is still nvarchar(120). The HU v3 codec supports longer payloads; this guard
-    /// prevents SQL parameter truncation until a reviewed forward migration widens
-    /// those procedure contracts.
+    /// Preserves the application contract for legacy MES operations at 120 characters.
+    /// Some SQL procedure signatures may be wider after migration 377, but callers keep
+    /// this cap until an explicit LabelId/reference-based operation contract is approved.
+    /// Rejects longer HU v3 payloads before parameter binding instead of truncating them.
     /// </summary>
     public static class LegacySqlHuQrParameterGuard
     {
@@ -20,7 +20,7 @@ namespace PCTP.Shared.Labels
                 throw new ArgumentException(
                     "QR thùng dài " + qrPayload.Length + " ký tự nhưng " + procedureName +
                     " chỉ nhận @HandlingUnitQrPayload nvarchar(" + MaxLength +
-                    "). Dừng trước khi gọi SQL để tránh cắt QR; cần DBA triển khai patch mở rộng tham số đã được duyệt.",
+                    "). Dừng trước khi gọi SQL để tránh cắt QR; thao tác legacy hiện chỉ hỗ trợ tối đa 120 ký tự.",
                     nameof(qrPayload));
             }
 
