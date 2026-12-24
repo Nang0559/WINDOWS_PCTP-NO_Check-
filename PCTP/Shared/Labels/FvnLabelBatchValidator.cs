@@ -20,7 +20,7 @@ namespace PCTP.Shared.Labels
                     : Convert.ToString(row[HandlingUnitLabelData.QrColumn]).Trim();
                 FvnLabelSnapshot snapshot;
                 string error;
-                if (!FvnLabelCodec.TryDecode(qr, out snapshot, out error))
+                if (!FvnLabelCodec.IsReference(qr) && !FvnLabelCodec.TryDecode(qr, out snapshot, out error))
                     throw new InvalidOperationException("Từ chối in tem không hợp lệ theo FVN v3: " + error);
             }
         }

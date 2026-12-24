@@ -32,9 +32,9 @@ namespace PCTP.Shared.Labels
 
         private FvnLabelPrintModel() { }
 
-        public static FvnLabelPrintModel FromSnapshot(FvnLabelSnapshot s)
+        public static FvnLabelPrintModel FromSnapshot(FvnLabelSnapshot s, string originalQr = null)
         {
-            string qr = FvnLabelCodec.Encode(s); // ném ArgumentException nếu snapshot sai contract
+            string qr = originalQr ?? FvnLabelCodec.Encode(s); // ném ArgumentException nếu snapshot sai contract
             var lines = new List<FvnLabelPrintLine>(s.Contents.Count);
             foreach (var c in s.Contents)
                 lines.Add(new FvnLabelPrintLine { LotNo = c.LotNo, QuantityText = FormatQuantity(c.Quantity) + " " + c.Uom });
@@ -69,6 +69,12 @@ namespace PCTP.Shared.Labels
         /// </summary>
         public bool MatchesQr(out string error)
         {
+            string referenceId;
+            if (FvnLabelCodec.TryParseReference(QrText, out referenceId))
+            {
+                error = referenceId == LabelId ? null : "LabelId in không khớp QR.";
+                return error == null;
+            }
             FvnLabelSnapshot s;
             if (!FvnLabelCodec.TryDecode(QrText, out s, out error)) return false;
             if (Title != "FVN - " + s.LabelType) { error = "Tiêu đề tem không khớp labelType trong QR."; return false; }

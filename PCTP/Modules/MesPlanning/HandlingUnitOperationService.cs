@@ -469,8 +469,9 @@ ORDER BY OperationId;",
         /// <summary>LotNo từ CSDL, Uom từ snapshot QR v3 của thùng nguồn (QR không đúng chuẩn FVN v3 bị từ chối, không đoán đơn vị).</summary>
         private static void AttachLotIdentity(Source source)
         {
-            PCTP.Shared.Labels.FvnLabelSnapshot snapshot; string error;
-            if (!PCTP.Shared.Labels.FvnLabelCodec.TryDecode(source.Qr, out snapshot, out error))
+            PCTP.Shared.Labels.FvnLabelSnapshot snapshot = null; string error = null;
+            bool reference = PCTP.Shared.Labels.FvnLabelCodec.IsReference(source.Qr);
+            if (!reference && !PCTP.Shared.Labels.FvnLabelCodec.TryDecode(source.Qr, out snapshot, out error))
                 throw new InvalidOperationException("QR thùng nguồn không theo chuẩn FVN v3: " + error);
             DataTable lots = QueryText("SELECT MaterialLotId,LotNo FROM MES.FVN_MaterialLot WHERE MaterialLotId IN (" +
                 string.Join(",", source.Lines.Select(l => l.MaterialLotId.ToString(CultureInfo.InvariantCulture))) + ")", cmd => { });
@@ -478,6 +479,18 @@ ORDER BY OperationId;",
             {
                 DataRow row = lots.Rows.Cast<DataRow>().FirstOrDefault(r => Convert.ToInt64(r["MaterialLotId"], CultureInfo.InvariantCulture) == l.MaterialLotId);
                 l.LotNo = row == null ? string.Empty : Text(row, "LotNo");
+                if (reference)
+                {
+                    DataTable uom = QueryText("SELECT TOP(1) ISNULL(c.Uom,ip.UnitMeas) AS Uom FROM MES.FVN_HandlingUnitContent c " +
+                        "JOIN MES.FVN_HandlingUnit h ON h.HandlingUnitId=c.HandlingUnitId " +
+                        "LEFT JOIN IFS.FVN_InventoryPart ip ON ip.SiteCode=h.SiteCode AND ip.PartNo=c.PartNo " +
+                        "WHERE c.HandlingUnitId=" + source.HandlingUnitId.ToString(CultureInfo.InvariantCulture) +
+                        " AND c.MaterialLotId=" + l.MaterialLotId.ToString(CultureInfo.InvariantCulture), cmd => { });
+                    l.Uom = uom.Rows.Count == 0 ? string.Empty : Text(uom.Rows[0], "Uom").Trim();
+                    if (l.LotNo.Length == 0 || l.Uom.Length == 0)
+                        throw new InvalidOperationException("Tem nguồn " + source.Qr + " thiếu LOT/Uom trong CSDL cho MaterialLotId " + l.MaterialLotId + ".");
+                    continue;
+                }
                 PCTP.Shared.Labels.FvnLabelContent c = snapshot.Contents == null ? null
                     : snapshot.Contents.FirstOrDefault(x => string.Equals(x.LotNo, l.LotNo, StringComparison.Ordinal));
                 if (l.LotNo.Length == 0 || c == null || string.IsNullOrWhiteSpace(c.Uom))

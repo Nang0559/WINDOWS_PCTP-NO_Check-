@@ -96,18 +96,24 @@ namespace PCTP.Modules.MesPlanning.UI
             DataTable result = labels.Clone();
             var first = new Dictionary<string, DataRow>(StringComparer.Ordinal);
             string[] sums = { "IssuedQty", "PartNotIssuedQty", "EffectivePackedQty" };
+            if (!result.Columns.Contains("ContentLines")) result.Columns.Add("ContentLines", typeof(string));
             foreach (DataRow r in labels.Rows)
             {
                 string qr = Txt(r, "QrPayload");
+                string line = Txt(r, "ContentQty").Length == 0 ? string.Empty
+                    : Txt(r, "LotNo") + "\t" + Convert.ToDecimal(r["ContentQty"], CultureInfo.InvariantCulture).ToString(CultureInfo.InvariantCulture)
+                        + "\t" + Txt(r, "ContentUom") + "\n";
                 DataRow target;
                 if (!first.TryGetValue(qr, out target))
                 {
                     target = result.NewRow();
-                    target.ItemArray = r.ItemArray;
+                    foreach (DataColumn col in labels.Columns) target[col.ColumnName] = r[col];
+                    target["ContentLines"] = line;
                     result.Rows.Add(target);
                     first[qr] = target;
                     continue;
                 }
+                target["ContentLines"] = Txt(target, "ContentLines") + "\n" + line;
                 foreach (string col in sums)
                     if (labels.Columns.Contains(col) && r[col] != DBNull.Value)
                         target[col] = (target[col] == DBNull.Value ? 0m : Convert.ToDecimal(target[col], CultureInfo.InvariantCulture))

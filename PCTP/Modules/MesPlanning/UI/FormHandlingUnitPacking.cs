@@ -155,7 +155,8 @@ namespace PCTP.Modules.MesPlanning.UI
                 string idemKey = "HU-PACK|" + _site + "|" + lotId.ToString(CultureInfo.InvariantCulture) + "|" + Guid.NewGuid().ToString("N");
                 FvnIssuedLabel issued = FvnLabelIssuer.Issue(
                     new SqlLabelIdAllocator(), _site, category, FvnLabelCodec.TypeCarton, partNo,
-                    new[] { new FvnLabelContent(lotNo, qty, uom) }, idemKey, Actor);
+                    new[] { new FvnLabelContent(lotNo, qty, uom) }, idemKey, Actor,
+                    preferCompactComponent: category == FvnLabelCodec.CategoryComponent);
                 using (var cn = new SqlConnection(_connectionString))
                 using (var cmd = new SqlCommand("MES.usp_FVN_HandlingUnit_Create", cn))
                 {

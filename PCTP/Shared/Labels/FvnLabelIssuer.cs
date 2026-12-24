@@ -53,13 +53,15 @@ namespace PCTP.Shared.Labels
             string error;
             if (!FvnLabelCodec.TryValidate(snapshot, out error)) throw new ArgumentException(error);
 
-            // QR linh kiện một LOT phải dùng được ở thủ tục SQL cũ (tối đa 120 ký tự): kiểm với LabelId dài nhất TRƯỚC khi cấp ID.
-            if (preferCompactComponent && snapshot.Contents.Count == 1)
+            // Tem linh kiện tách/ghép/đóng gói: ưu tiên FVN3C| (<=120); không vừa (nhiều LOT, ký tự lạ, quá dài) thì dùng FVN3R|LabelId.
+            // Không chặn việc tạo tem vì độ dài. Thử với LabelId dài nhất (36) trước khi cấp ID.
+            if (preferCompactComponent && labelCategory == FvnLabelCodec.CategoryComponent && labelType == FvnLabelCodec.TypeCarton)
             {
-                string probe = FvnLabelCodec.Encode(snapshot);
-                if (!probe.StartsWith(FvnLabelCodec.CompactComponentPrefix, StringComparison.Ordinal) || probe.Length > LegacySqlHuQrParameterGuard.MaxLength)
-                    throw new ArgumentException("QR tem linh kiện (Part " + snapshot.PartNo + ", LOT " + snapshot.Contents[0].LotNo + ") dài " + probe.Length +
-                        " ký tự, vượt giới hạn " + LegacySqlHuQrParameterGuard.MaxLength + " của thao tác kho linh kiện. Rút ngắn mã hàng/LOT hoặc dùng quy ước QR khác. Chưa cấp LabelId.");
+                string probe = FvnLabelCodec.ReferencePrefix;
+                try { probe = FvnLabelCodec.Encode(snapshot); }
+                catch (ArgumentException) { /* JSON vượt 850: dùng tham chiếu */ }
+                snapshot.UseReference = !probe.StartsWith(FvnLabelCodec.CompactComponentPrefix, StringComparison.Ordinal)
+                    || probe.Length > LegacySqlHuQrParameterGuard.MaxLength;
             }
 
             string labelId = allocator.Allocate(snapshot.Site, labelCategory, labelType, idempotencyKey.Trim(), actorCode.Trim());

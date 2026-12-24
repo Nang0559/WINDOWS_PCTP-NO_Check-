@@ -40,6 +40,9 @@ namespace PCTP.Shared.Labels
         /// (&lt;=120 ký tự): các thủ tục SQL xuất / tiêu hao / trả hàng linh kiện chỉ nhận QR tối đa 120 ký tự (LegacySqlHuQrParameterGuard).
         /// </summary>
         public bool PreferCompactComponent { get; set; }
+        /// <summary>Không đưa vào QR. Đặt true khi nội dung không nằm vừa FVN3C|: QR in ra (và lưu làm QrPayload) chỉ là FVN3R|LabelId,
+        /// còn Part/LOT/số lượng nằm trong FVN_HandlingUnit/Content. Chỉ cho tem linh kiện CARTON.</summary>
+        public bool UseReference { get; set; }
 
         /// <summary>Tổng Quantity khi mọi dòng cùng Uom; null khi nhiều Uom (không được cộng thành tổng giả, §4.3).</summary>
         public decimal? TotalQuantity
@@ -70,6 +73,19 @@ namespace PCTP.Shared.Labels
         /// <summary>Compact v3 form for one-LOT COMPONENT/CARTON PO labels. Fields are LabelId|Site|PartNo|LotNo|Qty|Uom.</summary>
         public const string CompactComponentPrefix = "FVN3C|";
         public const string Schema = "FVN";
+        /// <summary>Tem tham chiếu linh kiện: FVN3R|LabelId. Không giải mã offline được; tra nội dung trong DB.</summary>
+        public const string ReferencePrefix = "FVN3R|";
+
+        public static bool TryParseReference(string raw, out string labelId)
+        {
+            string text = (raw ?? string.Empty).Trim();
+            labelId = text.StartsWith(ReferencePrefix, StringComparison.Ordinal) ? text.Substring(ReferencePrefix.Length) : null;
+            if (IsValidLabelId(labelId)) return true;
+            labelId = null;
+            return false;
+        }
+
+        public static bool IsReference(string raw) { string id; return TryParseReference(raw, out id); }
         public const int Version = 3;
         /// <summary>Độ dài tối đa chuỗi QR = 850 ký tự (nvarchar(850) = 1700 byte, giới hạn khoá index nonclustered/UNIQUE của SQL Server). Payload v3 tối đa lý thuyết ~759 ký tự, điển hình ~270; cột/tham số 120 cũ KHÔNG đủ. Đổi giá trị này phải đổi cả @QrWidth trong migration 375 (FvnQrV3ColumnWidth).</summary>
         public const int MaxQrLength = 850;
@@ -105,6 +121,13 @@ namespace PCTP.Shared.Labels
         {
             string error;
             if (!TryValidate(s, out error)) throw new ArgumentException(error, "s");
+
+            if (s.UseReference)
+            {
+                if (s.LabelCategory != CategoryComponent || s.LabelType != TypeCarton)
+                    throw new ArgumentException("QR tham chiếu chỉ dùng cho tem linh kiện CARTON.", "s");
+                return ReferencePrefix + s.LabelId;
+            }
 
             if (CanEncodeCompactComponent(s))
             {
@@ -168,6 +191,8 @@ namespace PCTP.Shared.Labels
             string text = (raw ?? string.Empty).Trim();
             if (text.Length == 0) { error = "QR trống."; return false; }
             if (text.Length > MaxQrLength) { error = "QR vượt quá " + MaxQrLength + " ký tự."; return false; }
+            if (text.StartsWith(ReferencePrefix, StringComparison.Ordinal))
+            { error = "QR tham chiếu FVN3R chỉ mang LabelId; phải tra nội dung trong cơ sở dữ liệu."; return false; }
             if (text.StartsWith(CompactComponentPrefix, StringComparison.Ordinal))
                 return TryDecodeCompactComponent(text, out snapshot, out error);
             if (!text.StartsWith(Prefix, StringComparison.Ordinal))

@@ -77,6 +77,7 @@ namespace PCTP.Modules.MesPlanning
         {
             string text = (raw ?? string.Empty).Trim();
             if (text.Length == 0 || text.Length > MaxQrLength) return false;
+            if (PCTP.Shared.Labels.FvnLabelCodec.IsReference(text)) return true;
             // QR FVN v3 mang đủ LOT/Qty/Uom trong contents[]: chỉ cần giải mã hợp lệ, không ép về khuôn lot|stt.
             if (text.StartsWith(PCTP.Shared.Labels.FvnLabelCodec.Prefix, StringComparison.OrdinalIgnoreCase) ||
                 text.StartsWith(PCTP.Shared.Labels.FvnLabelCodec.CompactComponentPrefix, StringComparison.OrdinalIgnoreCase))

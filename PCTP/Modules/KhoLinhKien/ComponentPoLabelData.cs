@@ -36,8 +36,9 @@ namespace PCTP.Modules.KhoLinhKien
             {
                 index++;
                 string qr = Str(r, "QrPayload");
-                FvnLabelSnapshot s; string error;
-                if (!FvnLabelCodec.TryDecode(qr, out s, out error))
+                FvnLabelSnapshot s; string error = null; string referenceId;
+                if (FvnLabelCodec.TryParseReference(qr, out referenceId)) s = FromRow(r, referenceId);
+                else if (!FvnLabelCodec.TryDecode(qr, out s, out error))
                     throw new InvalidOperationException("Tem #" + index + " không phải QR FVN v3 hợp lệ: " + error);
                 if (s.Contents == null || s.Contents.Count == 0)
                     throw new InvalidOperationException("Tem #" + index + " không có dòng LOT trong QR.");
@@ -57,7 +58,7 @@ namespace PCTP.Modules.KhoLinhKien
                 if (rowPart.Length > 0 && !string.Equals(rowPart, s.PartNo, StringComparison.OrdinalIgnoreCase))
                     throw new InvalidOperationException("Tem #" + index + ": mã hàng trên dữ liệu (" + rowPart + ") khác QR (" + s.PartNo + "); không in.");
                 decimal? total = s.TotalQuantity;
-                if (total.HasValue && !r.IsNull("IssuedQty") && Convert.ToDecimal(r["IssuedQty"], Inv) != total.Value)
+                if (total.HasValue && t.Columns.Contains("IssuedQty") && !r.IsNull("IssuedQty") && Convert.ToDecimal(r["IssuedQty"], Inv) != total.Value)
                     throw new InvalidOperationException("Tem #" + index + ": số lượng trên dữ liệu khác QR (" + total.Value.ToString("0.####", Inv) + "); không in.");
                 string rowLot = Str(r, "LotNo");
                 if (s.Contents.Count == 1 && rowLot.Length > 0 && !string.Equals(rowLot, s.Contents[0].LotNo, StringComparison.Ordinal))
@@ -74,7 +75,7 @@ namespace PCTP.Modules.KhoLinhKien
                 r["PartDescription"] = Str(r, "PartDescription");
                 r["LineNo"] = Str(r, "LineNo");
                 r["SeqText"] = Str(r, "TemNo");
-                r["DateText"] = r.IsNull("LotIssueDate") ? string.Empty : Convert.ToDateTime(r["LotIssueDate"], Inv).ToString("dd-MMM", Inv);
+                r["DateText"] = !t.Columns.Contains("LotIssueDate") || r.IsNull("LotIssueDate") ? string.Empty : Convert.ToDateTime(r["LotIssueDate"], Inv).ToString("dd-MMM", Inv);
                 r["TimeText"] = PrintHour(t, r, printedAt).ToString(Inv) + "h";
 
                 if (s.Contents.Count == 1)
@@ -95,6 +96,27 @@ namespace PCTP.Modules.KhoLinhKien
                     : string.Join(" + ", s.Contents.Select(c => QtyText(c.Quantity) + " " + c.Uom));
             }
             return t;
+        }
+
+        /// <summary>QR tham chiếu: danh tính lấy từ dữ liệu DB (cột ContentLines, mỗi dòng "LOT\tSL\tUOM").</summary>
+        private static FvnLabelSnapshot FromRow(DataRow r, string labelId)
+        {
+            if (!string.Equals(Str(r, "LabelId"), labelId, StringComparison.Ordinal))
+                throw new InvalidOperationException("LabelId của HU khác LabelId trong QR tham chiếu; không in.");
+            var s = new FvnLabelSnapshot
+            {
+                LabelId = labelId, LabelCategory = FvnLabelCodec.CategoryComponent, LabelType = FvnLabelCodec.TypeCarton,
+                PartNo = Str(r, "PartNo"), Site = Str(r, "SiteCode")
+            };
+            foreach (string line in Str(r, "ContentLines").Split(new[] { '\n' }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                string[] f = line.Split('\t');
+                s.Contents.Add(new FvnLabelContent(f[0], decimal.Parse(f[1], Inv), f.Length > 2 ? f[2] : string.Empty));
+            }
+            string error;
+            if (!FvnLabelCodec.TryValidate(s, out error))
+                throw new InvalidOperationException("Dữ liệu HU của QR tham chiếu không hợp lệ: " + error);
+            return s;
         }
 
         /// <summary>Giờ in đã ghi trong lịch sử (in lại ra đúng giờ cũ); chưa in thì giờ hiện tại.</summary>

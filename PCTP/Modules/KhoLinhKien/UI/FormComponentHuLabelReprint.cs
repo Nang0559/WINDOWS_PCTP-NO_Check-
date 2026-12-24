@@ -125,7 +125,7 @@ namespace PCTP.Modules.KhoLinhKien.UI
             try
             {
                 AuthorizationGuard.DemandActionAndScope(Function, "CONFIRM", "SITE", site, site);
-                DataTable labels = _repository.GetHandlingUnitLabels(site, qr);
+                DataTable labels = ComponentTemLabelPrinter.CollapseToOneRowPerHu(_repository.GetHandlingUnitLabels(site, qr));
                 if (labels == null || labels.Rows.Count != 1)
                     throw new InvalidOperationException("Không tìm thấy đúng một bộ dữ liệu tem cho QR HU tại Site đã chọn.");
 

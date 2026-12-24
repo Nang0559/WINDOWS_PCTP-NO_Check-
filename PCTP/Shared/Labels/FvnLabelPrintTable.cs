@@ -49,7 +49,7 @@ namespace PCTP.Shared.Labels
         public static DataTable BuildFromQr(IEnumerable<string> qrTexts)
         {
             if (qrTexts == null) throw new ArgumentNullException("qrTexts");
-            var snapshots = new List<FvnLabelSnapshot>();
+            DataTable table = CreateSchema();
             int index = 0;
             foreach (string qr in qrTexts)
             {
@@ -57,9 +57,10 @@ namespace PCTP.Shared.Labels
                 FvnLabelSnapshot s; string error;
                 if (!FvnLabelCodec.TryDecode(qr, out s, out error))
                     throw new InvalidOperationException("QR #" + index + " không phải tem FVN v3 hợp lệ: " + error);
-                snapshots.Add(s);
+                AddRow(table, FvnLabelPrintModel.FromSnapshot(s, qr.Trim()), index); // in lại giữ nguyên chuỗi QR
             }
-            return Build(snapshots);
+            if (table.Rows.Count == 0) throw new ArgumentException("Không có tem để in.", "qrTexts");
+            return table;
         }
 
         public static string JoinLotLines(IList<FvnLabelPrintLine> lines)
