@@ -22,8 +22,37 @@ BEGIN TRY
     /* ---------- 1. Cột ---------- */
     IF COL_LENGTH(N'MES.FVN_LotPlanResult',N'ResultQr') BETWEEN 1 AND 1698
         ALTER TABLE MES.FVN_LotPlanResult ALTER COLUMN ResultQr nvarchar(850) NOT NULL;
-    IF COL_LENGTH(N'MES.FVN_FgLotCombine',N'PrintQrPayload') BETWEEN 1 AND 1698
-        ALTER TABLE MES.FVN_FgLotCombine ALTER COLUMN PrintQrPayload nvarchar(850) NULL;
+    /* PrintQrPayloadHash is a persisted computed column indexed for uniqueness.
+       SQL Server blocks ALTER COLUMN while that dependency exists. Widen the QR
+       while rebuilding the hash expression at its full nvarchar(850) byte width. */
+    IF COL_LENGTH(N'MES.FVN_FgLotCombine',N'PrintQrPayload') IS NOT NULL
+    BEGIN
+        DECLARE @PrintQrMaxBytes int=COL_LENGTH(N'MES.FVN_FgLotCombine',N'PrintQrPayload');
+        DECLARE @PrintHashDefinition nvarchar(max)=
+            (SELECT definition FROM sys.computed_columns
+             WHERE object_id=OBJECT_ID(N'MES.FVN_FgLotCombine') AND name=N'PrintQrPayloadHash');
+        DECLARE @RebuildPrintHash bit=CASE
+            WHEN @PrintQrMaxBytes<1700 OR @PrintHashDefinition IS NULL
+              OR @PrintHashDefinition NOT LIKE N'%1700%' THEN 1 ELSE 0 END;
+
+        IF @RebuildPrintHash=1
+        BEGIN
+            IF EXISTS(SELECT 1 FROM sys.indexes WHERE object_id=OBJECT_ID(N'MES.FVN_FgLotCombine')
+                      AND name=N'UX_FVN_FgLotCombine_PrintQrPayloadHash')
+                DROP INDEX UX_FVN_FgLotCombine_PrintQrPayloadHash ON MES.FVN_FgLotCombine;
+            IF COL_LENGTH(N'MES.FVN_FgLotCombine',N'PrintQrPayloadHash') IS NOT NULL
+                ALTER TABLE MES.FVN_FgLotCombine DROP COLUMN PrintQrPayloadHash;
+            IF @PrintQrMaxBytes<1700
+                ALTER TABLE MES.FVN_FgLotCombine ALTER COLUMN PrintQrPayload nvarchar(850) NULL;
+            ALTER TABLE MES.FVN_FgLotCombine ADD PrintQrPayloadHash AS
+                CONVERT(binary(32),HASHBYTES('SHA2_256',CONVERT(varbinary(1700),PrintQrPayload))) PERSISTED;
+        END;
+        IF NOT EXISTS(SELECT 1 FROM sys.indexes WHERE object_id=OBJECT_ID(N'MES.FVN_FgLotCombine')
+                      AND name=N'UX_FVN_FgLotCombine_PrintQrPayloadHash')
+            CREATE UNIQUE INDEX UX_FVN_FgLotCombine_PrintQrPayloadHash
+                ON MES.FVN_FgLotCombine(PrintQrPayloadHash)
+                WHERE PrintQrPayload IS NOT NULL;
+    END;
     DECLARE @c sysname,@sql nvarchar(400);
     DECLARE cc CURSOR LOCAL FAST_FORWARD FOR
         SELECT name FROM sys.columns WHERE object_id=OBJECT_ID(N'MES.FVN_ComponentTagReissue')
@@ -41,16 +70,13 @@ BEGIN TRY
 
     /* ---------- 2. Vá thủ tục (thay đúng chuỗi; không khớp => dừng, không đoán) ---------- */
     DECLARE @Fix TABLE(Seq int IDENTITY(1,1) PRIMARY KEY,ProcName sysname NOT NULL,OldText nvarchar(300) NOT NULL,NewText nvarchar(900) NOT NULL);
+    /* Migration 380 intentionally removed the legacy FG-combine procedures below.
+       Do not put them in @Fix: their absence is expected and the current delivery
+       path uses the shared FVN_HandlingUnitOperation / LotPlan procedures. */
     INSERT @Fix(ProcName,OldText,NewText) VALUES
      (N'MES.usp_FVN_FgHU_LabelData',N'QRCODE nvarchar(256)',N'QRCODE nvarchar(850)'),
      (N'MES.usp_FVN_FgHU_LabelData',N'QrPayload nvarchar(120)',N'QrPayload nvarchar(850)'),
      (N'MES.usp_FVN_FgHU_LabelData',N'''nvarchar(120)''',N'''nvarchar(850)'''),
-     (N'MES.usp_FVN_FgCombine_Pick',N'@Qr nvarchar(120)',N'@Qr nvarchar(850)'),
-     (N'MES.usp_FVN_Delivery_FgCombinePlan',N'QrPayload nvarchar(120)',N'QrPayload nvarchar(850)'),
-     (N'MES.usp_FVN_Delivery_FgCombinePicks',N'QrPayload nvarchar(120)',N'QrPayload nvarchar(850)'),
-     (N'MES.usp_FVN_Delivery_RecordFgLotCombine',N'QrPayload nvarchar(120)',N'QrPayload nvarchar(850)'),
-     (N'MES.usp_FVN_Delivery_RecordFgLotCombine',N'QrPayload nvarchar(40)',N'QrPayload nvarchar(850)'),
-     (N'MES.usp_FVN_Delivery_RecordFgLotCombine',N'@PQr nvarchar(120)',N'@PQr nvarchar(850)'),
      (N'MES.usp_FVN_HandlingUnitOperation_CreateOutput',N'PackedQty,AddedBy)',N'PackedQty,AddedBy,Uom)'),
      (N'MES.usp_FVN_HandlingUnitOperation_CreateOutput',N'@BusinessCode,@Quantity,@ActorCode);',
       N'@BusinessCode,@Quantity,@ActorCode,COALESCE((SELECT MAX(sc.Uom) FROM MES.FVN_HandlingUnitOperationLine sl JOIN MES.FVN_HandlingUnitContent sc ON sc.HandlingUnitId=sl.HandlingUnitId AND sc.MaterialLotId=sl.MaterialLotId WHERE sl.OperationId=@OperationId AND sl.LineRole=''SOURCE'' AND sl.MaterialLotId=@MaterialLotId),(SELECT TOP(1) NULLIF(LTRIM(RTRIM(ip.UnitMeas)),N'''') FROM IFS.FVN_InventoryPart ip WHERE ip.SiteCode=@Site AND ip.PartNo=@Part)));'),
