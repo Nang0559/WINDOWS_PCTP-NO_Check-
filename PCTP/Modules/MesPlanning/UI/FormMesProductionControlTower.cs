@@ -26,6 +26,10 @@ namespace PCTP.Modules.MesPlanning.UI
         // nên đổi ô Site ở đây KHÔNG được ghi vào Site làm việc của cả phiên (tránh buộc đóng các màn khác).
         private readonly PCTP.Shared.MesControls.FvnSiteDateRangeFilterControl _filters =
             new PCTP.Shared.MesControls.FvnSiteDateRangeFilterControl { SyncActiveSite = false };
+        private readonly ComboBoxEdit _departmentFilter = new ComboBoxEdit();
+        private readonly ComboBoxEdit _lineFilter = new ComboBoxEdit();
+        private DataTable _filterOptions = new DataTable();
+        private bool _suspendFilterEvents;
         private readonly PCTP.Shared.MesControls.FvnDepartmentTaskGridControl _taskGrid =
             new PCTP.Shared.MesControls.FvnDepartmentTaskGridControl();
         private readonly LabelControl _details = new LabelControl();
@@ -101,9 +105,19 @@ namespace PCTP.Modules.MesPlanning.UI
             Text = "MES CONTROL TOWER - Dòng chảy sản xuất";
             StartPosition = FormStartPosition.CenterParent;
             WindowState = FormWindowState.Maximized;
-            MinimumSize = new Size(1180, 720);
+            MinimumSize = new Size(1360, 720);
             _filters.RefreshRequested += (s, e) => LoadFlow();
-            _filters.SiteChanged += (s, e) => LoadFlow();
+            _filters.SiteChanged += (s, e) =>
+            {
+                _suspendFilterEvents = true;
+                _filterOptions = new DataTable();
+                _departmentFilter.Properties.Items.Clear();
+                _departmentFilter.Properties.Items.Add("Tất cả");
+                _departmentFilter.SelectedIndex = 0;
+                FillLineFilter(null, null);
+                _suspendFilterEvents = false;
+                LoadFlow();
+            };
             BuildUi();
             ConfigureWorker();
             Load += (s, e) =>
@@ -143,8 +157,33 @@ namespace PCTP.Modules.MesPlanning.UI
                 Padding = new Padding(4, 4, 4, 0)
             };
             _filters.Dock = DockStyle.Left;
-            _filters.Width = 760;
+            _filters.Width = 700;
             header.Controls.Add(_filters);
+
+            var departmentLinePanel = new FlowLayoutPanel
+            {
+                Dock = DockStyle.Left, Width = 350, Height = 56, WrapContents = false,
+                FlowDirection = FlowDirection.LeftToRight, BackColor = Color.Transparent,
+                Padding = new Padding(4, 13, 0, 0)
+            };
+            departmentLinePanel.Controls.Add(FilterCaption("BỘ PHẬN", 62));
+            ConfigureFilterCombo(_departmentFilter, 92);
+            _departmentFilter.Properties.Items.Add("Tất cả");
+            _departmentFilter.SelectedIndex = 0;
+            _departmentFilter.SelectedIndexChanged += (s, e) =>
+            {
+                if (_suspendFilterEvents) return;
+                FillLineFilter(SelectedDepartmentCode(), SelectedLineCode());
+                LoadFlow();
+            };
+            departmentLinePanel.Controls.Add(_departmentFilter);
+            departmentLinePanel.Controls.Add(FilterCaption("LINE SX", 56));
+            ConfigureFilterCombo(_lineFilter, 112);
+            _lineFilter.Properties.Items.Add("Tất cả");
+            _lineFilter.SelectedIndex = 0;
+            _lineFilter.SelectedIndexChanged += (s, e) => { if (!_suspendFilterEvents) LoadFlow(); };
+            departmentLinePanel.Controls.Add(_lineFilter);
+            header.Controls.Add(departmentLinePanel);
 
             var actionPanel = new FlowLayoutPanel
             {
@@ -205,6 +244,9 @@ namespace PCTP.Modules.MesPlanning.UI
                         waiting == "PART" ? "Kho linh kiện" :
                         waiting == "PRODUCTION" ? "Sản xuất" : waiting;
                 }
+                else if ((e.Column.FieldName == "DepartmentCode" || e.Column.FieldName == "ProductionLineCode") &&
+                         string.IsNullOrWhiteSpace(Convert.ToString(e.Value)))
+                    e.DisplayText = "Chưa ánh xạ";
             };
             _taskGrid.View.FocusedRowChanged += (s, e) =>
             {
@@ -266,6 +308,7 @@ namespace PCTP.Modules.MesPlanning.UI
             gridHost.Controls.Add(bomPanel);
             gridHost.Controls.Add(filterBar);
             _taskGrid.View.OptionsView.ShowFooter = true;
+            _taskGrid.View.OptionsView.ShowGroupPanel = true;
 
             root.Controls.Add(header, 0, 0);
             root.Controls.Add(_stageStrip, 0, 1);
@@ -340,6 +383,83 @@ namespace PCTP.Modules.MesPlanning.UI
             panel.Controls.Add(_bomGrid);
             panel.Controls.Add(bomBar);
             return panel;
+        }
+
+        private static LabelControl FilterCaption(string text, int width)
+        {
+            return new LabelControl
+            {
+                Text = text, AutoSizeMode = LabelAutoSizeMode.None, Width = width, Height = 30,
+                Padding = new Padding(2, 7, 2, 0), Appearance = { Font = new Font(SystemFonts.DefaultFont, FontStyle.Bold) }
+            };
+        }
+
+        private static void ConfigureFilterCombo(ComboBoxEdit combo, int width)
+        {
+            combo.Width = width;
+            combo.Height = 30;
+            combo.Properties.TextEditStyle = TextEditStyles.DisableTextEditor;
+        }
+
+        private string SelectedDepartmentCode()
+        {
+            string value = Convert.ToString(_departmentFilter.EditValue);
+            return string.Equals(value, "Tất cả", StringComparison.OrdinalIgnoreCase) ? null : value;
+        }
+
+        private string SelectedLineCode()
+        {
+            string value = Convert.ToString(_lineFilter.EditValue);
+            return string.Equals(value, "Tất cả", StringComparison.OrdinalIgnoreCase) ? null : value;
+        }
+
+        private void BindFilterOptions(DataTable options)
+        {
+            string selectedDepartment = SelectedDepartmentCode();
+            string selectedLine = SelectedLineCode();
+            _filterOptions = options ?? new DataTable();
+            _suspendFilterEvents = true;
+            _departmentFilter.Properties.Items.BeginUpdate();
+            try
+            {
+                _departmentFilter.Properties.Items.Clear();
+                _departmentFilter.Properties.Items.Add("Tất cả");
+                if (_filterOptions.Columns.Contains("DepartmentCode"))
+                    foreach (string value in _filterOptions.AsEnumerable()
+                        .Select(r => Convert.ToString(r["DepartmentCode"]).Trim())
+                        .Where(v => v.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(v => v, StringComparer.OrdinalIgnoreCase))
+                        _departmentFilter.Properties.Items.Add(value);
+                int index = selectedDepartment == null ? 0 : _departmentFilter.Properties.Items.IndexOf(selectedDepartment);
+                _departmentFilter.SelectedIndex = index >= 0 ? index : 0;
+            }
+            finally { _departmentFilter.Properties.Items.EndUpdate(); }
+            FillLineFilter(SelectedDepartmentCode(), selectedLine);
+            _suspendFilterEvents = false;
+            UpdateFilterChip();
+            RefreshScopeLabel();
+        }
+
+        private void FillLineFilter(string departmentCode, string preferredLine)
+        {
+            _suspendFilterEvents = true;
+            _lineFilter.Properties.Items.BeginUpdate();
+            try
+            {
+                _lineFilter.Properties.Items.Clear();
+                _lineFilter.Properties.Items.Add("Tất cả");
+                if (_filterOptions.Columns.Contains("ProductionLineCode"))
+                    foreach (DataRow row in _filterOptions.Rows)
+                    {
+                        string rowDepartment = _filterOptions.Columns.Contains("DepartmentCode") ? Convert.ToString(row["DepartmentCode"]).Trim() : string.Empty;
+                        string line = Convert.ToString(row["ProductionLineCode"]).Trim();
+                        if (line.Length == 0 || (departmentCode != null && !string.Equals(rowDepartment, departmentCode, StringComparison.OrdinalIgnoreCase))) continue;
+                        if (!_lineFilter.Properties.Items.Contains(line)) _lineFilter.Properties.Items.Add(line);
+                    }
+                int index = preferredLine == null ? 0 : _lineFilter.Properties.Items.IndexOf(preferredLine);
+                _lineFilter.SelectedIndex = index >= 0 ? index : 0;
+            }
+            finally { _lineFilter.Properties.Items.EndUpdate(); }
+            _suspendFilterEvents = false;
         }
 
         private string _bomEmptyMessage = "Chọn một dòng ở trên để xem linh kiện BOM.";
@@ -702,7 +822,9 @@ namespace PCTP.Modules.MesPlanning.UI
             string[] names = { "01 Kế hoạch", "02 Cấp linh kiện", "03 Lệnh sản xuất", "04 Sản xuất thực tế", "05 Hoàn thành" };
             int selected = _stageStrip.SelectedIndex;
             _filterChip.Text = "Bộ lọc: " + mode +
-                (selected >= 0 && selected < names.Length ? "  ›  Chặng " + names[selected] : string.Empty);
+                (selected >= 0 && selected < names.Length ? "  ›  Chặng " + names[selected] : string.Empty) +
+                "  ·  Bộ phận: " + (SelectedDepartmentCode() ?? "Tất cả") +
+                "  ·  Line: " + (SelectedLineCode() ?? "Tất cả");
         }
 
         /// <summary>Khung rỗng: 5 thẻ chặng giá trị 0 và đủ cột lưới, thay bằng dữ liệu thật khi tải xong.</summary>
@@ -736,19 +858,22 @@ namespace PCTP.Modules.MesPlanning.UI
                     e.Result = new LoadResult { Version = version, Data = null };
                     return;
                 }
-                DataTable fresh = _service.GetDashboard(args.Site, args.From, args.To);
+                DataTable options = _service.GetFilterOptions(args.Site);
+                DataTable fresh = _service.GetDashboard(args.Site, args.From, args.To, args.Department, args.Line);
                 string signature = Signature(fresh);
                 // Phiên bản đổi nhưng nội dung hiển thị y hệt (trigger bắn do đồng bộ IFS...): không bind lại lưới.
                 if (!args.Force && signature == args.KnownSignature)
                 {
-                    e.Result = new LoadResult { Version = version, Data = null, Signature = signature };
+                    e.Result = new LoadResult { Version = version, Data = null, FilterOptions = options, Signature = signature };
                     return;
                 }
-                e.Result = new LoadResult { Version = version, Data = fresh, Signature = signature };
+                e.Result = new LoadResult { Version = version, Data = fresh, FilterOptions = options, Signature = signature };
             };
             _worker.RunWorkerCompleted += (s, e) =>
             {
                 _filters.SetBusy(false);
+                _departmentFilter.Enabled = true;
+                _lineFilter.Enabled = true;
                 if (e.Error != null)
                 {
                     // Stop automatic polling after a runtime/SQL error to avoid repeating the same failure.
@@ -769,6 +894,7 @@ namespace PCTP.Modules.MesPlanning.UI
                     if (Visible && WindowState != FormWindowState.Minimized) _refreshTimer.Start();
                     return;
                 }
+                BindFilterOptions(result.FilterOptions);
                 _lastDataSignature = result.Signature ?? string.Empty;
                 long keepLine = FocusedPlanLineId();
                 ApplyFlowData(result.Data);
@@ -954,15 +1080,18 @@ namespace PCTP.Modules.MesPlanning.UI
             }
             if (_scopeSummary.SiteWide)
             {
-                _scopeLabel.Text = "Phạm vi: Toàn Site " + _scopeSite;
-                _scopeLabel.ToolTip = "Quyền bao trùm mọi bộ phận của Site.";
+                _scopeLabel.Text = "Quyền: Toàn Site " + _scopeSite + " · Lọc: " + SelectedDepartmentCodeOrAll() + " / " + SelectedLineCodeOrAll();
+                _scopeLabel.ToolTip = "Quyền bao trùm mọi bộ phận của Site. Lưới và KPI theo Bộ phận / Line đã chọn.";
                 return;
             }
             string list = string.Join(", ", _scopeSummary.Departments);
-            _scopeLabel.Text = "Phạm vi: " + list;
+            _scopeLabel.Text = "Quyền: " + list + " · Lọc: " + SelectedDepartmentCodeOrAll() + " / " + SelectedLineCodeOrAll();
             _scopeLabel.ToolTip = "Bộ phận được cấp tại Site " + _scopeSite + ": " + list +
-                ". Các dòng bộ phận liên quan hiển thị ở chế độ chỉ xem.";
+                ". Các dòng bộ phận liên quan hiển thị ở chế độ chỉ xem; KPI theo Bộ phận / Line đã chọn.";
         }
+
+        private string SelectedDepartmentCodeOrAll() { return SelectedDepartmentCode() ?? "Tất cả bộ phận được phép"; }
+        private string SelectedLineCodeOrAll() { return SelectedLineCode() ?? "Tất cả line"; }
 
         /// <summary>
         /// Tài khoản bị giới hạn theo bộ phận: lần tải dữ liệu đầu tiên bật sẵn "Chỉ việc của tôi".
@@ -1014,9 +1143,11 @@ namespace PCTP.Modules.MesPlanning.UI
             if (force || !string.Equals(_scopeSite, _filters.SiteCode, StringComparison.OrdinalIgnoreCase))
                 RefreshScopeLabel();
             // Tự làm mới (poll) chạy ngầm: không khoá bộ lọc, không đổi dòng trạng thái -> không nháy giao diện khi đang thao tác.
+            _filters.SetBusy(true);
+            _departmentFilter.Enabled = false;
+            _lineFilter.Enabled = false;
             if (force)
             {
-                _filters.SetBusy(true);
                 _status.Text = "Đang đồng bộ trạng thái kế hoạch, linh kiện, lệnh và sản xuất...";
                 _status.Appearance.Options.UseForeColor = false;
             }
@@ -1025,6 +1156,8 @@ namespace PCTP.Modules.MesPlanning.UI
                 Site = _filters.SiteCode,
                 From = _filters.FromDate,
                 To = _filters.ToDate,
+                Department = SelectedDepartmentCode(),
+                Line = SelectedLineCode(),
                 Force = force,
                 KnownSignature = _lastDataSignature
             });
@@ -1120,6 +1253,34 @@ namespace PCTP.Modules.MesPlanning.UI
                 d.DisplayFormat.FormatType = DevExpress.Utils.FormatType.DateTime;
                 d.DisplayFormat.FormatString = "dd/MM/yyyy";
             }
+            if (view.Columns["DepartmentCode"] != null)
+            {
+                view.Columns["DepartmentCode"].Caption = "Bộ phận";
+                view.Columns["DepartmentCode"].Visible = true;
+                view.Columns["DepartmentCode"].VisibleIndex = 4;
+                view.Columns["DepartmentCode"].GroupIndex = 0;
+            }
+            if (view.Columns["ProductionLineCode"] != null)
+            {
+                view.Columns["ProductionLineCode"].Caption = "Line sản xuất";
+                view.Columns["ProductionLineCode"].Visible = true;
+                view.Columns["ProductionLineCode"].VisibleIndex = 5;
+                view.Columns["ProductionLineCode"].GroupIndex = 1;
+            }
+            view.OptionsView.ShowGroupPanel = true;
+            view.GroupSummary.Clear();
+            view.GroupSummary.Add(new DevExpress.XtraGrid.GridGroupSummaryItem
+            {
+                SummaryType = DevExpress.Data.SummaryItemType.Count, FieldName = "OrderNo", DisplayFormat = "Lệnh: {0:n0}"
+            });
+            view.GroupSummary.Add(new DevExpress.XtraGrid.GridGroupSummaryItem
+            {
+                SummaryType = DevExpress.Data.SummaryItemType.Sum, FieldName = "ProducedQty", DisplayFormat = "OK: {0:n0}"
+            });
+            view.GroupSummary.Add(new DevExpress.XtraGrid.GridGroupSummaryItem
+            {
+                SummaryType = DevExpress.Data.SummaryItemType.Sum, FieldName = "NgQty", DisplayFormat = "NG: {0:n0}"
+            });
         }
 
         private void SetCaption(string field, string caption)
@@ -1505,6 +1666,8 @@ namespace PCTP.Modules.MesPlanning.UI
             public string Site;
             public DateTime? From;
             public DateTime? To;
+            public string Department;
+            public string Line;
             public bool Force;
             public string KnownSignature;
         }
@@ -1513,6 +1676,7 @@ namespace PCTP.Modules.MesPlanning.UI
         {
             public long Version;
             public DataTable Data;
+            public DataTable FilterOptions;
             public string Signature;
         }
     }

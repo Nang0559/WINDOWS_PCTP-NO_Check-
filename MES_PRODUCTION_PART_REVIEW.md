@@ -236,3 +236,14 @@ Thứ tự: **backup đã xác minh → `403_MES_RepairProductionPlanProductPart
 Evidence inventory and the withdrawn historical proposal are in `docs/sql-audit/PATCH_PROPOSALS.md`; live widths can be checked with the SELECT-only `docs/sql-audit/Verify_HuQrProcedureParameterWidths_READONLY.sql`.
 
 \r\n
+## Control Tower filter by department and production line — 2026-12-25
+
+### Decision Log
+
+| Quyết định | Lý do | Ảnh hưởng / giới hạn |
+|---|---|---|
+| Dùng `MES.FVN_ProductionLotCodeMap` (Site + `ProductionPlanLine.ProductionLineCode`) làm nguồn department/line; giữ bộ lọc authorization XML hiện hữu. | `dbo.FVN_ProductionDepartment` và `dbo.FVN_ProductionLine` là master mã nội bộ; `MES.FVN_ProductionDepartmentRelation` mở rộng quyền xem liên quan, không xác định department sở hữu plan line. Migration 047 đã join active map và trả `DepartmentCode`/`ProductionLineCode`. | Không cần migration bảng/mapping mới. Migration 406 chỉ thêm optional filter params vào dashboard SP; NULL/rỗng giữ kết quả cũ. Cần deploy 406 trước application build mới. |
+| Bộ lọc Department/Line áp dụng ở SQL trước projection, KPI 5 chặng dùng đúng dataset đã lọc. | Tránh client-side lọc sau khi tính KPI và giảm khả năng hiện lệnh ngoài lựa chọn. | Related-department rows vẫn theo access policy hiện tại; lựa chọn chỉ thu hẹp scope, không mở rộng quyền. |
+| Giữ `Chỉ việc của tôi` là lọc hành động trên lưới; KPI vẫn phản ánh toàn bộ Department/Line đang chọn trong permission scope. | Task actionability không đồng nghĩa với ownership của `ProductionPlanLine`/mapping; KPI tiếp tục mô tả khối lượng sản xuất đã chọn. | Tooltip/trạng thái phân biệt quyền, bộ lọc, và tập việc thao tác. Chưa xác minh mapping/data trên DB test trong lượt source-only này. |
+
+\r\n

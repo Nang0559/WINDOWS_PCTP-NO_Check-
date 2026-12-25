@@ -600,3 +600,9 @@ Build lệnh chuẩn `dotnet build .\PCTP\PCTP.Net10.csproj -c Release` compile 
 - Updated `MENU_AUDIT_OVERNIGHT.md`, `MES_PRODUCTION_PART_REVIEW.md` and `docs/sql-audit/PATCH_PROPOSALS.md` with the decision and evidence.
 
 \r\n
+## 2026-12-25 — MES Control Tower department/line filters and grouping
+
+- Added cascading Department and Production Line filters to the production Control Tower. Department/line values come from the existing scoped dashboard projection; selected values are passed to SQL and NULL/empty preserve the old result. Five stage KPIs recalculate from the selected Site/date/department/line dataset.
+- Added default Department → Production Line grouping, a visible group panel for user-managed grouping, and per-group order count plus OK/NG quantity summaries. Grid continues to use `FvnGridLocalizer`.
+- Source audit: `dbo.FVN_ProductionDepartment` and `dbo.FVN_ProductionLine` are masters; active `MES.FVN_ProductionLotCodeMap` maps plan-line production line to DepartmentCode; `MES.FVN_ProductionDepartmentRelation` controls related-department visibility. No missing mapping column/table found. Added forward-only 406 for optional dashboard parameters; deploy it before the new app build.
+- Decision: “Chỉ việc của tôi” stays a local actionability filter and does not redefine department ownership or the five KPI totals. No change to permissions, 337/386–394/402–404, KhoCore/ReceiptComplete, QR/LabelId, or live DB.

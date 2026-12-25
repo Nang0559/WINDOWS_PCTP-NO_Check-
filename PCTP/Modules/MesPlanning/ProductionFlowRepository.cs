@@ -57,6 +57,11 @@ namespace PCTP.Modules.MesPlanning
 
         public DataTable GetDashboard(string siteCode, DateTime? fromDate, DateTime? toDate, string departmentScopeXml)
         {
+            return GetDashboard(siteCode, fromDate, toDate, departmentScopeXml, null, null);
+        }
+
+        public DataTable GetDashboard(string siteCode, DateTime? fromDate, DateTime? toDate, string departmentScopeXml, string departmentCode, string productionLineCode)
+        {
             using (var cn = new SqlConnection(_connectionString))
             using (var cmd = new SqlCommand("MES.usp_FVN_ProductionFlow_Dashboard", cn))
             {
@@ -66,10 +71,17 @@ namespace PCTP.Modules.MesPlanning
                 cmd.Parameters.Add("@FromDate", SqlDbType.Date).Value = (object)fromDate?.Date ?? DBNull.Value;
                 cmd.Parameters.Add("@ToDate", SqlDbType.Date).Value = (object)toDate?.Date ?? DBNull.Value;
                 cmd.Parameters.Add("@DepartmentScopeXml", SqlDbType.Xml).Value = departmentScopeXml;
+                cmd.Parameters.Add("@DepartmentCode", SqlDbType.NVarChar, 4).Value = (object)NormalizeFilter(departmentCode) ?? DBNull.Value;
+                cmd.Parameters.Add("@ProductionLineCode", SqlDbType.NVarChar, 30).Value = (object)NormalizeFilter(productionLineCode) ?? DBNull.Value;
                 var table = new DataTable("ProductionFlow");
                 using (var adapter = new SqlDataAdapter(cmd)) adapter.Fill(table);
                 return table;
             }
+        }
+
+        private static string NormalizeFilter(string value)
+        {
+            return string.IsNullOrWhiteSpace(value) ? null : value.Trim();
         }
 
         /// <summary>NG quantity + planned end date per plan line (MES.usp_FVN_ProductionFlow_Extra, migration 082).</summary>

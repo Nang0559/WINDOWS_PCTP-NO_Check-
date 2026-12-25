@@ -95,18 +95,41 @@ namespace PCTP.Modules.MesPlanning
 
         public DataTable GetDashboard(string siteCode, DateTime? fromDate, DateTime? toDate)
         {
+            return GetDashboard(siteCode, fromDate, toDate, null, null);
+        }
+
+        public DataTable GetFilterOptions(string siteCode)
+        {
+            siteCode = (siteCode ?? string.Empty).Trim();
+            if (siteCode.Length == 0) throw new ArgumentException("SiteCode là bắt buộc.");
+            var session = AuthorizationGuard.Demand("MES.PRODUCTION_FLOW", "VIEW");
+            string scopeXml = BuildDepartmentScope(session, siteCode);
+            return _repository.GetDashboard(siteCode, null, null, scopeXml, null, null);
+        }
+
+        public DataTable GetDashboard(string siteCode, DateTime? fromDate, DateTime? toDate, string departmentCode, string productionLineCode)
+        {
             siteCode = (siteCode ?? string.Empty).Trim();
             if (siteCode.Length == 0) throw new ArgumentException("SiteCode là bắt buộc.");
             if (fromDate.HasValue && toDate.HasValue && fromDate.Value.Date > toDate.Value.Date)
                 throw new ArgumentException("Từ ngày không được lớn hơn đến ngày.");
+            departmentCode = NormalizeFilter(departmentCode);
+            productionLineCode = NormalizeFilter(productionLineCode);
+            if (departmentCode != null && departmentCode.Length > 4) throw new ArgumentException("Mã bộ phận vượt quá 4 ký tự.");
+            if (productionLineCode != null && productionLineCode.Length > 30) throw new ArgumentException("Mã line sản xuất vượt quá 30 ký tự.");
 
             var session = AuthorizationGuard.Demand("MES.PRODUCTION_FLOW", "VIEW");
             string scopeXml = BuildDepartmentScope(session, siteCode);
-            var table = _repository.GetDashboard(siteCode, fromDate, toDate, scopeXml);
+            var table = _repository.GetDashboard(siteCode, fromDate, toDate, scopeXml, departmentCode, productionLineCode);
             RememberVisibleLines(session, siteCode, table);
             ApplyTaskPolicy(table, session);
             MergeExtra(table, siteCode, fromDate, toDate);
             return table;
+        }
+
+        private static string NormalizeFilter(string value)
+        {
+            return string.IsNullOrWhiteSpace(value) ? null : value.Trim();
         }
 
         /// <summary>
