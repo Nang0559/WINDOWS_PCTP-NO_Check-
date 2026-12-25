@@ -180,6 +180,8 @@ namespace PCTP.Shared
             lotCode = string.Empty; temNo = 0; legacyHuUid = Guid.Empty;
             string text = (raw ?? string.Empty).Trim();
             if (Classify(text) != QrKind.FinishedGood) return false;
+            // QR FVN v3 (JSON, FVN3CF|, FVN3RF|) không mang LOT|STT; Classify đã kiểm hợp lệ, SQL đối chiếu HU.
+            if (FvnLabelCodec.IsEnvelope(text)) return true;
             string legacyPrefix = null;
             foreach (var entry in Entries)
                 if (entry.Kind == QrKind.FinishedGood && entry.IsLegacy) { legacyPrefix = entry.Prefix; break; }
