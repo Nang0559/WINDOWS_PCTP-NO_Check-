@@ -15,7 +15,7 @@ namespace PCTP.QC.Tests
         private static FvnIssuedLabel Issue(string part, params FvnLabelContent[] lines)
         {
             return FvnLabelIssuer.Issue(new Allocator(), "VN01", "COMPONENT", "CARTON", part, lines, "k", "u",
-                preferCompactComponent: true);
+                shortQr: true);
         }
 
         [Fact]

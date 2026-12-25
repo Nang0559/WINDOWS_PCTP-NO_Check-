@@ -12,6 +12,8 @@ namespace PCTP.Modules.MesPlanning
         DataTable ListNoTrackRequirements(string siteCode, DateTime? fromDate, DateTime? toDate);
         /// <summary>Các mã đã khai báo NO_TRACK còn hiệu lực (chính sách MES.FVN_ProductionPartTrackingPolicy), không phụ thuộc kế hoạch Firm.</summary>
         DataTable ListNoTrackPolicies(string siteCode);
+        DataTable ListMakers();
+        DataTable ListVoucherIdsByMaker(string siteCode, string makerCode);
         DataTable ResolveIssueCarton(string siteCode, string qrPayload);
         DataTable ResolveReturnCarton(string siteCode, string qrPayload);
         DataTable PostCarton(long voucherLineId, string qrPayload, int fromSlotId, int toSlotId, decimal quantity, string actorCode, string idempotencyKey);
@@ -82,6 +84,36 @@ namespace PCTP.Modules.MesPlanning
                 result.ImportRow(r);
             }
             return result;
+        }
+
+        /// <summary>Maker của LOT linh kiện dùng SupplierCode; danh sách lấy từ master IFS.FVN_Supplier.</summary>
+        public DataTable ListMakers()
+        {
+            using (var cn = new SqlConnection(_connectionString))
+            using (var cmd = new SqlCommand("SELECT SupplierCode, SupplierName FROM IFS.FVN_Supplier ORDER BY SupplierCode;", cn))
+            {
+                var table = new DataTable();
+                using (var adapter = new SqlDataAdapter(cmd)) adapter.Fill(table);
+                return table;
+            }
+        }
+
+        public DataTable ListVoucherIdsByMaker(string siteCode, string makerCode)
+        {
+            using (var cn = new SqlConnection(_connectionString))
+            using (var cmd = new SqlCommand(@"
+SELECT DISTINCT po.VoucherId
+FROM MES.FVN_WhComponentVoucherPosting po
+JOIN MES.FVN_MaterialLot ml ON ml.MaterialLotId = po.MaterialLotId
+JOIN MES.FVN_WhComponentVoucher v ON v.VoucherId = po.VoucherId
+WHERE v.SiteCode = @SiteCode AND ml.SupplierCode = @MakerCode;", cn))
+            {
+                cmd.Parameters.Add("@SiteCode", SqlDbType.NVarChar, 30).Value = siteCode;
+                cmd.Parameters.Add("@MakerCode", SqlDbType.NVarChar, 60).Value = makerCode;
+                var table = new DataTable();
+                using (var adapter = new SqlDataAdapter(cmd)) adapter.Fill(table);
+                return table;
+            }
         }
 
         public DataTable ListNoTrackRequirements(string siteCode, DateTime? fromDate, DateTime? toDate)

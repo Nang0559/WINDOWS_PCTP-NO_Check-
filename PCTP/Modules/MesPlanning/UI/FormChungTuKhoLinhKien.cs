@@ -28,11 +28,11 @@ namespace PCTP.Modules.MesPlanning.UI
         // Form theo Site: mọi lệnh gọi service truyền Site tường minh và quyền kiểm theo đúng Site đó (AuthorizationGuard.DemandScope),
         // nên đổi ô Site ở đây KHÔNG được ghi vào Site làm việc của cả phiên (tránh buộc đóng các màn khác).
         private readonly FvnSiteLookupEdit _site = new FvnSiteLookupEdit { SyncActiveSite = false };
-        private readonly ComboBoxEdit _type = new ComboBoxEdit();
+        private readonly ComboBoxEdit _maker = new ComboBoxEdit();
         private readonly ComboBoxEdit _status = new ComboBoxEdit();
+        private readonly List<string> _makerCodes = new List<string> { null };
         private FvnConsoleScreenFrame _frame;
 
-        private static readonly string[] TypeCodes = { null, WarehouseVoucherRules.NoTrackIssue, WarehouseVoucherRules.ExtraIssue, WarehouseVoucherRules.ReturnToPart };
         private static readonly string[] StatusCodes = { null, "DRAFT", "POSTED_SHORT", "POSTED_FULL" };
 
         public FormChungTuKhoLinhKien() : this(new WarehouseVoucherRepository()) { }
@@ -44,10 +44,11 @@ namespace PCTP.Modules.MesPlanning.UI
             _voucherView = FvnGridLocalizer.Attach(new GridView(_vouchers));
             _lineView = FvnGridLocalizer.Attach(new GridView(_lines));
             Text = "Chứng từ kho linh kiện";
+            AutoScaleMode = AutoScaleMode.Dpi;
             StartPosition = FormStartPosition.CenterParent;
             WindowState = FormWindowState.Maximized;
             Size = new Size(1360, 850);
-            MinimumSize = new Size(1050, 680);
+            MinimumSize = new Size(1280, 720);
             BuildUi();
             Load += (s, e) =>
             {
@@ -58,6 +59,7 @@ namespace PCTP.Modules.MesPlanning.UI
                         ? "Không tìm thấy Site trong phạm vi được cấp cho tài khoản." : _site.LastError, true);
                     return;
                 }
+                LoadMakers();
                 LoadVouchers(0);
             };
         }
@@ -72,19 +74,17 @@ namespace PCTP.Modules.MesPlanning.UI
             _site.Width = 150;
             _site.SiteChanged += (s, e) => LoadVouchers(0);
 
-            _type.Properties.TextEditStyle = DevExpress.XtraEditors.Controls.TextEditStyles.DisableTextEditor;
-            _type.Width = 260;
-            _type.Properties.Items.AddRange(new object[]
-            {
-                "Tất cả loại", WarehouseVoucherRules.TypeLabel(WarehouseVoucherRules.NoTrackIssue),
-                WarehouseVoucherRules.TypeLabel(WarehouseVoucherRules.ExtraIssue), WarehouseVoucherRules.TypeLabel(WarehouseVoucherRules.ReturnToPart)
-            });
-            _type.SelectedIndex = 0;
+            _maker.Properties.TextEditStyle = DevExpress.XtraEditors.Controls.TextEditStyles.DisableTextEditor;
+            _maker.Width = 190;
+            _maker.Properties.Items.Add("Tất cả Maker");
+            _maker.SelectedIndex = 0;
+            _maker.SelectedIndexChanged += (s, e) => LoadVouchers(0);
             _status.Properties.TextEditStyle = DevExpress.XtraEditors.Controls.TextEditStyles.DisableTextEditor;
             _status.Width = 160;
             _status.Properties.Items.AddRange(new object[] { "Tất cả trạng thái", WarehouseVoucherRules.StatusLabel("DRAFT"),
                 WarehouseVoucherRules.StatusLabel("POSTED_SHORT"), WarehouseVoucherRules.StatusLabel("POSTED_FULL") });
             _status.SelectedIndex = 0;
+            _status.SelectedIndexChanged += (s, e) => LoadVouchers(0);
 
             var reload = new SimpleButton();
             FvnConsoleScreen.StyleButton(reload, "TẢI LẠI", 100, (s, e) => LoadVouchers(0));
@@ -99,8 +99,11 @@ namespace PCTP.Modules.MesPlanning.UI
             var reconcile = new SimpleButton();
             FvnConsoleScreen.StyleButton(reconcile, "ĐỐI SOÁT TỒN", 130, (s, e) => OpenReconcile());
 
-            var filter = FvnConsoleScreen.CreateFilterCard(
-                FvnConsoleScreen.Caption("Site"), _site, _type, _status, reload, noTrack, extra, ret, open, reconcile);
+            var filter = CreateWrappedFilterCard(
+                FvnConsoleScreen.Caption("Site"), _site,
+                FvnConsoleScreen.Caption("Maker"), _maker,
+                FvnConsoleScreen.Caption("Trạng thái"), _status, reload, noTrack, extra, ret, open, reconcile);
+            filter.Height = 96;
 
             FvnConsoleScreen.StyleGrid(_vouchers, _voucherView);
             FvnConsoleScreen.StyleGrid(_lines, _lineView);
@@ -126,13 +129,31 @@ namespace PCTP.Modules.MesPlanning.UI
             _frame = FvnConsoleScreen.Compose(this,
                 "CHỨNG TỪ KHO LINH KIỆN",
                 "Kho tự khai báo: cấp mã NO_TRACK · cấp bổ sung ngoài BOM · trả linh kiện thừa về PART | tồn ghi ngay khi quét thùng, in chứng từ sau khi đã ghi nhận",
-                filter, FvnConsoleScreen.FilterCardHeight, body);
+                filter, 96, body);
         }
 
         private static Control Card(Control grid)
         {
             var card = new FvnCardPanel { Dock = DockStyle.Fill, Padding = new Padding(1), Margin = new Padding(0, 0, 0, 8) };
             card.Controls.Add(grid);
+            return card;
+        }
+
+        private static FvnCardPanel CreateWrappedFilterCard(params Control[] controls)
+        {
+            var card = new FvnCardPanel();
+            var flow = new FlowLayoutPanel
+            {
+                Dock = DockStyle.Fill, WrapContents = true, AutoScroll = false,
+                FlowDirection = FlowDirection.LeftToRight, BackColor = Color.White, Padding = new Padding(0, 3, 0, 0)
+            };
+            foreach (Control control in controls)
+            {
+                if (control == null) continue;
+                if (!(control is LabelControl)) control.Margin = new Padding(2, 2, 10, 0);
+                flow.Controls.Add(control);
+            }
+            card.Controls.Add(flow);
             return card;
         }
 
@@ -157,8 +178,19 @@ namespace PCTP.Modules.MesPlanning.UI
             {
                 if (string.IsNullOrWhiteSpace(_site.SiteCode))
                     throw new InvalidOperationException("Chọn Site để tải đúng phạm vi chứng từ được phân quyền.");
-                DataTable data = _repo.List(_site.SiteCode, StatusCodes[Math.Max(0, _status.SelectedIndex)],
-                    TypeCodes[Math.Max(0, _type.SelectedIndex)], null, null);
+                DataTable data = _repo.List(_site.SiteCode, StatusCodes[Math.Max(0, _status.SelectedIndex)], null, null, null);
+                string maker = _maker.SelectedIndex > 0 && _maker.SelectedIndex < _makerCodes.Count
+                    ? _makerCodes[_maker.SelectedIndex] : null;
+                if (!string.IsNullOrWhiteSpace(maker))
+                {
+                    DataTable makerVouchers = _repo.ListVoucherIdsByMaker(_site.SiteCode, maker);
+                    var ids = new HashSet<long>();
+                    foreach (DataRow row in makerVouchers.Rows) ids.Add(Lng(row, "VoucherId"));
+                    var filtered = data.Clone();
+                    foreach (DataRow row in data.Rows)
+                        if (ids.Contains(Lng(row, "VoucherId"))) filtered.ImportRow(row);
+                    data = filtered;
+                }
                 data.Columns.Add("TypeText", typeof(string));
                 data.Columns.Add("StatusText", typeof(string));
                 foreach (DataRow r in data.Rows)
@@ -187,6 +219,30 @@ namespace PCTP.Modules.MesPlanning.UI
             catch (Exception ex) { ShowError(ex); }
         }
 
+        private void LoadMakers()
+        {
+            try
+            {
+                DataTable makers = _repo.ListMakers();
+                _maker.Properties.Items.Clear();
+                _makerCodes.Clear();
+                _makerCodes.Add(null);
+                _maker.Properties.Items.Add("Tất cả Maker");
+                foreach (DataRow row in makers.Rows)
+                {
+                    string code = Txt(row, "SupplierCode");
+                    string name = Txt(row, "SupplierName");
+                    if (!string.IsNullOrWhiteSpace(code))
+                    {
+                        _makerCodes.Add(code);
+                        _maker.Properties.Items.Add(code + (string.IsNullOrWhiteSpace(name) ? "" : " - " + name));
+                    }
+                }
+                _maker.SelectedIndex = 0;
+            }
+            catch (Exception ex) { SetStatus("Không tải được danh sách Maker: " + ex.Message, true); }
+        }
+
         private void LoadLines()
         {
             try
@@ -212,6 +268,7 @@ namespace PCTP.Modules.MesPlanning.UI
             foreach (string h in hidden)
                 if (view.Columns[h] != null) view.Columns[h].Visible = false;
             view.BestFitColumns();
+            view.OptionsView.ColumnAutoWidth = true;
         }
 
         private void OpenSelected()
