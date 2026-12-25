@@ -18,7 +18,7 @@ namespace PCTP.Modules.KhoLinhKien
 
         public static void Register()
         {
-            LabelCatalog.Register(new LabelDefinition(CartonCode, "Tem HU linh kiện gửi NCC (QR v3)", "A4 ngang, 4 cột x 4 hàng = 16 tem / trang",
+            LabelCatalog.Register(new LabelDefinition(CartonCode, "Tem HU linh kiện gửi NCC (QR v3)", LabelLayoutStandard.Carton,
                 () => new ComponentCartonLabelReport(), CartonSample, raw => ComponentPoLabelData.PrepareSheet(raw, DateTime.Now)));
         }
 

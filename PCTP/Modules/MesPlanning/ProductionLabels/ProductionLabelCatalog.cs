@@ -16,15 +16,15 @@ namespace PCTP.Modules.MesPlanning
 
         public static void Register()
         {
-            LabelCatalog.Register(new LabelDefinition(CartonCode, "Tem thùng thành phẩm (lệnh sản xuất)", "A4 ngang, 1 tem / trang",
+            LabelCatalog.Register(new LabelDefinition(CartonCode, "Tem thùng thành phẩm (lệnh sản xuất)", LabelLayoutStandard.Carton,
                 () => new ProductionCartonLabelReport(), () => Sample("CARTON"), ProductionLabelData.PrepareCarton));
-            LabelCatalog.Register(new LabelDefinition(PalletCode, "Phiếu quản lý nhập hàng thành phẩm ca (palet)", "A4 ngang, 1 phiếu / trang",
-                () => new ProductionPalletLabelReport(), () => Sample("PALLET"), ProductionLabelData.PreparePallet));
-            LabelCatalog.Register(new LabelDefinition("FG_OUTPUT_CARTON", "Tem thùng thành phẩm (phân chia sản lượng)", "A5 dọc, 1 tem / trang",
+            LabelCatalog.Register(new LabelDefinition(PalletCode, "Phiếu quản lý nhập hàng thành phẩm ca (palet)", LabelLayoutStandard.Pallet,
+                () => new ProductionPalletLabelReport(), () => Sample("PALLET"), ProductionLabelData.PreparePallet, LabelLayoutKind.PalletA5Portrait));
+            LabelCatalog.Register(new LabelDefinition("FG_OUTPUT_CARTON", "Tem thùng thành phẩm (phân chia sản lượng)", LabelLayoutStandard.Carton,
                 () => new PCTP.Modules.MesPlanning.Reports.ProductionOutputCartonLabelReport(), OutputCartonSample));
-            LabelCatalog.Register(new LabelDefinition("FG_OUTPUT_PALLET", "Phiếu pallet thành phẩm (phân chia sản lượng)", "A4 ngang, 1 phiếu / trang",
-                () => ProductionPalletLabelReport.ForOutputVoucher(), OutputPalletVoucherSample));
-            LabelCatalog.Register(new LabelDefinition("FG_HU_CARTON", "Tem thùng HU thành phẩm (đóng gói LOT)", "A5 dọc, 1 tem / trang",
+            LabelCatalog.Register(new LabelDefinition("FG_OUTPUT_PALLET", "Phiếu pallet thành phẩm (phân chia sản lượng)", LabelLayoutStandard.Pallet,
+                () => ProductionPalletLabelReport.ForOutputVoucher(), OutputPalletVoucherSample, null, LabelLayoutKind.PalletA5Portrait));
+            LabelCatalog.Register(new LabelDefinition("FG_HU_CARTON", "Tem thùng HU thành phẩm (đóng gói LOT)", LabelLayoutStandard.Carton,
                 () => new HandlingUnitLabelReport(), HuCartonSample, HandlingUnitLabelData.Prepare));
         }
 

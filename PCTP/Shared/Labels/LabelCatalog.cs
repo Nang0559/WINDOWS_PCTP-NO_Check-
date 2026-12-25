@@ -6,6 +6,18 @@ using DevExpress.XtraReports.UI;
 
 namespace PCTP.Shared.Labels
 {
+    public enum LabelLayoutKind
+    {
+        Carton16PerA4,
+        PalletA5Portrait
+    }
+
+    public static class LabelLayoutStandard
+    {
+        public const string Carton = "A4 ngang · 4 × 4 = 16 tem / trang";
+        public const string Pallet = "A5 dọc · 1 tem / trang";
+    }
+
     /// <summary>
     /// Khai báo MỘT loại tem/phiếu in dùng chung toàn hệ thống: mã, cách dựng báo cáo gốc (XtraReport biên dịch sẵn),
     /// cách đổi dữ liệu thô (kết quả stored procedure) sang bảng gắn vào bố cục, và dữ liệu mẫu cho Designer / in thử.
@@ -14,7 +26,8 @@ namespace PCTP.Shared.Labels
     public sealed class LabelDefinition
     {
         public LabelDefinition(string code, string title, string paper, Func<XtraReport> createReport,
-                               Func<DataTable> createSampleData, Func<DataTable, DataTable> prepareData = null)
+                               Func<DataTable> createSampleData, Func<DataTable, DataTable> prepareData = null,
+                               LabelLayoutKind layoutKind = LabelLayoutKind.Carton16PerA4)
         {
             if (string.IsNullOrWhiteSpace(code)) throw new ArgumentException("Thiếu mã tem.", nameof(code));
             Code = code.Trim();
@@ -23,6 +36,7 @@ namespace PCTP.Shared.Labels
             CreateReport = createReport ?? throw new ArgumentNullException(nameof(createReport));
             CreateSampleData = createSampleData ?? throw new ArgumentNullException(nameof(createSampleData));
             PrepareData = prepareData;
+            LayoutKind = layoutKind;
         }
 
         /// <summary>Chỉ chữ, số, gạch dưới (dùng làm tên file .repx).</summary>
@@ -34,6 +48,7 @@ namespace PCTP.Shared.Labels
         public Func<DataTable> CreateSampleData { get; }
         /// <summary>Dữ liệu thô → bảng gắn vào bố cục (thêm cột chữ đã định dạng...). Null = dùng nguyên bảng.</summary>
         public Func<DataTable, DataTable> PrepareData { get; }
+        public LabelLayoutKind LayoutKind { get; }
     }
 
     /// <summary>Danh mục các loại tem. Mỗi module đăng ký tem của mình tại <see cref="Initialize"/>; đăng ký lặp lại cùng mã là ghi đè.</summary>

@@ -9,7 +9,7 @@ using DevExpress.XtraReports.UI;
 namespace PCTP.Modules.MesPlanning.Reports
 {
     /// <summary>
-    /// Dựng bố cục hai tem thành phẩm bằng code (A4 ngang, 1 tem / trang) theo hai mẫu tem thực tế của nhà máy.
+    /// Dựng bố cục tem thùng / pallet thành phẩm; LabelLayoutGuard chuẩn hóa tem thùng về A4 16 tem và pallet về A5 dọc.
     /// Bố cục vẫn chỉnh được trong Report Designer (menu Quản trị → Thiết kế layout tem); layout đã chỉnh lưu ở LabelLayoutStore
     /// và thay cho bố cục gốc này. Mỗi điều khiển gắn cột bằng ExpressionBinding [Cột] nên chỉ cần giữ nguyên tên cột.
     /// </summary>

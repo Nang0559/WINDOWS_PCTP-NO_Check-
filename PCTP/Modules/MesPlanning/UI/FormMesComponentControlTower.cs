@@ -56,9 +56,10 @@ namespace PCTP.Modules.MesPlanning.UI
             AuthorizationGuard.Demand(ComponentFlowService.Function, "VIEW");
             _service = service ?? throw new ArgumentNullException(nameof(service));
             Text = "MES CONTROL TOWER - Dòng chảy linh kiện";
+            AutoScaleMode = AutoScaleMode.Dpi;
             StartPosition = FormStartPosition.CenterParent;
             WindowState = FormWindowState.Maximized;
-            MinimumSize = new Size(1440, 720);
+            MinimumSize = new Size(1280, 720);
             _filters.RefreshRequested += (s, e) => StartLoad();
             _filters.SiteChanged += (s, e) => StartLoad();
             BuildUi();
@@ -92,25 +93,28 @@ namespace PCTP.Modules.MesPlanning.UI
             root.RowStyles.Add(new RowStyle(SizeType.Absolute, 36));
 
             var header = new PanelControl { Dock = DockStyle.Fill, BorderStyle = BorderStyles.Simple, Padding = new Padding(8, 6, 8, 4) };
-            _filters.Dock = DockStyle.Left;
-            _filters.Width = 700;
-            header.Controls.Add(_filters);
-            var actions = new FlowLayoutPanel
+            var headerLayout = new TableLayoutPanel
             {
-                Dock = DockStyle.Right,
-                Width = 230,
-                WrapContents = false,
-                FlowDirection = FlowDirection.RightToLeft,
-                Padding = new Padding(0, 6, 0, 0)
+                Dock = DockStyle.Fill,
+                ColumnCount = 2,
+                RowCount = 1,
+                Margin = Padding.Empty,
+                Padding = Padding.Empty
             };
+            headerLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            headerLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 220));
+            headerLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+            _filters.Dock = DockStyle.Fill;
             _selectLine.Text = "CHỌN DÒNG LINH KIỆN";
             _selectLine.Width = 200;
             _selectLine.Height = 32;
+            _selectLine.Anchor = AnchorStyles.Right | AnchorStyles.Top;
             _selectLine.Enabled = UserSession.Current.HasPermission(ComponentFlowService.Function, "VIEW");
             _selectLine.ToolTip = "Chuyển ngữ cảnh dòng đang chọn sang màn hình Quản lý linh kiện MES.";
             _selectLine.Click += (s, e) => OpenComponentConsole();
-            actions.Controls.Add(_selectLine);
-            header.Controls.Add(actions);
+            headerLayout.Controls.Add(_filters, 0, 0);
+            headerLayout.Controls.Add(_selectLine, 1, 0);
+            header.Controls.Add(headerLayout);
 
             _stageCards.Dock = DockStyle.Fill;
             _stageCards.CardClicked += (s, e) => ApplyFilter();

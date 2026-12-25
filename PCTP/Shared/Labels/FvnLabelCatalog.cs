@@ -20,10 +20,10 @@ namespace PCTP.Shared.Labels
 
         public static void Register()
         {
-            LabelCatalog.Register(new LabelDefinition(CartonCode, "Tem CARTON FVN (QR v3)", "A5 dọc, 1 tem / trang",
+            LabelCatalog.Register(new LabelDefinition(CartonCode, "Tem CARTON FVN (QR v3)", LabelLayoutStandard.Carton,
                 () => new FvnLabelReport(), CartonSample, RequireFvnTable));
-            LabelCatalog.Register(new LabelDefinition(PalletCode, "Tem PALLET FVN (QR v3)", "A5 dọc, 1 tem / trang",
-                () => new FvnLabelReport(), PalletSample, RequireFvnTable));
+            LabelCatalog.Register(new LabelDefinition(PalletCode, "Tem PALLET FVN (QR v3)", LabelLayoutStandard.Pallet,
+                () => new FvnLabelReport(), PalletSample, RequireFvnTable, LabelLayoutKind.PalletA5Portrait));
         }
 
         /// <summary>Chặn bảng không do <see cref="FvnLabelPrintTable"/> dựng (thiếu cột chuẩn) trước khi gắn vào report.</summary>

@@ -38,7 +38,7 @@ namespace PCTP.Shared.Labels
                         "\r\nVào Thiết kế layout tem → Khôi phục layout gốc, hoặc sửa file.", ex);
                 }
             }
-            LabelLayoutGuard.Enforce(report);   // sau khi nạp layout tùy chỉnh: ô tem cố định kích thước, một hàng tem không bị cắt giữa hai trang
+            LabelLayoutGuard.Enforce(report, definition.LayoutKind);   // Chuẩn hóa built-in và custom layout về A4 16-tem / A5 pallet
             report.DataSource = definition.PrepareData != null ? definition.PrepareData(rawData) : rawData;
             report.DisplayName = definition.Title;
             return report;

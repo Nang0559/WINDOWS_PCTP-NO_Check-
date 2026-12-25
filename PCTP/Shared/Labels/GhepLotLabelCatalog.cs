@@ -9,9 +9,9 @@ namespace PCTP.Shared.Labels
     {
         public static void Register()
         {
-            LabelCatalog.Register(new LabelDefinition("GHEPLOT", "Tem ghép LOT", "A4 ngang, 1 tem / trang",
+            LabelCatalog.Register(new LabelDefinition("GHEPLOT", "Tem ghép LOT", LabelLayoutStandard.Carton,
                 () => new GHEPLOT(), Sample));
-            LabelCatalog.Register(new LabelDefinition("GHEPLOT_YMVN", "Tem ghép LOT - YMVN (có Gear)", "A4 ngang, 1 tem / trang",
+            LabelCatalog.Register(new LabelDefinition("GHEPLOT_YMVN", "Tem ghép LOT - YMVN (có Gear)", LabelLayoutStandard.Carton,
                 () => new GHEPLOT_YMVN(), Sample));
         }
 

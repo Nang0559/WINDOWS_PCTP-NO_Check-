@@ -206,7 +206,7 @@ namespace PCTP.Modules.MesPlanning
         }
     }
 
-    /// <summary>Xem trước + in một loại tem của lệnh (A4 ngang, 1 tem / trang); chỉ trả true khi người dùng thật sự bấm In.</summary>
+    /// <summary>Xem trước + in tem của lệnh theo chuẩn A4 16 tem/thùng hoặc A5 dọc/pallet; chỉ true khi người dùng bấm In.</summary>
     public static class ProductionLabelSheet
     {
         public const int PerPage = 1;

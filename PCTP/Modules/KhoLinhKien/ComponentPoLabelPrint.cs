@@ -92,7 +92,7 @@ namespace PCTP.Modules.KhoLinhKien
     /// <summary>
     /// Tem HU linh kiện gửi nhà cung cấp: ComponentCartonLabelReport (A4 ngang, 4 cột x 4 hàng = 16 tem/trang, mỗi ô khoảng 72 x 47 mm) có
     /// Date | Stt | Time, PartNo, PartName, Maker, Quantity, QR v3. PartNo / LOT / số lượng lấy từ snapshot trong QR (xem <see cref="ComponentPoLabelData"/>).
-    /// Tem in lại từng thùng ở nơi khác (FVN_CARTON, A5) không đổi.
+    /// Tem in lại từng thùng ở nơi khác (FVN_CARTON, chuẩn A4 16 tem/trang) dùng cùng chuẩn bố cục.
     /// </summary>
     public static class ComponentPoLabelSheet
     {

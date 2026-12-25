@@ -6,7 +6,7 @@ using DevExpress.XtraReports.UI;
 namespace PCTP.Modules.MesPlanning.Reports
 {
     /// <summary>
-    /// Tem thùng thành phẩm của phân chia sản lượng (A5 dọc, 1 tem / trang).
+    /// Tem thùng thành phẩm của phân chia sản lượng; LabelLayoutGuard chuẩn hóa thành 16 tem trên A4 ngang.
     /// DataSource: <see cref="ProductionOutputPrintData.PrepareCartons"/>.
     /// </summary>
     public sealed class ProductionOutputCartonLabelReport : XtraReport
