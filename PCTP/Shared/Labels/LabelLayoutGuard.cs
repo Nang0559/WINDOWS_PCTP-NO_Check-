@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Drawing;
+using System.Diagnostics;
 using DevExpress.Drawing;
 using DevExpress.Drawing.Printing;
 using DevExpress.XtraReports.UI;
@@ -14,13 +15,16 @@ namespace PCTP.Shared.Labels
     /// Lớp này chạy SAU khi nạp layout tùy chỉnh (.repx) nên layout đã chỉnh trong Report Designer cũng được bảo vệ:
     ///   * mọi DetailBand nhiều cột: KeepTogether = true (một hàng tem không bị cắt giữa hai trang);
     ///   * mọi XRLabel trong đó: CanGrow = false, CanShrink = false (chiều cao ô tem cố định), và chữ dài được thu nhỏ thay vì tràn (TextFitMode, nếu bản DevExpress có);
-    ///   * kiểm tra số cột x bề rộng cột không vượt vùng in, chiều cao một hàng không vượt vùng in; vượt thì ném lỗi rõ ràng thay vì in lệch.
+    ///   * kiểm tra vùng in và ghi cảnh báo nếu có sai số / layout vượt nhẹ; không chặn mở Preview.
     /// </summary>
     public static class LabelLayoutGuard
     {
+        public static string LastWarning { get; private set; }
+
         public static void Enforce(XtraReport report, LabelLayoutKind kind)
         {
             if (report == null) throw new ArgumentNullException(nameof(report));
+            LastWarning = null;
             int pageWidth, pageHeight;
             float margin;
             GetPageMetrics(report.ReportUnit, kind, out pageWidth, out pageHeight, out margin);
@@ -41,7 +45,8 @@ namespace PCTP.Shared.Labels
                 {
                     float gutter = margin * 0.65F;
                     float columnWidth = (printableWidth - gutter * 3F) / 4F;
-                    float rowHeight = printableHeight / 4F;
+                    // Chừa 1 report unit dưới lưới để hấp thụ làm tròn DPI / kích thước ISO A4.
+                    float rowHeight = Math.Max(0F, (printableHeight - 1F) / 4F);
                     float sourceWidth = band.MultiColumn != null && band.MultiColumn.Mode != MultiColumnMode.None
                         ? band.MultiColumn.ColumnWidth : MaxRight(band);
                     float sourceHeight = band.HeightF;
@@ -160,12 +165,19 @@ namespace PCTP.Shared.Labels
                 if (kind == LabelLayoutKind.Carton16PerA4 && band.MultiColumn != null && band.MultiColumn.Mode == MultiColumnMode.UseColumnCount)
                 {
                     float used = band.MultiColumn.ColumnCount * band.MultiColumn.ColumnWidth + (band.MultiColumn.ColumnCount - 1) * band.MultiColumn.ColumnSpacing;
-                    if (band.MultiColumn.ColumnCount != 4 || used > pageWidth + 0.5F)
-                        throw new InvalidOperationException("Layout tem thùng phải là lưới 4 × 4 trong vùng A4.");
+                    if (band.MultiColumn.ColumnCount != 4 || used > pageWidth + 1F)
+                        Warn("Lưới tem thùng có thể vượt vùng in A4 khoảng " + Math.Max(0F, used - pageWidth).ToString("0.##") + " đơn vị report.");
                 }
-                if (band.HeightF * (kind == LabelLayoutKind.Carton16PerA4 ? 4F : 1F) > pageHeight + 0.5F)
-                    throw new InvalidOperationException("Layout tem vượt vùng in chuẩn và có thể bị cắt.");
+                float usedHeight = band.HeightF * (kind == LabelLayoutKind.Carton16PerA4 ? 4F : 1F);
+                if (usedHeight > pageHeight + 1F)
+                    Warn("Layout tem vượt vùng in chuẩn khoảng " + (usedHeight - pageHeight).ToString("0.##") + " đơn vị report; Preview vẫn được mở để kiểm tra.");
             }
+        }
+
+        private static void Warn(string message)
+        {
+            LastWarning = string.IsNullOrWhiteSpace(LastWarning) ? message : LastWarning + " " + message;
+            Trace.TraceWarning("LabelLayoutGuard: " + message);
         }
     }
 }

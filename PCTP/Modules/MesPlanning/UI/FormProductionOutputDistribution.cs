@@ -825,14 +825,14 @@ ORDER BY l.[LineNo];", cn))
                     DataTable request = HandlingUnitLabelService.RequestLabelPrintForSubject(
                         "FG_OUTPUT_PALLET", item.Item1, item.Item2, reprint ? "REPRINT" : "ORIGINAL",
                         reprint ? reason : null, null, reprint ? disposition : null, item.Item3,
-                        "FG_OUTPUT_PALLET", LabelLayoutStore.GetVersion("FG_OUTPUT_PALLET"), 1,
+                        FvnLabelCatalog.PalletCode, LabelLayoutStore.GetVersion(FvnLabelCatalog.PalletCode), 1,
                         "FG-OUTPUT-PALLET-" + item.Item1.ToString(CultureInfo.InvariantCulture) + "-" + Guid.NewGuid().ToString("N"));
                     if (request.Rows.Count != 1) throw new InvalidOperationException("Không tạo được yêu cầu in phiếu pallet " + item.Item2 + ".");
                     printIds.Add(Convert.ToInt64(request.Rows[0]["LabelPrintId"], CultureInfo.InvariantCulture));
                 }
 
                 bool sent;
-                using (var report = LabelReportService.CreateReport("FG_OUTPUT_PALLET", labels))
+                using (var report = LabelReportService.CreateReport(FvnLabelCatalog.PalletCode, labels))
                     sent = Preview(report);
                 if (!sent)
                 {
@@ -919,14 +919,14 @@ ORDER BY l.[LineNo];", cn))
                     bool reprint = item.Item3;
                     DataTable request = HandlingUnitLabelService.RequestLabelPrint(
                         item.Item1, reprint ? "REPRINT" : "ORIGINAL", reprint ? reason : null,
-                        reprint ? disposition : null, item.Item2, "FG_OUTPUT_CARTON", LabelLayoutStore.GetVersion("FG_OUTPUT_CARTON"), 1,
+                        reprint ? disposition : null, item.Item2, FvnLabelCatalog.CartonCode, LabelLayoutStore.GetVersion(FvnLabelCatalog.CartonCode), 1,
                         "FG-OUTPUT-CARTON-" + Guid.NewGuid().ToString("N"));
                     if (request.Rows.Count != 1) throw new InvalidOperationException("Không tạo được yêu cầu in cho QR " + item.Item1 + ".");
                     requests.Add(Convert.ToInt64(request.Rows[0]["LabelPrintId"], CultureInfo.InvariantCulture));
                 }
 
                 bool printed;
-                using (var report = LabelReportService.CreateReport("FG_OUTPUT_CARTON", labels))
+                using (var report = LabelReportService.CreateReport(FvnLabelCatalog.CartonCode, labels))
                     printed = Preview(report);
                 if (printed)
                 {

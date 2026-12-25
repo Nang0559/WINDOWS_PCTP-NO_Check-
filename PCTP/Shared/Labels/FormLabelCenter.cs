@@ -67,7 +67,12 @@ namespace PCTP.Shared.Labels
             Controls.Add(_status);
 
             _design.Click += (s, e) => Run(() => { LabelReportService.Design(this, Selected().Definition); Reload(); });
-            _preview.Click += (s, e) => Run(() => LabelReportService.PreviewSample(this, Selected().Definition));
+            _preview.Click += (s, e) => Run(() =>
+            {
+                LabelReportService.PreviewSample(this, Selected().Definition);
+                if (!string.IsNullOrWhiteSpace(LabelLayoutGuard.LastWarning))
+                    _status.Text = "Cảnh báo layout: " + LabelLayoutGuard.LastWarning;
+            });
             _reset.Click += (s, e) => Run(ResetSelected);
             _folder.Click += (s, e) => Run(OpenFolder);
             _inspector.Click += (s, e) => Run(() => { using (var f = new FormFvnLabelInspector()) f.ShowDialog(this); });

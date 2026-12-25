@@ -209,11 +209,11 @@ namespace PCTP.Modules.MesPlanning
     /// <summary>Xem trước + in tem của lệnh theo chuẩn A4 16 tem/thùng hoặc A5 dọc/pallet; chỉ true khi người dùng bấm In.</summary>
     public static class ProductionLabelSheet
     {
-        public const int PerPage = 1;
+        public static int PerPage(ProductionLabelKind kind) { return kind == ProductionLabelKind.Carton ? 16 : 1; }
 
         public static bool Print(IWin32Window owner, ProductionLabelKind kind, DataTable labels, string title)
         {
-            LabelDefinition def = kind == ProductionLabelKind.Carton ? ProductionLabelCatalog.Carton : ProductionLabelCatalog.Pallet;
+            LabelDefinition def = LabelCatalog.Get(kind == ProductionLabelKind.Carton ? FvnLabelCatalog.CartonCode : FvnLabelCatalog.PalletCode);
             return LabelReportService.PreviewAndPrint(owner, def, labels, title);
         }
     }
@@ -239,7 +239,7 @@ namespace PCTP.Modules.MesPlanning
             long id = Convert.ToInt64(idValue, CultureInfo.InvariantCulture);
             string orderNo = row.GetText("OrderNo") ?? id.ToString(CultureInfo.InvariantCulture);
             string kindText = kind == ProductionLabelKind.Carton ? "tem thùng" : "tem palet";
-            string templateCode = kind == ProductionLabelKind.Carton ? ProductionLabelCatalog.CartonCode : ProductionLabelCatalog.PalletCode;
+            string templateCode = kind == ProductionLabelKind.Carton ? FvnLabelCatalog.CartonCode : FvnLabelCatalog.PalletCode;
 
             var service = new ProductionOrderLabelService(new ProductionOrderLabelRepository());
             string reasonNote = null;

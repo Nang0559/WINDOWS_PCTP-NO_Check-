@@ -302,7 +302,7 @@ namespace PCTP.Modules.IfsSync
         }
 
         /// <summary>
-        /// Shows the box label (the same HandlingUnitLabelReport that FormHandlingUnitPacking prints) with the previewed LOT code.
+        /// Shows the standard carton layout with the previewed LOT code.
         /// The QR / LabelId / Site are placeholders and the page carries a watermark: it is a layout preview, not a label to use.
         /// </summary>
         private void PreviewLabel()
@@ -317,9 +317,8 @@ namespace PCTP.Modules.IfsSync
                 table.Columns.Add("QrPayload", typeof(string));
                 table.Rows.Add(PCTP.Shared.Labels.FvnLabelSampleQr.Build(PCTP.Shared.Labels.FvnLabelCodec.CategoryFg,
                     PCTP.Shared.Labels.FvnLabelCodec.TypeCarton, part, code, qty));
-                using (var report = new PCTP.Modules.MesPlanning.Reports.HandlingUnitLabelReport())
+                using (var report = PCTP.Shared.Labels.LabelReportService.CreateReport(PCTP.Shared.Labels.FvnLabelCatalog.CartonCode, table))
                 {
-                    report.DataSource = PCTP.Shared.Labels.HandlingUnitLabelData.Prepare(table);
                     report.Watermark.Text = "MẪU XEM TRƯỚC";
                     new DevExpress.XtraReports.UI.ReportPrintTool(report).ShowPreviewDialog();
                 }

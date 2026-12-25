@@ -31,6 +31,7 @@ namespace PCTP.Shared.Labels
 
             XRLabel total = AddBound(detail, "'TOTAL : ' + [" + FvnLabelPrintTable.ColTotalText + "]", 20F, 125F, 300F, 30F, 13F, true);
             total.ExpressionBindings.Add(new ExpressionBinding("BeforePrint", "Visible", "[" + FvnLabelPrintTable.ColShowTotal + "]"));
+            AddBound(detail, "[" + FvnLabelPrintTable.ColMetaText + "]", 20F, 155F, 300F, 28F, 8F, false);
 
             var qr = new XRBarCode
             {

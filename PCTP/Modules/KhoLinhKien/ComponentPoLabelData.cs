@@ -8,7 +8,7 @@ using PCTP.Shared.Labels;
 namespace PCTP.Modules.KhoLinhKien
 {
     /// <summary>
-    /// Dữ liệu tem thùng linh kiện A4 (16 tem/trang, ComponentCartonLabelReport): Date | Stt | Time, PartNo, PartName, Maker | Quantity, QR,
+    /// Dữ liệu tem thùng linh kiện A4 (16 tem/trang): Date | Stt | Time, PartNo, PartName, Maker | Quantity, QR,
     /// Quantity / DeptName-INVOICE và LOT. Danh tính (PartNo, LOT, số lượng, QR) lấy từ CHÍNH snapshot trong QR v3 và phải khớp dòng SQL;
     /// PartName / Maker / ngày / giờ / Stt / dòng PO chỉ là chữ mô tả lấy từ dữ liệu PO (QR không mang các trường này, §4.1 không đổi).
     /// Thuần C# (không DevExpress) để kiểm thử được.

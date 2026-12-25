@@ -686,7 +686,7 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
                 HandlingUnitLabelService.CompleteLabelPrint(id, status, printer, workstation, failure);
         }
 
-        /// <summary>Khách YMVN: mẫu GHEPLOT_YMVN, Gear điền vào cột Model (giống FormGhepLotThuCong); khách khác: mẫu GHEPLOT.</summary>
+        /// <summary>Khách YMVN: cột Model mang Gear; mọi tem ghép LOT dùng mẫu thùng chuẩn FVN_CARTON.</summary>
         private void OpenLifecycle()
         {
             string site = AppSettingsSiteContext.Default.SiteCode;

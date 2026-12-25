@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Data;
 using System.Data.SqlClient;
-using DevExpress.XtraReports.UI;
 using PCTP.ClassSQL;
 using PCTP.Infrastructure.Security;
 using PCTP.Shared.Labels;
@@ -24,7 +23,7 @@ namespace PCTP.Modules.GiaoHangKhach.Services
         {
             throw new NotSupportedException("Staging/report tem tách LOT legacy đã bị loại bỏ ở migration 380.");
         }
-        /// <summary>Mã hàng thuộc khách YMVN (dbo.FVN_PartCustomerRule, CustomerCode 0100002, đang dùng) → in mẫu GHEPLOT_YMVN.</summary>
+        /// <summary>Mã hàng thuộc khách YMVN (dbo.FVN_PartCustomerRule, CustomerCode 0100002, đang dùng).</summary>
         public static bool IsYmvnPart(string site, string partNo)
         {
             using (var cn = new SqlConnection(SQLPROVIDER.GetConfiguredConnection()))
@@ -56,7 +55,7 @@ namespace PCTP.Modules.GiaoHangKhach.Services
 
         /// <summary>
         /// Kiểm các dòng ghép LOT (mã hàng, chuỗi "LOT-SL,...") TRƯỚC khi ghi chứng từ ghép / tách thùng thật và in tem.
-        /// Trả true nếu là hàng YMVN (in mẫu GHEPLOT_YMVN, Gear lấy từ LOT); ném lỗi nếu một dòng không in được hoặc lẫn YMVN với khách khác.
+        /// Trả true nếu là hàng YMVN (Gear lấy từ LOT); ném lỗi nếu một dòng không in được hoặc lẫn YMVN với khách khác.
         /// </summary>
         public static bool CheckMergeSelection(string site, IEnumerable<KeyValuePair<string, string>> partChains)
         {
@@ -80,8 +79,7 @@ namespace PCTP.Modules.GiaoHangKhach.Services
         }
 
         /// <summary>
-        /// Báo cáo tem ghép LOT từ dataset của usp_FVN_Report_MergeLotLabel: khách thường dùng mẫu GHEPLOT; hàng YMVN dùng mẫu
-        /// GHEPLOT_YMVN và cột Model = tên Gear (proc chỉ trả ModelCode của part nên không thay thì tem in sai Gear).
+        /// Mã bố cục chuẩn của tem thùng ghép LOT. Cột Model vẫn được kiểm tra vì chứa Gear trên tem YMVN.
         /// </summary>
         public static string GetMergeLabelTemplateCode(string site, DataTable data)
         {
@@ -98,18 +96,11 @@ namespace PCTP.Modules.GiaoHangKhach.Services
                 if (!cache.TryGetValue(part, out isYmvn)) { isYmvn = IsYmvnPart(site, part); cache[part] = isYmvn; }
                 if (isYmvn) ymvn++;
             }
-            if (ymvn == 0) return "GHEPLOT";
-            if (ymvn != data.Rows.Count)
+            if (ymvn != 0 && ymvn != data.Rows.Count)
                 throw new InvalidOperationException("Các tem đang lẫn hàng YMVN (có Gear) và hàng khách khác. Hãy in riêng từng loại.");
-            if (!data.Columns.Contains("Model"))
+            if (ymvn > 0 && !data.Columns.Contains("Model"))
                 throw new InvalidOperationException("Dữ liệu in thiếu cột Model nên không điền được Gear.");
-            return "GHEPLOT_YMVN";
-        }
-
-        [Obsolete("Báo cáo GHEPLOT legacy không nhận tem HU v3; dùng FvnLabelCatalog.Carton.")]
-        public static XtraReport BuildMergeLabelReport(string site, DataTable data)
-        {
-            throw new NotSupportedException("Báo cáo GHEPLOT legacy không nhận dữ liệu HU v3.");
+            return PCTP.Shared.Labels.FvnLabelCatalog.CartonCode;
         }
         private static string LotNoGear(string lot)
         {

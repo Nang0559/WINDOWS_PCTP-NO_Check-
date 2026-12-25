@@ -22,6 +22,7 @@ namespace PCTP.Shared.Labels
         public const string ColShowTotal = "ShowTotal";
         public const string ColTotalText = "TotalText";
         public const string ColQrPayload = "QrPayload";
+        public const string ColMetaText = "MetaText";
 
         public static DataTable Build(IEnumerable<FvnLabelSnapshot> snapshots)
         {
@@ -86,7 +87,13 @@ namespace PCTP.Shared.Labels
             t.Columns.Add(ColShowTotal, typeof(bool));
             t.Columns.Add(ColTotalText, typeof(string));
             t.Columns.Add(ColQrPayload, typeof(string));
+            t.Columns.Add(ColMetaText, typeof(string));
             return t;
+        }
+
+        public static DataTable CreateStandardSchema()
+        {
+            return CreateSchema();
         }
 
         private static void AddRow(DataTable table, FvnLabelPrintModel model, int index)
@@ -103,6 +110,7 @@ namespace PCTP.Shared.Labels
             row[ColShowTotal] = model.ShowTotal;
             row[ColTotalText] = model.TotalText ?? string.Empty;
             row[ColQrPayload] = model.QrText;
+            row[ColMetaText] = string.Empty;
             table.Rows.Add(row);
         }
     }

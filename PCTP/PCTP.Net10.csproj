@@ -352,7 +352,6 @@
     <Compile Include="Modules\KhoLinhKien\ComponentPackSplit.cs" />
     <Compile Include="Modules\KhoLinhKien\ComponentPoLabelPrint.cs" />
     <Compile Include="Modules\KhoLinhKien\ComponentPoLabelData.cs" />
-    <Compile Include="Modules\KhoLinhKien\ComponentLabelCatalog.cs" />
     <Compile Include="Modules\KhoLinhKien\ComponentPoLabelIssuePlan.cs" />
     <Compile Include="Modules\KhoLinhKien\ComponentPoLabelIssueService.cs" />
     <Compile Include="Modules\KhoLinhKien\ComponentPoShortfall.cs" />
@@ -435,18 +434,11 @@
     <Compile Include="Shared\Labels\FvnLabelReport.cs" />
     <Compile Include="Shared\Labels\FvnLabelCatalog.cs" />
     <Compile Include="Shared\Labels\FvnLabelSampleQr.cs" />
-    <Compile Include="Shared\Labels\GhepLotLabelCatalog.cs" />
     <Compile Include="Shared\Labels\FormHandlingUnitLabelHistory.cs">
       <SubType>Form</SubType>
     </Compile>
     <Compile Include="Shared\Labels\FormLabelCenter.cs">
       <SubType>Form</SubType>
-    </Compile>
-    <Compile Include="Modules\KhoLinhKien\Reports\ComponentCartonLabelReport.cs">
-      <SubType>Component</SubType>
-    </Compile>
-    <Compile Include="Modules\KhoLinhKien\Reports\ComponentCartonLabelReport.Designer.cs">
-      <DependentUpon>ComponentCartonLabelReport.cs</DependentUpon>
     </Compile>
     <Compile Include="Shared\Labels\FormFvnPackagingSpec.cs">
       <SubType>Form</SubType>
@@ -953,18 +945,6 @@
     <Compile Include="Modules\XuLyHangLoi\Reports\NG_DETAIL.Designer.cs">
       <DependentUpon>NG_DETAIL.cs</DependentUpon>
     </Compile>
-    <Compile Include="Modules\GiaoHangKhach\Reports\GHEPLOT_YMVN.cs">
-      <SubType>Component</SubType>
-    </Compile>
-    <Compile Include="Modules\GiaoHangKhach\Reports\GHEPLOT_YMVN.Designer.cs">
-      <DependentUpon>GHEPLOT_YMVN.cs</DependentUpon>
-    </Compile>
-    <Compile Include="Modules\GiaoHangKhach\Reports\GHEPLOT.cs">
-      <SubType>Component</SubType>
-    </Compile>
-    <Compile Include="Modules\GiaoHangKhach\Reports\GHEPLOT.Designer.cs">
-      <DependentUpon>GHEPLOT.cs</DependentUpon>
-    </Compile>
     <Compile Include="Modules\GiaoHangKhach\Reports\IN_GHP_LOT.cs">
       <SubType>Component</SubType>
     </Compile>
@@ -1317,15 +1297,7 @@
     </Compile>
     <Compile Include="Modules\MesPlanning\ProductionLabels\ProductionStatusCodes.cs" />
     <Compile Include="Modules\MesPlanning\ProductionLabels\ProductionLabelData.cs" />
-    <Compile Include="Modules\MesPlanning\Reports\HandlingUnitLabelReport.cs">
-      <SubType>Component</SubType>
-    </Compile>
-    <Compile Include="Modules\MesPlanning\ProductionLabels\ProductionLabelReports.cs" />
-    <Compile Include="Modules\MesPlanning\ProductionLabels\ProductionOutputLabelReports.cs">
-      <SubType>Component</SubType>
-    </Compile>
     <Compile Include="Modules\MesPlanning\ProductionLabels\ProductionOutputPrintData.cs" />
-    <Compile Include="Modules\MesPlanning\ProductionLabels\ProductionLabelCatalog.cs" />
     <Compile Include="Modules\MesPlanning\ProductionLabels\ProductionOrderLabelPrint.cs" />
     <Compile Include="Modules\MesPlanning\ProductionLabels\ProductionPlanExcelReader.cs" />
     <Compile Include="Modules\MesPlanning\ProductionLabels\ProductionScreenActions.cs" />
@@ -1602,15 +1574,6 @@
     </EmbeddedResource>
     <EmbeddedResource Include="Modules\XuLyHangLoi\Reports\NG_DETAIL.resx">
       <DependentUpon>NG_DETAIL.cs</DependentUpon>
-    </EmbeddedResource>
-    <EmbeddedResource Include="Modules\GiaoHangKhach\Reports\GHEPLOT_YMVN.resx">
-      <DependentUpon>GHEPLOT_YMVN.cs</DependentUpon>
-    </EmbeddedResource>
-    <EmbeddedResource Include="Modules\KhoLinhKien\Reports\ComponentCartonLabelReport.resx">
-      <DependentUpon>ComponentCartonLabelReport.cs</DependentUpon>
-    </EmbeddedResource>
-    <EmbeddedResource Include="Modules\GiaoHangKhach\Reports\GHEPLOT.resx">
-      <DependentUpon>GHEPLOT.cs</DependentUpon>
     </EmbeddedResource>
     <EmbeddedResource Include="Modules\GiaoHangKhach\Reports\IN_GHP_LOT.resx">
       <DependentUpon>IN_GHP_LOT.cs</DependentUpon>

@@ -90,7 +90,7 @@ namespace PCTP.Modules.KhoLinhKien
     }
 
     /// <summary>
-    /// Tem HU linh kiện gửi nhà cung cấp: ComponentCartonLabelReport (A4 ngang, 4 cột x 4 hàng = 16 tem/trang, mỗi ô khoảng 72 x 47 mm) có
+    /// Tem HU linh kiện gửi nhà cung cấp dùng bố cục chuẩn FVN_CARTON (A4 ngang, 4 cột x 4 hàng = 16 tem/trang) có
     /// Date | Stt | Time, PartNo, PartName, Maker, Quantity, QR v3. PartNo / LOT / số lượng lấy từ snapshot trong QR (xem <see cref="ComponentPoLabelData"/>).
     /// Tem in lại từng thùng ở nơi khác (FVN_CARTON, chuẩn A4 16 tem/trang) dùng cùng chuẩn bố cục.
     /// </summary>
@@ -106,7 +106,7 @@ namespace PCTP.Modules.KhoLinhKien
         {
             FvnLabelBatchValidator.DemandFvnV3(labels);
             // PrepareData của định nghĩa dựng cột chữ và kiểm chữ in khớp QR; xem trước, chỉ trả true khi người dùng thật sự bấm In.
-            return LabelReportService.PreviewAndPrint(owner, ComponentLabelCatalog.Carton, labels, title);
+            return LabelReportService.PreviewAndPrint(owner, LabelCatalog.Get(FvnLabelCatalog.CartonCode), labels, title);
         }
     }
 
@@ -159,7 +159,7 @@ namespace PCTP.Modules.KhoLinhKien
             }
         }
 
-        /// <summary>Phát hành tem HU còn thiếu của PO rồi in bộ tem ORIGINAL (mẫu COMPONENT_CARTON, A4 16 tem/trang) để gửi nhà cung cấp.</summary>
+        /// <summary>Phát hành tem HU còn thiếu của PO rồi in bộ tem ORIGINAL bằng mẫu chuẩn FVN_CARTON để gửi nhà cung cấp.</summary>
         public static string PrintSupplierSet(IWin32Window owner, long purchaseOrderId, string poNo, long? selectedComponentLotId = null)
         {
             if (purchaseOrderId <= 0) throw new ArgumentOutOfRangeException(nameof(purchaseOrderId));
@@ -202,7 +202,7 @@ namespace PCTP.Modules.KhoLinhKien
                     if (string.IsNullOrWhiteSpace(retryDisposition)) return null;
                 }
 
-                string template = ComponentLabelCatalog.CartonCode;
+                string template = FvnLabelCatalog.CartonCode;
                 foreach (DataRow row in labels.Rows)
                 {
                     string qr = Convert.ToString(row["QrPayload"], CultureInfo.InvariantCulture);

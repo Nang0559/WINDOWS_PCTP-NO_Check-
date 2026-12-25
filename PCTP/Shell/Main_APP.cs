@@ -735,21 +735,7 @@ namespace PCTP
 
         private void accordionControlElement19_Click(object sender, EventArgs e)
         {
-            QRCODE_HVN.Report.GHEPLOT report = new QRCODE_HVN.Report.GHEPLOT();
-            ReportDesignTool designTool = new ReportDesignTool(report);
-            report.DesignerLoaded += report_DesignerLoaded;
-            designTool.ShowRibbonDesignerDialog();
-        }
-
-        private void report_DesignerLoaded(object sender, DesignerLoadedEventArgs e)
-        {
-            _waitForm.Run(
-                () =>
-                {
-                    IToolboxService toolbox = (IToolboxService)e.DesignerHost.GetService(typeof(IToolboxService));
-                    if (toolbox != null) toolbox.AddToolboxItem(new ToolboxItem(typeof(XRZipCode)));
-                },
-                "Đang khởi tạo Report Designer...");
+            FormWindowManager.ShowSingle(this, () => new PCTP.Shared.Labels.FormLabelCenter());
         }
 
         private int _tickerStep = 10;
