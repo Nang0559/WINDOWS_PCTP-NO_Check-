@@ -186,13 +186,13 @@ SELECT b.HandlingUnitId, b.SiteCode, b.ContainerCode, b.QrPayload, h.LabelId,
        b.PartNo, ip.Description AS PartDescription, b.MaterialLotId, b.LotNo,
        cl.TemNo, b.PackedQty, b.EffectivePackedQty, b.PartNotIssuedQty,
        b.WipRemainingQty, b.CartonMaterialState, b.HandlingUnitStatus,
-       lc.LifecycleState, ct.ContentQty, ct.ContentUom
+       lc.LifecycleState, ct.ContentQty, ISNULL(ct.ContentUom, ip.UnitMeas) AS ContentUom
 FROM MES.vw_FVN_HandlingUnitWipBalance b
 JOIN MES.FVN_HandlingUnit h ON h.HandlingUnitId = b.HandlingUnitId
 LEFT JOIN MES.FVN_HandlingUnitLifecycle lc ON lc.HandlingUnitId = b.HandlingUnitId
 LEFT JOIN IFS.FVN_InventoryPart ip ON ip.SiteCode = b.SiteCode AND ip.PartNo = b.PartNo
 OUTER APPLY (SELECT TOP(1) c.TemNo FROM MES.FVN_ComponentLot c WHERE c.HandlingUnitId = b.HandlingUnitId ORDER BY c.ComponentLotId DESC) cl
-OUTER APPLY (SELECT SUM(hc.Quantity) AS ContentQty, MAX(ISNULL(hc.Uom, ip.UnitMeas)) AS ContentUom
+OUTER APPLY (SELECT SUM(hc.Quantity) AS ContentQty, MAX(hc.Uom) AS ContentUom
              FROM MES.vw_FVN_HandlingUnitLabelContent hc
              WHERE hc.HandlingUnitId = b.HandlingUnitId AND hc.MaterialLotId = b.MaterialLotId) ct
 WHERE b.SiteCode = @SiteCode
