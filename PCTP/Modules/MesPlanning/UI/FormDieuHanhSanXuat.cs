@@ -62,6 +62,13 @@ namespace PCTP.Modules.MesPlanning.UI
         // Form theo Site: mọi lệnh gọi service truyền Site tường minh và quyền kiểm theo đúng Site đó (AuthorizationGuard.DemandScope),
         // nên đổi ô Site ở đây KHÔNG được ghi vào Site làm việc của cả phiên (tránh buộc đóng các màn khác).
         private readonly PCTP.Shared.MesControls.FvnSiteLookupEdit _siteLookup = new PCTP.Shared.MesControls.FvnSiteLookupEdit { SyncActiveSite = false };
+        private readonly ComboBoxEdit _departmentFilter = new ComboBoxEdit { Width = 120 };
+        private readonly ComboBoxEdit _lineFilter = new ComboBoxEdit { Width = 150 };
+        private DataTable _filterOptions = new DataTable();
+        private DataTable _workRows = new DataTable();
+        private string _restoreDepartment;
+        private string _restoreLine;
+        private int _filterBindingDepth;
         private bool _siteLoaded;
         private string _preloadSiteCode;
         private long _preloadPlanLineId;
@@ -708,10 +715,24 @@ namespace PCTP.Modules.MesPlanning.UI
             _siteLookup.Width = 140;
             _siteLookup.SiteChanged += (s, e) => LoadWorklist();
             workBar.Controls.Add(_siteLookup);
+            workBar.Controls.Add(new LabelControl { Text = "BỘ PHẬN", AutoSizeMode = LabelAutoSizeMode.Default, Padding = new Padding(8, 6, 4, 0) });
+            _departmentFilter.Properties.TextEditStyle = TextEditStyles.DisableTextEditor;
+            _departmentFilter.SelectedIndexChanged += (s, e) =>
+            {
+                if (_filterBindingDepth > 0) return;
+                string line = SelectedLineFilter();
+                FillLineFilter(SelectedDepartmentFilter(), line);
+                ApplyWorkFilters();
+            };
+            workBar.Controls.Add(_departmentFilter);
+            workBar.Controls.Add(new LabelControl { Text = "LINE SX", AutoSizeMode = LabelAutoSizeMode.Default, Padding = new Padding(8, 6, 4, 0) });
+            _lineFilter.Properties.TextEditStyle = TextEditStyles.DisableTextEditor;
+            _lineFilter.SelectedIndexChanged += (s, e) => { if (_filterBindingDepth == 0) ApplyWorkFilters(); };
+            workBar.Controls.Add(_lineFilter);
             workBar.Controls.Add(_refreshWork);
             workBar.Controls.Add(new LabelControl
             {
-                AutoSizeMode = LabelAutoSizeMode.None, Size = new Size(760, 28),
+                AutoSizeMode = LabelAutoSizeMode.None, Size = new Size(380, 28),
                 Text = "Chọn một dòng để nạp thông tin vào form phía trên. Chỉ hiển thị dòng FIRM thuộc phạm vi của bạn.",
                 Appearance = { TextOptions = { VAlignment = VertAlignment.Center } }
             });
@@ -1567,17 +1588,17 @@ namespace PCTP.Modules.MesPlanning.UI
                 try
                 {
                     if (_flow == null) _flow = MesProductionFlowComposition.Create();
-                    return Tuple.Create(_flow.GetDashboard(site, null, null), (Exception)null);
+                    return Tuple.Create(_flow.GetDashboard(site, null, null), _flow.GetFilterOptions(site), (Exception)null);
                 }
-                catch (Exception ex) { return Tuple.Create((DataTable)null, ex); }
+                catch (Exception ex) { return Tuple.Create((DataTable)null, (DataTable)null, ex); }
             }).ContinueWith(task =>
             {
                 if (IsDisposed || !IsHandleCreated) return;
-                BeginInvoke((Action)(() => ApplyWorklist(task.Result.Item1, task.Result.Item2, keepKey)));
+                BeginInvoke((Action)(() => ApplyWorklist(task.Result.Item1, task.Result.Item2, task.Result.Item3, keepKey)));
             });
         }
 
-        private void ApplyWorklist(DataTable table, Exception error, long keepKey)
+        private void ApplyWorklist(DataTable table, DataTable options, Exception error, long keepKey)
         {
             _loadingWork = false;
             _refreshWork.Enabled = true;
@@ -1592,10 +1613,12 @@ namespace PCTP.Modules.MesPlanning.UI
             bool matchedPreloadedLine = false;
             try
             {
-                _work.DataSource = table;
+                _workRows = table ?? new DataTable();
+                BindWorkFilterOptions(options);
+                _work.DataSource = CreateVisibleWorkTable();
                 ConfigureWorkColumns();
                 long targetPlanLineId = keepKey > 0 ? keepKey : _preloadPlanLineId;
-                if (targetPlanLineId > 0 && table.Columns.Contains("ProductionPlanLineId"))
+                if (targetPlanLineId > 0 && _workRows.Columns.Contains("ProductionPlanLineId"))
                 {
                     int handle = _workView.LocateByValue("ProductionPlanLineId", targetPlanLineId);
                     if (handle != GridControl.InvalidRowHandle)
@@ -1606,7 +1629,7 @@ namespace PCTP.Modules.MesPlanning.UI
                 }
             }
             finally { _syncing = false; }
-            _taskBadges = ProductionFlowBadgeCounter.Count(table, DateTime.Today);
+            _taskBadges = ProductionFlowBadgeCounter.Count(CreateVisibleWorkTable(), DateTime.Today);
             if (matchedPreloadedLine) WorkRowChanged();
             ApplyOrderState();
             SetStatus("Đã tải " + _workView.RowCount.ToString("N0") + " dòng kế hoạch FIRM trong phạm vi của bạn.", StatusKind.Info);
@@ -1643,7 +1666,130 @@ namespace PCTP.Modules.MesPlanning.UI
             }
             if (cols["PlanStatus"] != null && cols["IsRelatedDepartment"] != null)
                 _workView.ActiveFilterString = "[PlanStatus] = 'FIRM' AND [IsRelatedDepartment] = False";
+            ConfigureWorkGrouping();
             _workView.BestFitColumns();
+        }
+
+        private string SelectedDepartmentFilter()
+        {
+            int index = _departmentFilter.SelectedIndex;
+            return index <= 0 || index >= _departmentFilter.Properties.Items.Count
+                ? null : Convert.ToString(_departmentFilter.Properties.Items[index]);
+        }
+
+        private string SelectedLineFilter()
+        {
+            int index = _lineFilter.SelectedIndex;
+            return index <= 0 || index >= _lineFilter.Properties.Items.Count
+                ? null : Convert.ToString(_lineFilter.Properties.Items[index]);
+        }
+
+        private void BindWorkFilterOptions(DataTable options)
+        {
+            string selectedDepartment = _restoreDepartment ?? SelectedDepartmentFilter();
+            string selectedLine = _restoreLine ?? SelectedLineFilter();
+            _restoreDepartment = null;
+            _restoreLine = null;
+            _filterOptions = options ?? new DataTable();
+            _filterBindingDepth++;
+            try
+            {
+                _departmentFilter.Properties.Items.BeginUpdate();
+                try
+                {
+                    _departmentFilter.Properties.Items.Clear();
+                    _departmentFilter.Properties.Items.Add("Tất cả");
+                    if (_filterOptions.Columns.Contains("DepartmentCode"))
+                        foreach (string value in _filterOptions.AsEnumerable()
+                            .Select(r => Convert.ToString(r["DepartmentCode"]).Trim())
+                            .Where(v => v.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase)
+                            .OrderBy(v => v, StringComparer.OrdinalIgnoreCase))
+                            _departmentFilter.Properties.Items.Add(value);
+                    int index = selectedDepartment == null ? 0 : _departmentFilter.Properties.Items.IndexOf(selectedDepartment);
+                    _departmentFilter.SelectedIndex = index >= 0 ? index : 0;
+                }
+                finally { _departmentFilter.Properties.Items.EndUpdate(); }
+                FillLineFilter(SelectedDepartmentFilter(), selectedLine);
+            }
+            finally { _filterBindingDepth--; }
+        }
+
+        private void FillLineFilter(string departmentCode, string preferredLine)
+        {
+            _filterBindingDepth++;
+            try
+            {
+                _lineFilter.Properties.Items.BeginUpdate();
+                try
+                {
+                    _lineFilter.Properties.Items.Clear();
+                    _lineFilter.Properties.Items.Add("Tất cả");
+                    if (_filterOptions.Columns.Contains("ProductionLineCode"))
+                        foreach (DataRow row in _filterOptions.Rows)
+                        {
+                            string department = _filterOptions.Columns.Contains("DepartmentCode") ? Convert.ToString(row["DepartmentCode"]).Trim() : string.Empty;
+                            string line = Convert.ToString(row["ProductionLineCode"]).Trim();
+                            if (line.Length == 0 || (departmentCode != null && !string.Equals(department, departmentCode, StringComparison.OrdinalIgnoreCase))) continue;
+                            if (!_lineFilter.Properties.Items.Contains(line)) _lineFilter.Properties.Items.Add(line);
+                        }
+                    int index = preferredLine == null ? 0 : _lineFilter.Properties.Items.IndexOf(preferredLine);
+                    _lineFilter.SelectedIndex = index >= 0 ? index : 0;
+                }
+                finally { _lineFilter.Properties.Items.EndUpdate(); }
+            }
+            finally { _filterBindingDepth--; }
+        }
+
+        private void ApplyWorkFilters()
+        {
+            if (_workRows == null) return;
+            _work.DataSource = CreateVisibleWorkTable();
+            ConfigureWorkColumns();
+            _taskBadges = ProductionFlowBadgeCounter.Count(CreateVisibleWorkTable(), DateTime.Today);
+            ApplyOrderState();
+        }
+
+        private DataTable CreateVisibleWorkTable()
+        {
+            if (_workRows == null) return new DataTable();
+            var view = new DataView(_workRows);
+            var filters = new List<string>();
+            if (_workRows.Columns.Contains("PlanStatus")) filters.Add("[PlanStatus] = 'FIRM'");
+            if (_workRows.Columns.Contains("IsRelatedDepartment")) filters.Add("[IsRelatedDepartment] = False");
+            string department = SelectedDepartmentFilter();
+            string line = SelectedLineFilter();
+            if (department != null && _workRows.Columns.Contains("DepartmentCode"))
+                filters.Add("[DepartmentCode] = '" + department.Replace("'", "''") + "'");
+            if (line != null && _workRows.Columns.Contains("ProductionLineCode"))
+                filters.Add("[ProductionLineCode] = '" + line.Replace("'", "''") + "'");
+            view.RowFilter = string.Join(" AND ", filters);
+            return view.ToTable();
+        }
+
+        private void ConfigureWorkGrouping()
+        {
+            var department = _workView.Columns["DepartmentCode"];
+            var line = _workView.Columns["ProductionLineCode"];
+            if (department == null || line == null) return;
+            department.Caption = "Bộ phận";
+            department.Visible = false;
+            department.GroupIndex = 0;
+            line.GroupIndex = 1;
+            _workView.OptionsView.ShowGroupPanel = true;
+            _workView.OptionsMenu.EnableGroupPanelMenu = true;
+            _workView.GroupSummary.Clear();
+            _workView.GroupSummary.Add(new DevExpress.XtraGrid.GridGroupSummaryItem
+            {
+                SummaryType = DevExpress.Data.SummaryItemType.Count,
+                FieldName = "ProductionPlanLineId",
+                DisplayFormat = "Dòng: {0:n0}"
+            });
+            _workView.GroupSummary.Add(new DevExpress.XtraGrid.GridGroupSummaryItem
+            {
+                SummaryType = DevExpress.Data.SummaryItemType.Sum,
+                FieldName = "PlannedQty",
+                DisplayFormat = "SL kế hoạch: {0:n0}"
+            });
         }
 
         private void Caption(string field, string caption)
