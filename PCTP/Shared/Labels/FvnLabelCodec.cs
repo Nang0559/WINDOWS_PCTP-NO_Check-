@@ -279,7 +279,7 @@ namespace PCTP.Shared.Labels
         private static bool HasCompactComponentFields(FvnLabelSnapshot s)
         {
             return IsCompactToken(s.LabelId, 36) && IsCompactToken(s.Site, MaxSiteLength) &&
-                   IsCompactToken(s.PartNo, MaxPartNoLength) && IsCompactToken(s.Contents[0].LotNo, MaxLotNoLength) &&
+                   IsCompactToken(s.PartNo, MaxPartNoLength, " /") && IsCompactToken(s.Contents[0].LotNo, MaxLotNoLength, " /") &&
                    IsCompactToken(FormatQuantity(s.Contents[0].Quantity), 20) &&
                    IsCompactToken(s.Contents[0].Uom, MaxUomLength);
         }
@@ -308,11 +308,11 @@ namespace PCTP.Shared.Labels
             return true;
         }
 
-        private static bool IsCompactToken(string value, int maxLength)
+        private static bool IsCompactToken(string value, int maxLength, string extra = "")
         {
             if (string.IsNullOrEmpty(value) || value.Length > maxLength || value != value.Trim()) return false;
             foreach (char c in value)
-                if (!((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-' || c == '_' || c == '.'))
+                if (!((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-' || c == '_' || c == '.' || extra.IndexOf(c) >= 0))
                     return false;
             return true;
         }
