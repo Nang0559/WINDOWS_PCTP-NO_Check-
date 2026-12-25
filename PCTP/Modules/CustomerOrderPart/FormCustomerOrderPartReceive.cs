@@ -169,7 +169,10 @@ namespace PCTP.Modules.CustomerOrderPart
                         _scan.Focus();
                         return;
                     }
-                }                DataTable resolved = _svc.ResolveHandlingUnitLotNos(_site, raw);
+                }
+                DataTable resolved;
+                try { resolved = _svc.ResolveHandlingUnitLotNos(_site, raw); }
+                catch (Exception ex) { Fail(ex.GetBaseException().Message); _scan.Focus(); return; }
                 foreach (DataRow row in resolved.Rows)
                 {
                     string lot = Convert.ToString(row["LotNo"]).Trim();
