@@ -29,7 +29,9 @@ namespace PCTP.Modules.MesPlanning.UI
         private readonly ComboBoxEdit _departmentFilter = new ComboBoxEdit();
         private readonly ComboBoxEdit _lineFilter = new ComboBoxEdit();
         private DataTable _filterOptions = new DataTable();
-        private bool _suspendFilterEvents;
+        private int _filterBindingDepth;
+        private string _restoreDepartmentOnSiteChange;
+        private string _restoreLineOnSiteChange;
         private readonly PCTP.Shared.MesControls.FvnDepartmentTaskGridControl _taskGrid =
             new PCTP.Shared.MesControls.FvnDepartmentTaskGridControl();
         private readonly LabelControl _details = new LabelControl();
@@ -105,17 +107,20 @@ namespace PCTP.Modules.MesPlanning.UI
             Text = "MES CONTROL TOWER - Dòng chảy sản xuất";
             StartPosition = FormStartPosition.CenterParent;
             WindowState = FormWindowState.Maximized;
-            MinimumSize = new Size(1360, 720);
+            MinimumSize = new Size(1460, 720);
             _filters.RefreshRequested += (s, e) => LoadFlow();
             _filters.SiteChanged += (s, e) =>
             {
-                _suspendFilterEvents = true;
+                _restoreDepartmentOnSiteChange = SelectedDepartmentCode();
+                _restoreLineOnSiteChange = SelectedLineCode();
                 _filterOptions = new DataTable();
-                _departmentFilter.Properties.Items.Clear();
-                _departmentFilter.Properties.Items.Add("Tất cả");
-                _departmentFilter.SelectedIndex = 0;
-                FillLineFilter(null, null);
-                _suspendFilterEvents = false;
+                BeginFilterBinding();
+                try
+                {
+                    SetAllItems(_departmentFilter);
+                    SetAllItems(_lineFilter);
+                }
+                finally { EndFilterBinding(); }
                 LoadFlow();
             };
             BuildUi();
@@ -124,6 +129,9 @@ namespace PCTP.Modules.MesPlanning.UI
             {
                 // Site chuẩn: dbo.vFVN_Site (FVN_PCTPSite liên kết IFS.FVN_Site) ∩ phạm vi tài khoản của chức năng.
                 _filters.LoadSites("MES.PRODUCTION_FLOW");
+                // Open all available production rows by default; dates become an explicit narrowing filter.
+                _filters.FromDate = null;
+                _filters.ToDate = null;
                 if (!string.IsNullOrEmpty(_filters.SiteLoadError)) _status.Text = "⚠  " + _filters.SiteLoadError;
                 // Dựng sẵn khung 5 thẻ chặng + tiêu đề cột để màn hình luôn hiển thị đúng bố cục,
                 // kể cả khi chưa có Site trong phạm vi hoặc chưa tải được dữ liệu.
@@ -157,33 +165,24 @@ namespace PCTP.Modules.MesPlanning.UI
                 Padding = new Padding(4, 4, 4, 0)
             };
             _filters.Dock = DockStyle.Left;
-            _filters.Width = 700;
+            _filters.Width = 1095;
+            _filters.ShowBorder = false;
             header.Controls.Add(_filters);
 
-            var departmentLinePanel = new FlowLayoutPanel
-            {
-                Dock = DockStyle.Left, Width = 350, Height = 56, WrapContents = false,
-                FlowDirection = FlowDirection.LeftToRight, BackColor = Color.Transparent,
-                Padding = new Padding(4, 13, 0, 0)
-            };
-            departmentLinePanel.Controls.Add(FilterCaption("BỘ PHẬN", 62));
             ConfigureFilterCombo(_departmentFilter, 92);
-            _departmentFilter.Properties.Items.Add("Tất cả");
-            _departmentFilter.SelectedIndex = 0;
+            SetAllItems(_departmentFilter);
             _departmentFilter.SelectedIndexChanged += (s, e) =>
             {
-                if (_suspendFilterEvents) return;
+                if (IsBindingFilters) return;
                 FillLineFilter(SelectedDepartmentCode(), SelectedLineCode());
                 LoadFlow();
             };
-            departmentLinePanel.Controls.Add(_departmentFilter);
-            departmentLinePanel.Controls.Add(FilterCaption("LINE SX", 56));
             ConfigureFilterCombo(_lineFilter, 112);
-            _lineFilter.Properties.Items.Add("Tất cả");
-            _lineFilter.SelectedIndex = 0;
-            _lineFilter.SelectedIndexChanged += (s, e) => { if (!_suspendFilterEvents) LoadFlow(); };
-            departmentLinePanel.Controls.Add(_lineFilter);
-            header.Controls.Add(departmentLinePanel);
+            SetAllItems(_lineFilter);
+            _lineFilter.SelectedIndexChanged += (s, e) => { if (!IsBindingFilters) LoadFlow(); };
+            _filters.InsertAfterSite(
+                FilterCaption("BỘ PHẬN", 62), _departmentFilter,
+                FilterCaption("LINE SX", 56), _lineFilter);
 
             var actionPanel = new FlowLayoutPanel
             {
@@ -401,65 +400,96 @@ namespace PCTP.Modules.MesPlanning.UI
             combo.Properties.TextEditStyle = TextEditStyles.DisableTextEditor;
         }
 
+        private bool IsBindingFilters { get { return _filterBindingDepth > 0; } }
+
+        private void BeginFilterBinding() { _filterBindingDepth++; }
+
+        private void EndFilterBinding()
+        {
+            if (_filterBindingDepth > 0) _filterBindingDepth--;
+        }
+
+        private static void SetAllItems(ComboBoxEdit combo)
+        {
+            combo.Properties.Items.BeginUpdate();
+            try
+            {
+                combo.Properties.Items.Clear();
+                combo.Properties.Items.Add("Tất cả");
+                combo.SelectedIndex = 0;
+            }
+            finally { combo.Properties.Items.EndUpdate(); }
+        }
+
         private string SelectedDepartmentCode()
         {
-            string value = Convert.ToString(_departmentFilter.EditValue);
-            return string.Equals(value, "Tất cả", StringComparison.OrdinalIgnoreCase) ? null : value;
+            int index = _departmentFilter.SelectedIndex;
+            return index <= 0 || index >= _departmentFilter.Properties.Items.Count
+                ? null : Convert.ToString(_departmentFilter.Properties.Items[index]);
         }
 
         private string SelectedLineCode()
         {
-            string value = Convert.ToString(_lineFilter.EditValue);
-            return string.Equals(value, "Tất cả", StringComparison.OrdinalIgnoreCase) ? null : value;
+            int index = _lineFilter.SelectedIndex;
+            return index <= 0 || index >= _lineFilter.Properties.Items.Count
+                ? null : Convert.ToString(_lineFilter.Properties.Items[index]);
         }
 
         private void BindFilterOptions(DataTable options)
         {
-            string selectedDepartment = SelectedDepartmentCode();
-            string selectedLine = SelectedLineCode();
+            string selectedDepartment = _restoreDepartmentOnSiteChange ?? SelectedDepartmentCode();
+            string selectedLine = _restoreLineOnSiteChange ?? SelectedLineCode();
+            _restoreDepartmentOnSiteChange = null;
+            _restoreLineOnSiteChange = null;
             _filterOptions = options ?? new DataTable();
-            _suspendFilterEvents = true;
-            _departmentFilter.Properties.Items.BeginUpdate();
+            BeginFilterBinding();
             try
             {
-                _departmentFilter.Properties.Items.Clear();
-                _departmentFilter.Properties.Items.Add("Tất cả");
-                if (_filterOptions.Columns.Contains("DepartmentCode"))
-                    foreach (string value in _filterOptions.AsEnumerable()
-                        .Select(r => Convert.ToString(r["DepartmentCode"]).Trim())
-                        .Where(v => v.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(v => v, StringComparer.OrdinalIgnoreCase))
-                        _departmentFilter.Properties.Items.Add(value);
-                int index = selectedDepartment == null ? 0 : _departmentFilter.Properties.Items.IndexOf(selectedDepartment);
-                _departmentFilter.SelectedIndex = index >= 0 ? index : 0;
+                _departmentFilter.Properties.Items.BeginUpdate();
+                try
+                {
+                    _departmentFilter.Properties.Items.Clear();
+                    _departmentFilter.Properties.Items.Add("Tất cả");
+                    if (_filterOptions.Columns.Contains("DepartmentCode"))
+                        foreach (string value in _filterOptions.AsEnumerable()
+                            .Select(r => Convert.ToString(r["DepartmentCode"]).Trim())
+                            .Where(v => v.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(v => v, StringComparer.OrdinalIgnoreCase))
+                            _departmentFilter.Properties.Items.Add(value);
+                    int index = selectedDepartment == null ? 0 : _departmentFilter.Properties.Items.IndexOf(selectedDepartment);
+                    _departmentFilter.SelectedIndex = index >= 0 ? index : 0;
+                }
+                finally { _departmentFilter.Properties.Items.EndUpdate(); }
+                FillLineFilter(SelectedDepartmentCode(), selectedLine);
             }
-            finally { _departmentFilter.Properties.Items.EndUpdate(); }
-            FillLineFilter(SelectedDepartmentCode(), selectedLine);
-            _suspendFilterEvents = false;
+            finally { EndFilterBinding(); }
             UpdateFilterChip();
             RefreshScopeLabel();
         }
 
         private void FillLineFilter(string departmentCode, string preferredLine)
         {
-            _suspendFilterEvents = true;
-            _lineFilter.Properties.Items.BeginUpdate();
+            BeginFilterBinding();
             try
             {
-                _lineFilter.Properties.Items.Clear();
-                _lineFilter.Properties.Items.Add("Tất cả");
-                if (_filterOptions.Columns.Contains("ProductionLineCode"))
-                    foreach (DataRow row in _filterOptions.Rows)
-                    {
-                        string rowDepartment = _filterOptions.Columns.Contains("DepartmentCode") ? Convert.ToString(row["DepartmentCode"]).Trim() : string.Empty;
-                        string line = Convert.ToString(row["ProductionLineCode"]).Trim();
-                        if (line.Length == 0 || (departmentCode != null && !string.Equals(rowDepartment, departmentCode, StringComparison.OrdinalIgnoreCase))) continue;
-                        if (!_lineFilter.Properties.Items.Contains(line)) _lineFilter.Properties.Items.Add(line);
-                    }
-                int index = preferredLine == null ? 0 : _lineFilter.Properties.Items.IndexOf(preferredLine);
-                _lineFilter.SelectedIndex = index >= 0 ? index : 0;
+                _lineFilter.Properties.Items.BeginUpdate();
+                try
+                {
+                    _lineFilter.Properties.Items.Clear();
+                    _lineFilter.Properties.Items.Add("Tất cả");
+                    if (_filterOptions.Columns.Contains("ProductionLineCode"))
+                        foreach (DataRow row in _filterOptions.Rows)
+                        {
+                            string rowDepartment = _filterOptions.Columns.Contains("DepartmentCode") ? Convert.ToString(row["DepartmentCode"]).Trim() : string.Empty;
+                            string line = Convert.ToString(row["ProductionLineCode"]).Trim();
+                            if (line.Length == 0 || (departmentCode != null && !string.Equals(rowDepartment, departmentCode, StringComparison.OrdinalIgnoreCase))) continue;
+                            if (!_lineFilter.Properties.Items.Contains(line)) _lineFilter.Properties.Items.Add(line);
+                        }
+                    int index = preferredLine == null ? 0 : _lineFilter.Properties.Items.IndexOf(preferredLine);
+                    _lineFilter.SelectedIndex = index >= 0 ? index : 0;
+                }
+                finally { _lineFilter.Properties.Items.EndUpdate(); }
             }
-            finally { _lineFilter.Properties.Items.EndUpdate(); }
-            _suspendFilterEvents = false;
+            finally { EndFilterBinding(); }
         }
 
         private string _bomEmptyMessage = "Chọn một dòng ở trên để xem linh kiện BOM.";
@@ -777,6 +807,13 @@ namespace PCTP.Modules.MesPlanning.UI
         private void BuildNavigationMenu()
         {
             var menu = new ContextMenuStrip();
+            var collapseGroups = new ToolStripMenuItem("Thu gọn tất cả nhóm");
+            collapseGroups.Click += (s, e) => _taskGrid.View.CollapseAllGroups();
+            menu.Items.Add(collapseGroups);
+            var expandGroups = new ToolStripMenuItem("Mở rộng tất cả nhóm");
+            expandGroups.Click += (s, e) => _taskGrid.View.ExpandAllGroups();
+            menu.Items.Add(expandGroups);
+            menu.Items.Add(new ToolStripSeparator());
             var items = new System.Collections.Generic.List<System.Collections.Generic.KeyValuePair<ToolStripMenuItem, SimpleButton>>();
             Action<string, Action, SimpleButton> add = (caption, open, button) =>
             {
@@ -867,7 +904,11 @@ namespace PCTP.Modules.MesPlanning.UI
                     e.Result = new LoadResult { Version = version, Data = null, FilterOptions = options, Signature = signature };
                     return;
                 }
-                e.Result = new LoadResult { Version = version, Data = fresh, FilterOptions = options, Signature = signature };
+                e.Result = new LoadResult
+                {
+                    Version = version, Data = fresh, FilterOptions = options, Signature = signature,
+                    Department = args.Department, Line = args.Line
+                };
             };
             _worker.RunWorkerCompleted += (s, e) =>
             {
@@ -895,6 +936,13 @@ namespace PCTP.Modules.MesPlanning.UI
                     return;
                 }
                 BindFilterOptions(result.FilterOptions);
+                if (!string.Equals(result.Department, SelectedDepartmentCode(), StringComparison.OrdinalIgnoreCase) ||
+                    !string.Equals(result.Line, SelectedLineCode(), StringComparison.OrdinalIgnoreCase))
+                {
+                    // Site option rebinding may preserve/reset a code. Fetch again with the now-valid selection.
+                    LoadFlow();
+                    return;
+                }
                 _lastDataSignature = result.Signature ?? string.Empty;
                 long keepLine = FocusedPlanLineId();
                 ApplyFlowData(result.Data);
@@ -1116,7 +1164,9 @@ namespace PCTP.Modules.MesPlanning.UI
             {
                 string range = (_filters.FromDate.HasValue ? _filters.FromDate.Value.ToString("dd/MM/yyyy") : "…") + " → " +
                     (_filters.ToDate.HasValue ? _filters.ToDate.Value.ToString("dd/MM/yyyy") : "…");
-                _status.Text = "Không có dòng kế hoạch nào trong khoảng " + range + " thuộc phạm vi của bạn. Hãy mở rộng khoảng ngày rồi bấm Làm mới.";
+                _status.Text = "Không có dòng trong quyền Site " + _filters.SiteCode + ", Bộ phận " +
+                    (SelectedDepartmentCode() ?? "Tất cả") + ", Line " + (SelectedLineCode() ?? "Tất cả") +
+                    " và khoảng " + range + ". Kiểm tra ngày, scope quyền và mapping line/bộ phận rồi bấm Làm mới.";
                 return;
             }
             if (shown == 0 && _onlyMyTasks.Checked)
@@ -1678,6 +1728,8 @@ namespace PCTP.Modules.MesPlanning.UI
             public DataTable Data;
             public DataTable FilterOptions;
             public string Signature;
+            public string Department;
+            public string Line;
         }
     }
 }

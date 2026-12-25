@@ -15,6 +15,10 @@ namespace PCTP.Shared.MesControls
         private readonly DateEdit _from = new DateEdit();
         private readonly DateEdit _to = new DateEdit();
         private readonly SimpleButton _refresh = new SimpleButton();
+        private readonly FlowLayoutPanel _panel;
+        [System.ComponentModel.Browsable(false)]
+        [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+        public bool ShowBorder { get; set; } = true;
 
         public event EventHandler RefreshRequested;
 
@@ -26,27 +30,40 @@ namespace PCTP.Shared.MesControls
             Height = 56;
             BackColor = Color.White;
             Padding = new Padding(8, 0, 8, 0);
-            var panel = new FlowLayoutPanel
+            _panel = new FlowLayoutPanel
             {
                 Dock = DockStyle.Fill, WrapContents = false, BackColor = Color.White,
                 FlowDirection = FlowDirection.LeftToRight, Padding = new Padding(2, 11, 0, 0)
             };
-            panel.Controls.Add(Caption("SITE", 48));
+            _panel.Controls.Add(Caption("SITE", 48));
             _site.Width = 150;
             _site.SiteChanged += (s, e) => { EventHandler h = SiteChanged; if (h != null) h(this, EventArgs.Empty); };
-            panel.Controls.Add(_site);
-            panel.Controls.Add(Caption("TỪ NGÀY", 66));
+            _panel.Controls.Add(_site);
+            _panel.Controls.Add(Caption("TỪ NGÀY", 66));
             ConfigureDate(_from, DateTime.Today.AddDays(-7));
-            panel.Controls.Add(_from);
-            panel.Controls.Add(Caption("ĐẾN NGÀY", 66));
+            _panel.Controls.Add(_from);
+            _panel.Controls.Add(Caption("ĐẾN NGÀY", 66));
             ConfigureDate(_to, DateTime.Today.AddDays(30));
-            panel.Controls.Add(_to);
+            _panel.Controls.Add(_to);
             _refresh.Text = "LÀM MỚI";
-            _refresh.Width = 112;
+            _refresh.Width = 120;
             _refresh.Height = 32;
             _refresh.Click += (s, e) => RefreshRequested?.Invoke(this, EventArgs.Empty);
-            panel.Controls.Add(_refresh);
-            Controls.Add(panel);
+            _panel.Controls.Add(_refresh);
+            Controls.Add(_panel);
+        }
+
+        /// <summary>Inserts controls immediately after Site so a caller can keep one flat filter row.</summary>
+        public void InsertAfterSite(params Control[] controls)
+        {
+            if (controls == null) return;
+            int index = _panel.Controls.IndexOf(_site) + 1;
+            foreach (Control control in controls)
+            {
+                if (control == null) continue;
+                _panel.Controls.Add(control);
+                _panel.Controls.SetChildIndex(control, index++);
+            }
         }
 
         /// <summary>
@@ -105,6 +122,7 @@ namespace PCTP.Shared.MesControls
         protected override void OnPaint(PaintEventArgs e)
         {
             base.OnPaint(e);
+            if (!ShowBorder) return;
             using (var pen = new Pen(Color.FromArgb(214, 220, 229)))
                 e.Graphics.DrawRectangle(pen, 0, 0, Width - 1, Height - 1);
         }

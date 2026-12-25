@@ -71,10 +71,26 @@ namespace PCTP.Modules.MesPlanning
                 cmd.Parameters.Add("@FromDate", SqlDbType.Date).Value = (object)fromDate?.Date ?? DBNull.Value;
                 cmd.Parameters.Add("@ToDate", SqlDbType.Date).Value = (object)toDate?.Date ?? DBNull.Value;
                 cmd.Parameters.Add("@DepartmentScopeXml", SqlDbType.Xml).Value = departmentScopeXml;
-                cmd.Parameters.Add("@DepartmentCode", SqlDbType.NVarChar, 4).Value = (object)NormalizeFilter(departmentCode) ?? DBNull.Value;
-                cmd.Parameters.Add("@ProductionLineCode", SqlDbType.NVarChar, 30).Value = (object)NormalizeFilter(productionLineCode) ?? DBNull.Value;
+                departmentCode = NormalizeFilter(departmentCode);
+                productionLineCode = NormalizeFilter(productionLineCode);
+                // Keep the original four-parameter call shape for ALL. Older DBs can still show the unfiltered dashboard;
+                // the optional narrowing parameters are sent only when the user selects a concrete department or line.
+                if (departmentCode != null || productionLineCode != null)
+                {
+                    cmd.Parameters.Add("@DepartmentCode", SqlDbType.NVarChar, 4).Value = (object)departmentCode ?? DBNull.Value;
+                    cmd.Parameters.Add("@ProductionLineCode", SqlDbType.NVarChar, 30).Value = (object)productionLineCode ?? DBNull.Value;
+                }
                 var table = new DataTable("ProductionFlow");
-                using (var adapter = new SqlDataAdapter(cmd)) adapter.Fill(table);
+                try
+                {
+                    using (var adapter = new SqlDataAdapter(cmd)) adapter.Fill(table);
+                }
+                catch (SqlException ex)
+                {
+                    if (ex.Number == 8144 && (departmentCode != null || productionLineCode != null))
+                        throw new InvalidOperationException("Database chưa có migration 406 cho bộ lọc Bộ phận / Line sản xuất. Chạy migration 406 trên DB test trước khi dùng filter cụ thể.", ex);
+                    throw;
+                }
                 return table;
             }
         }
