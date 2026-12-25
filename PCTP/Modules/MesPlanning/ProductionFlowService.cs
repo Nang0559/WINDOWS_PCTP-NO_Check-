@@ -104,7 +104,7 @@ namespace PCTP.Modules.MesPlanning
             if (siteCode.Length == 0) throw new ArgumentException("SiteCode là bắt buộc.");
             var session = AuthorizationGuard.Demand("MES.PRODUCTION_FLOW", "VIEW");
             string scopeXml = BuildDepartmentScope(session, siteCode);
-            return _repository.GetDashboard(siteCode, null, null, scopeXml, null, null);
+            return _repository.GetFilterOptions(siteCode, scopeXml);
         }
 
         public DataTable GetDashboard(string siteCode, DateTime? fromDate, DateTime? toDate, string departmentCode, string productionLineCode)

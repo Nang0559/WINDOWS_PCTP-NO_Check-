@@ -95,6 +95,48 @@ namespace PCTP.Modules.MesPlanning
             }
         }
 
+        public DataTable GetFilterOptions(string siteCode, string departmentScopeXml)
+        {
+            const string sql = @"
+DECLARE @Scope TABLE (DepartmentCode nvarchar(4) NOT NULL PRIMARY KEY);
+INSERT @Scope(DepartmentCode)
+SELECT DISTINCT N.value('.', 'nvarchar(4)')
+FROM @DepartmentScopeXml.nodes('/Scopes/Department') AS X(N);
+
+SELECT DISTINCT
+    map.DepartmentCode,
+    map.PlanProductionLineCode AS ProductionLineCode
+FROM MES.FVN_ProductionLotCodeMap AS map
+INNER JOIN dbo.FVN_ProductionDepartment AS department
+    ON department.SiteCode = map.SiteCode
+   AND department.DepartmentCode = map.DepartmentCode
+   AND department.LineCode = map.LotLineCode
+   AND department.IsActive = 1
+INNER JOIN dbo.FVN_ProductionLine AS line
+    ON line.SiteCode = map.SiteCode
+   AND line.LineCode = map.LotLineCode
+   AND line.IsActive = 1
+INNER JOIN IFS.FVN_ProductionLine AS ifsLine
+    ON ifsLine.SiteCode = map.SiteCode
+   AND ifsLine.ProductionLineCode = map.PlanProductionLineCode
+   AND ifsLine.IsActive = 1
+WHERE map.SiteCode = @SiteCode
+  AND map.IsActive = 1
+  AND (EXISTS (SELECT 1 FROM @Scope WHERE DepartmentCode = N'*')
+       OR EXISTS (SELECT 1 FROM @Scope WHERE DepartmentCode = map.DepartmentCode))
+ORDER BY map.DepartmentCode, map.PlanProductionLineCode;";
+            using (var cn = new SqlConnection(_connectionString))
+            using (var cmd = new SqlCommand(sql, cn))
+            {
+                cmd.CommandTimeout = 30;
+                cmd.Parameters.Add("@SiteCode", SqlDbType.NVarChar, 30).Value = siteCode;
+                cmd.Parameters.Add("@DepartmentScopeXml", SqlDbType.Xml).Value = departmentScopeXml;
+                var table = new DataTable("ProductionFlowFilterOptions");
+                using (var adapter = new SqlDataAdapter(cmd)) adapter.Fill(table);
+                return table;
+            }
+        }
+
         private static string NormalizeFilter(string value)
         {
             return string.IsNullOrWhiteSpace(value) ? null : value.Trim();
