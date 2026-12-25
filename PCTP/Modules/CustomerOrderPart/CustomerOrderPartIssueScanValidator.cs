@@ -57,9 +57,7 @@ namespace PCTP.Modules.CustomerOrderPart
             string referenceId, referenceCategory;
             FvnLabelSnapshot decoded = null;
             bool isReference = FvnLabelCodec.TryParseReference(raw, out referenceId, out referenceCategory);
-            bool isFvnPayload = raw.StartsWith(FvnLabelCodec.Prefix, StringComparison.Ordinal) ||
-                                raw.StartsWith(FvnLabelCodec.CompactComponentPrefix, StringComparison.Ordinal) ||
-                                isReference;
+            bool isFvnPayload = FvnLabelCodec.IsEnvelope(raw);
             if (isFvnPayload)
             {
                 if (isReference && !string.Equals(referenceCategory, FvnLabelCodec.CategoryComponent, StringComparison.Ordinal))

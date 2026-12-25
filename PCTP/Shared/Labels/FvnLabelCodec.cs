@@ -102,6 +102,32 @@ namespace PCTP.Shared.Labels
             return false;
         }
 
+        /// <summary>Compact một LOT của thành phẩm / bán thành phẩm: cùng 7 trường như FVN3C|, nội dung vẫn nằm trong QR.</summary>
+        public const string CompactFgPrefix = "FVN3CF|";
+        public const string CompactWipPrefix = "FVN3CW|";
+
+        public static string CompactPrefixFor(string labelCategory)
+        {
+            return labelCategory == CategoryFg ? CompactFgPrefix
+                : labelCategory == CategoryWip ? CompactWipPrefix : CompactComponentPrefix;
+        }
+
+        private static string CompactCategory(string text)
+        {
+            foreach (string category in new[] { CategoryComponent, CategoryFg, CategoryWip })
+                if (text.StartsWith(CompactPrefixFor(category), StringComparison.Ordinal)) return category;
+            return null;
+        }
+
+        public static bool IsCompact(string raw) { return CompactCategory((raw ?? string.Empty).Trim()) != null; }
+
+        /// <summary>Chuỗi có hình thức tem FVN (JSON, compact hoặc tham chiếu); chưa nói là hợp lệ.</summary>
+        public static bool IsEnvelope(string raw)
+        {
+            string text = (raw ?? string.Empty).Trim();
+            return text.StartsWith(Prefix, StringComparison.OrdinalIgnoreCase) || IsCompact(text) || IsReference(text);
+        }
+
         public static string ReferencePrefixFor(string labelCategory)
         {
             return labelCategory == CategoryFg ? FgReferencePrefix
@@ -155,7 +181,7 @@ namespace PCTP.Shared.Labels
             if (CanEncodeCompactComponent(s))
             {
                 var content = s.Contents[0];
-                return CompactComponentPrefix + string.Join("|", s.LabelId, s.Site, s.PartNo, content.LotNo,
+                return CompactPrefixFor(s.LabelCategory) + string.Join("|", s.LabelId, s.Site, s.PartNo, content.LotNo,
                     FormatQuantity(content.Quantity), content.Uom);
             }
 
@@ -217,7 +243,7 @@ namespace PCTP.Shared.Labels
             if (text.StartsWith(ReferencePrefix, StringComparison.Ordinal) || text.StartsWith(FgReferencePrefix, StringComparison.Ordinal)
                 || text.StartsWith(WipReferencePrefix, StringComparison.Ordinal))
             { error = "QR tham chiếu FVN3R chỉ mang LabelId; phải tra nội dung trong cơ sở dữ liệu."; return false; }
-            if (text.StartsWith(CompactComponentPrefix, StringComparison.Ordinal))
+            if (CompactCategory(text) != null)
                 return TryDecodeCompactComponent(text, out snapshot, out error);
             if (!text.StartsWith(Prefix, StringComparison.Ordinal))
             { error = "Không phải QR FVN v3: thiếu tiền tố \"" + Prefix + "\" (tem/QR cũ không còn được hỗ trợ)."; return false; }
@@ -271,8 +297,9 @@ namespace PCTP.Shared.Labels
 
         private static bool CanEncodeCompactComponent(FvnLabelSnapshot s)
         {
-            if (s.LabelCategory != CategoryComponent || s.LabelType != TypeCarton || s.Contents.Count != 1 ||
-                (s.PackageSpecCode == null && !s.PreferCompactComponent) || s.IssuedAtUtc.HasValue) return false;
+            if (s.LabelType != TypeCarton || s.Contents.Count != 1 || s.IssuedAtUtc.HasValue) return false;
+            // Linh kiện: có PackageSpec hoặc bật cờ. Thành phẩm/WIP: chỉ khi bật cờ (Issuer bật lúc phát hành).
+            if (!s.PreferCompactComponent && (s.LabelCategory != CategoryComponent || s.PackageSpecCode == null)) return false;
             return HasCompactComponentFields(s);
         }
 
@@ -288,7 +315,8 @@ namespace PCTP.Shared.Labels
         {
             snapshot = null; error = null;
             string[] fields = text.Split('|');
-            if (fields.Length != 7 || fields[0] != "FVN3C")
+            string category = CompactCategory(text);
+            if (fields.Length != 7 || category == null || fields[0] + "|" != CompactPrefixFor(category))
             { error = "QR FVN3C phải có LabelId, Site, PartNo, LotNo, Qty và Uom."; return false; }
             decimal quantity;
             if (!decimal.TryParse(fields[5], NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out quantity))
@@ -297,7 +325,7 @@ namespace PCTP.Shared.Labels
             { error = "Qty trong QR FVN3C không ở dạng chuẩn."; return false; }
             var s = new FvnLabelSnapshot
             {
-                LabelId = fields[1], LabelCategory = CategoryComponent, LabelType = TypeCarton,
+                LabelId = fields[1], LabelCategory = category, PreferCompactComponent = category != CategoryComponent, LabelType = TypeCarton,
                 Site = fields[2], PartNo = fields[3],
                 Contents = new List<FvnLabelContent> { new FvnLabelContent(fields[4], quantity, fields[6]) }
             };

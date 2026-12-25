@@ -180,7 +180,7 @@ namespace PCTP.Shared.Labels
             // Human-facing HU code or PO|LOT|TemNo can be used for a quick online lookup;
             // the resolved QR/LabelId remains the canonical identity used below.
             if (!raw.StartsWith(FvnLabelCodec.Prefix, StringComparison.Ordinal) &&
-                !raw.StartsWith(FvnLabelCodec.CompactComponentPrefix, StringComparison.Ordinal) &&
+                !FvnLabelCodec.IsCompact(raw) &&
                 !FvnLabelCodec.IsReference(raw) && !FvnLabelCodec.IsValidLabelId(raw))
             {
                 string resolvedQr;
@@ -199,7 +199,7 @@ namespace PCTP.Shared.Labels
             }
 
             if (FvnLabelCodec.IsValidLabelId(raw) && !raw.StartsWith(FvnLabelCodec.Prefix, StringComparison.Ordinal) &&
-                !raw.StartsWith(FvnLabelCodec.CompactComponentPrefix, StringComparison.Ordinal))
+                !FvnLabelCodec.IsCompact(raw))
             {
                 _lastValidLabelId = raw;
                 _txtOfflineSummary.Text = "Đầu vào là LabelId UUID hợp lệ (không có snapshot QR offline).\r\nBấm \"Resolve Online\" để tra DB.";
@@ -235,7 +235,7 @@ namespace PCTP.Shared.Labels
             _lastValidLabelId = snap.LabelId;
             _lastValidQr = raw;
 
-            if (raw.StartsWith(FvnLabelCodec.CompactComponentPrefix, StringComparison.Ordinal))
+            if (FvnLabelCodec.IsCompact(raw))
                 _txtJson.Text = JsonConvert.SerializeObject(snap, Formatting.Indented);
             else
             {

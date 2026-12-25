@@ -149,8 +149,7 @@ namespace PCTP.Modules.CustomerOrderPart
             var lotNos = new System.Collections.Generic.List<string>();
             string referenceId, referenceCategory;
             bool isReference = PCTP.Shared.Labels.FvnLabelCodec.TryParseReference(raw, out referenceId, out referenceCategory);
-            bool isFvnPayload = raw.StartsWith(PCTP.Shared.Labels.FvnLabelCodec.Prefix, StringComparison.Ordinal) ||
-                                raw.StartsWith(PCTP.Shared.Labels.FvnLabelCodec.CompactComponentPrefix, StringComparison.Ordinal) || isReference;
+            bool isFvnPayload = PCTP.Shared.Labels.FvnLabelCodec.IsEnvelope(raw);
             if (isFvnPayload)
             {
                 if (isReference && !string.Equals(referenceCategory, PCTP.Shared.Labels.FvnLabelCodec.CategoryComponent, StringComparison.Ordinal))

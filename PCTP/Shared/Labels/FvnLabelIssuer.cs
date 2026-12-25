@@ -68,6 +68,8 @@ namespace PCTP.Shared.Labels
             }
             else if (labelType == FvnLabelCodec.TypeCarton)
             {
+                // Thành phẩm/WIP một LOT: QR gọn FVN3CF|/FVN3CW|. Nhiều LOT giữ JSON (Encode tự bỏ qua compact).
+                snapshot.PreferCompactComponent = labelCategory != FvnLabelCodec.CategoryComponent;
                 // Đã qua TryValidate, nên Encode chỉ còn có thể lỗi vì QR vượt MaxQrLength.
                 try { FvnLabelCodec.Encode(snapshot); }
                 catch (ArgumentException) { snapshot.UseReference = true; }

@@ -63,8 +63,7 @@ namespace PCTP.Shared
                     : referenceCategory == FvnLabelCodec.CategoryWip ? QrKind.SemiFinished : QrKind.Component;
             // UNIFIED_LABEL_STANDARD §4: "FVN|" chỉ là envelope QR v3 (FVN|Base64URL(JSON)). Phân loại theo labelCategory đã giải mã;
             // envelope sai/không đọc được là Unknown, TUYỆT ĐỐI không rơi về khuôn lot|stt.
-            if (text.StartsWith(FvnLabelCodec.Prefix, StringComparison.OrdinalIgnoreCase) ||
-                text.StartsWith(FvnLabelCodec.CompactComponentPrefix, StringComparison.OrdinalIgnoreCase)) return ClassifyFvnV3(text);
+            if (FvnLabelCodec.IsEnvelope(text)) return ClassifyFvnV3(text);
             foreach (var e in Entries)
             {
                 if (text.Length > e.Prefix.Length && text.StartsWith(e.Prefix, StringComparison.OrdinalIgnoreCase))
