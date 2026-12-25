@@ -156,7 +156,7 @@ namespace PCTP.Modules.MesPlanning.UI
                 FvnIssuedLabel issued = FvnLabelIssuer.Issue(
                     new SqlLabelIdAllocator(), _site, category, FvnLabelCodec.TypeCarton, partNo,
                     new[] { new FvnLabelContent(lotNo, qty, uom) }, idemKey, Actor,
-                    preferCompactComponent: category == FvnLabelCodec.CategoryComponent);
+                    shortQr: true);
                 using (var cn = new SqlConnection(_connectionString))
                 using (var cmd = new SqlCommand("MES.usp_FVN_HandlingUnit_Create", cn))
                 {

@@ -667,7 +667,7 @@ FROM MES.FVN_MaterialLot ml WHERE ml.MaterialLotId=@MaterialLotId;",
             return PCTP.Shared.Labels.FvnLabelIssuer.Issue(new PCTP.Shared.Labels.SqlLabelIdAllocator(), ctx.Site, category,
                 PCTP.Shared.Labels.FvnLabelCodec.TypeCarton, ctx.PartNo, contents,
                 "HUOP|" + operationId.ToString(CultureInfo.InvariantCulture) + "|" + lineNo.ToString(CultureInfo.InvariantCulture), Actor(),
-                preferCompactComponent: string.Equals(category, PCTP.Shared.Labels.FvnLabelCodec.CategoryComponent, StringComparison.Ordinal));
+                shortQr: true);
         }
 
         private static HandlingUnitOperationOutput CreateOutput(LabelContext ctx, long operationId, int lineNo, long materialLotId, decimal qty, string template, string version)

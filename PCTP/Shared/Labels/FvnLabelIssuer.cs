@@ -25,14 +25,14 @@ namespace PCTP.Shared.Labels
     /// </summary>
     public static class FvnLabelIssuer
     {
-        /// <summary>Tem linh kiện tách/ghép dài hơn mức này dùng FVN3R để QR in ra còn gọn, dễ quét.</summary>
+        /// <summary>Tem carton tách/ghép/đóng gói (mọi loại) dài hơn mức này dùng tem tham chiếu để QR in ra còn gọn, dễ quét.</summary>
         public const int CompactQrMaxLength = 120;
 
         public static FvnIssuedLabel Issue(
             ILabelIdAllocator allocator, string site, string labelCategory, string labelType, string partNo,
             IEnumerable<FvnLabelContent> sourceLines, string idempotencyKey, string actorCode,
             string packageSpecCode = null, string packageSpecVersion = null, DateTime? issuedAtUtc = null,
-            bool preferCompactComponent = false)
+            bool shortQr = false)
         {
             if (allocator == null) throw new ArgumentNullException("allocator");
             if (string.IsNullOrWhiteSpace(idempotencyKey)) throw new ArgumentException("Thiếu khóa idempotency.", "idempotencyKey");
@@ -48,7 +48,7 @@ namespace PCTP.Shared.Labels
                 IssuedAtUtc = issuedAtUtc,
                 PackageSpecCode = packageSpecCode,
                 PackageSpecVersion = packageSpecVersion,
-                PreferCompactComponent = preferCompactComponent
+                PreferCompactComponent = shortQr
             };
 
             // Kiểm contract TRƯỚC khi cấp ID để dữ liệu sai không đốt một LabelId (ID không tái sử dụng).
@@ -56,14 +56,15 @@ namespace PCTP.Shared.Labels
             string error;
             if (!FvnLabelCodec.TryValidate(snapshot, out error)) throw new ArgumentException(error);
 
-            // Tem linh kiện tách/ghép/đóng gói: ưu tiên FVN3C| (<=120); không vừa (nhiều LOT, ký tự lạ, quá dài) thì dùng FVN3R|LabelId.
+            // Tem carton tách/ghép/đóng gói (COMPONENT/WIP/FG): ưu tiên compact (<=120); không vừa (nhiều LOT, ký tự lạ, quá dài) thì dùng tham chiếu.
+            // Tem PO và đầu ra sản xuất KHÔNG bật shortQr: SQL đối chiếu nội dung trong QR nên không nhận tem tham chiếu.
             // Không chặn việc tạo tem vì độ dài. Thử với LabelId dài nhất (36) trước khi cấp ID.
-            if (preferCompactComponent && labelCategory == FvnLabelCodec.CategoryComponent && labelType == FvnLabelCodec.TypeCarton)
+            if (shortQr && labelType == FvnLabelCodec.TypeCarton)
             {
-                string probe = FvnLabelCodec.ReferencePrefix;
+                string probe = FvnLabelCodec.ReferencePrefixFor(labelCategory);
                 try { probe = FvnLabelCodec.Encode(snapshot); }
                 catch (ArgumentException) { /* JSON vượt 850: dùng tham chiếu */ }
-                snapshot.UseReference = !probe.StartsWith(FvnLabelCodec.CompactComponentPrefix, StringComparison.Ordinal)
+                snapshot.UseReference = !FvnLabelCodec.IsCompact(probe)
                     || probe.Length > CompactQrMaxLength;
             }
             else if (labelType == FvnLabelCodec.TypeCarton)
