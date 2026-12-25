@@ -1631,7 +1631,7 @@
     </EmbeddedResource>
   </ItemGroup>
   <ItemGroup>
-    <None Update="App.config" CopyToOutputDirectory="PreserveNewest" TargetPath="PCTP.dll.config" />
+   
     <Content Include="PCTP.Database.config">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
