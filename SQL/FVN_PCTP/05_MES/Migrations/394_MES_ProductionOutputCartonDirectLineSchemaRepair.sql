@@ -76,7 +76,7 @@ BEGIN
     SET @ActorCode=NULLIF(LTRIM(RTRIM(@ActorCode)),N'');
     SET @IdempotencyKey=NULLIF(LTRIM(RTRIM(@IdempotencyKey)),N'');
     IF @DistributionLineId IS NULL OR @DistributionLineId<=0 OR @ActorCode IS NULL OR @IdempotencyKey IS NULL
-        THROW 67514,N'DistributionLineId, ActorCode vÃ  IdempotencyKey lÃ  báº¯t buá»™c.',1;
+        THROW 67514,N'DistributionLineId, ActorCode và IdempotencyKey là bắt buộc.',1;
     DECLARE @Mode varchar(10),@ExistingId bigint,@ExistingKey nvarchar(180),@Site nvarchar(30),@Part nvarchar(100),
             @MaterialLotId bigint,@LotNo nvarchar(120),@CustomerNo nvarchar(30),@CatalogNo nvarchar(100),
             @CustomerPartNo nvarchar(100),@SlotId int,@Qty decimal(19,6),@PerCarton int,@Handed datetime2(3),
@@ -89,7 +89,7 @@ BEGIN
     WHERE v.DistributionLineId=@DistributionLineId;
     IF @ExistingId IS NOT NULL
     BEGIN
-        IF @ExistingKey<>@IdempotencyKey THROW 67515,N'DÃ²ng phÃ¢n chia Ä‘Ã£ Ä‘Æ°á»£c Ä‘Ã³ng gÃ³i báº±ng idempotency key khÃ¡c.',1;
+        IF @ExistingKey<>@IdempotencyKey THROW 67515,N'Dòng phân chia đã được đóng gói bằng idempotency key khác.',1;
         SELECT * FROM MES.vw_FVN_ProductionOutputPackagePrint WHERE VoucherId=@ExistingId ORDER BY PalletNo,CartonNo;
         RETURN;
     END;
@@ -104,7 +104,7 @@ BEGIN
     LEFT JOIN MES.FVN_ProductionOutputSupplement s ON s.SupplementId=d.SupplementId
     LEFT JOIN IFS.FVN_InventoryPart ip ON ip.SiteCode=d.SiteCode AND ip.PartNo=d.PartNo
     WHERE l.DistributionLineId=@DistributionLineId;
-    IF @Mode IS NULL THROW 67516,N'DÃ²ng phÃ¢n chia khÃ´ng tá»“n táº¡i hoáº·c Ä‘Ã£ há»§y.',1;
+    IF @Mode IS NULL THROW 67516,N'Dòng phân chia không tồn tại hoặc đã hủy.',1;
     IF @Mode<>'CARTON'
     BEGIN
         EXEC MES.usp_FVN_ProductionOutput_PackageBuild_PalletLegacy393
@@ -112,12 +112,12 @@ BEGIN
         RETURN;
     END;
     IF @Handed IS NULL OR @Qty<=0 OR @PerCarton IS NULL OR @PerCarton<=0 OR @LotNo IS NULL
-        THROW 67517,N'ChÆ°a bÃ n giao hoáº·c thiáº¿u quy cÃ¡ch carton/LOT; khÃ´ng thá»ƒ táº¡o HU.',1;
-    IF @LineReceived>0 THROW 67518,N'KhÃ´ng thá»ƒ dá»±ng láº¡i package sau khi Ä‘Ã£ nháº­n má»™t pháº§n.',1;
+        THROW 67517,N'Chưa bàn giao hoặc thiếu quy cách carton/LOT; không thể tạo HU.',1;
+    IF @LineReceived>0 THROW 67518,N'Không thể dựng lại package sau khi đã nhận một phần.',1;
     IF CEILING(@Qty/CONVERT(decimal(19,6),@PerCarton))<>@Got
-        THROW 67519,N'Sá»‘ QR thÃ¹ng khÃ´ng khá»›p sá»‘ lÆ°á»£ng theo quy cÃ¡ch; láº¥y láº¡i PackagePlan.',1;
+        THROW 67519,N'Số QR thùng không khớp số lượng theo quy cách; lấy lại PackagePlan.',1;
     IF EXISTS(SELECT LabelId FROM @Labels GROUP BY LabelId HAVING COUNT(*)>1)
-        THROW 67521,N'LabelId thÃ¹ng bá»‹ láº·p trong batch.',1;
+        THROW 67521,N'LabelId thùng bị lặp trong batch.',1;
 
     BEGIN TRY
         BEGIN TRANSACTION;
@@ -140,7 +140,7 @@ BEGIN
             WHERE IdempotencyKey=@Key AND SiteCode=@Site AND LabelCategory='FG' AND LabelType='CARTON';
             SELECT @HuQr=QrPayload FROM @Labels WHERE LabelId=@HuLabelId;
             IF @HuLabelId IS NULL OR @HuQr IS NULL OR MES.ufn_FVN_QrV3SingleLotMatches(@HuQr,@HuLabelId,'FG','CARTON',@Site,@Part,@LotNo,@CartonQty,@Uom)=0
-                THROW 67522,N'Thiáº¿u QR carton FVN v3 hoáº·c QR khÃ´ng khá»›p LabelId/LOT/Qty.',1;
+                THROW 67522,N'Thiếu QR carton FVN v3 hoặc QR không khớp LabelId/LOT/Qty.',1;
             SET @Expected+=1; SET @HuId=NULL;
             EXEC MES.usp_FVN_HandlingUnit_Create @SiteCode=@Site,@HandlingUnitType='BOX',@CreatedBy=@ActorCode,
                  @LabelId=@HuLabelId,@QrPayload=@HuQr,@HandlingUnitId=@HuId OUTPUT;
@@ -151,7 +151,7 @@ BEGIN
                 VALUES(NULL,@DistributionLineId,@HuId,@CartonNo,@CartonQty);
             SET @Remaining-=@CartonQty; SET @CartonNo+=1;
         END;
-        IF @Expected<>@Got THROW 67523,N'Sá»‘ QR gá»­i lÃªn khÃ´ng Ä‘Ãºng sá»‘ carton trong káº¿ hoáº¡ch.',1;
+        IF @Expected<>@Got THROW 67523,N'Số QR gửi lên không đúng số carton trong kế hoạch.',1;
         SELECT * FROM MES.vw_FVN_ProductionOutputPackagePrint WHERE VoucherNo=@VoucherNo ORDER BY CartonNo;
         COMMIT TRANSACTION;
     END TRY
@@ -196,7 +196,7 @@ BEGIN
     SET NOCOUNT ON; SET XACT_ABORT ON;
     SET @SiteCode=UPPER(LTRIM(RTRIM(ISNULL(@SiteCode,N''))));
     SET @PalletQr=NULLIF(LTRIM(RTRIM(@PalletQr)),N'');
-    IF @SiteCode=N'' OR @PalletQr IS NULL THROW 67530,N'SiteCode vÃ  QR Pallet/carton lÃ  báº¯t buá»™c.',1;
+    IF @SiteCode=N'' OR @PalletQr IS NULL THROW 67530,N'SiteCode và QR Pallet/carton là bắt buộc.',1;
     IF NOT EXISTS
     (
         SELECT 1 FROM MES.FVN_ProductionOutputPalletVoucher v
@@ -207,13 +207,13 @@ BEGIN
         JOIN MES.FVN_HandlingUnit h ON h.HandlingUnitId=ct.HandlingUnitId
         WHERE v.SiteCode=@SiteCode AND v.PackageStatus IN('READY_TO_PRINT','PRINTED') AND v.HandedOverAtUtc IS NOT NULL
           AND (p.QrPayload=@PalletQr OR (l.LabelMode='CARTON' AND ct.PalletId IS NULL AND h.QrPayload=@PalletQr))
-    ) THROW 67531,N'QR khÃ´ng thuá»™c pallet/carton Ä‘Ã£ bÃ n giao há»£p lá»‡ trong Site nÃ y.',1;
+    ) THROW 67531,N'QR không thuộc pallet/carton đã bàn giao hợp lệ trong Site này.',1;
 
-    SELECT v.VoucherNo AS [Phiáº¿u],p.PalletNo AS [Pallet],p.QrPayload AS PalletQrPayload,
-           sm.LocationNo AS [Kho nháº­n],wh.Name AS WarehouseName,v.PartNo AS [MÃ£ SP],ml.LotNo AS [LOT],
-           ct.CartonId,ct.CartonNo AS [ThÃ¹ng],h.ContainerCode AS [MÃ£ HU],h.QrPayload AS CartonQrPayload,
-           h.HandlingUnitStatus AS [Tráº¡ng thÃ¡i HU],lc.LifecycleState AS [VÃ²ng Ä‘á»i HU],
-           ct.PlannedQty AS [SL tem HU],ct.ReceivedQty AS [SL Ä‘Ã£ nháº­p],
+    SELECT v.VoucherNo AS [Phiếu],p.PalletNo AS [Pallet],p.QrPayload AS PalletQrPayload,
+           sm.LocationNo AS [Kho nhận],wh.Name AS WarehouseName,v.PartNo AS [Mã SP],ml.LotNo AS [LOT],
+           ct.CartonId,ct.CartonNo AS [Thùng],h.ContainerCode AS [Mã HU],h.QrPayload AS CartonQrPayload,
+           h.HandlingUnitStatus AS [Trạng thái HU],lc.LifecycleState AS [Vòng đời HU],
+           ct.PlannedQty AS [SL tem HU],ct.ReceivedQty AS [SL đã nhập],
            CONVERT(decimal(19,6),ct.PlannedQty-ct.ReceivedQty) AS RemainingQty,
            CONVERT(bit,CASE WHEN ct.ReceivedQty>=ct.PlannedQty THEN 1 ELSE 0 END) AS IsReceived,
             l.LabelMode AS PackageMode
@@ -243,7 +243,7 @@ AS
 BEGIN
  SET NOCOUNT ON; SET XACT_ABORT ON;
  SET @SiteCode=UPPER(LTRIM(RTRIM(ISNULL(@SiteCode,N'')))); SET @PalletQr=NULLIF(LTRIM(RTRIM(@PalletQr)),N'');
- IF @SiteCode=N'' OR @PalletQr IS NULL THROW 67532,N'SiteCode vÃ  QR pallet/carton lÃ  báº¯t buá»™c.',1;
+ IF @SiteCode=N'' OR @PalletQr IS NULL THROW 67532,N'SiteCode và QR pallet/carton là bắt buộc.',1;
  DECLARE @WarehouseId int,@WarehouseCount int;
  SELECT @WarehouseId=MIN(dw.WarehouseId),@WarehouseCount=COUNT(DISTINCT dw.WarehouseId)
  FROM MES.FVN_ProductionOutputPalletVoucher v
@@ -258,7 +258,7 @@ BEGIN
        AND dw.AreaCode='FG' AND dw.Name NOT IN(N'KHO_AO_NHAP_LOAT',N'KHO_AO_PART',N'KHO_AO_WIP')
  WHERE v.SiteCode=@SiteCode AND v.PackageStatus IN('READY_TO_PRINT','PRINTED') AND v.HandedOverAtUtc IS NOT NULL
    AND (p.QrPayload=@PalletQr OR (l.LabelMode='CARTON' AND ct.PalletId IS NULL AND h.QrPayload=@PalletQr));
- IF ISNULL(@WarehouseCount,0)<>1 OR @WarehouseId IS NULL THROW 67533,N'QR pháº£i Ä‘Æ°á»£c bÃ n giao duy nháº¥t tá»›i má»™t kho FG há»£p lá»‡.',1;
+ IF ISNULL(@WarehouseCount,0)<>1 OR @WarehouseId IS NULL THROW 67533,N'QR phải được bàn giao duy nhất tới một kho FG hợp lệ.',1;
  IF NOT EXISTS
  (
    SELECT 1 FROM dbo.FVN_Slot a0 JOIN dbo.FVN_Rack ar ON ar.SiteCode=a0.SiteCode AND ar.RackId=a0.RackId
@@ -266,10 +266,10 @@ BEGIN
    JOIN dbo.FVN_InventoryAreaSlot aa ON aa.SiteCode=a0.SiteCode AND aa.SlotId=a0.SlotId AND aa.IsActive=1 AND aa.AreaCode='FG'
    JOIN MES.FVN_IfsInventoryLocation al ON al.SiteCode=am.SiteCode AND al.LocationNo=am.LocationNo AND al.IsActive=1
    WHERE a0.SiteCode=@SiteCode AND a0.IsActive=1 AND a0.SlotNumber=1 AND ar.IsActive=1 AND ar.RackName=N'A0' AND ar.WarehouseId=@WarehouseId
- ) THROW 67534,N'Kho FG Ä‘Ã­ch chÆ°a cÃ³ A0 riÃªng Ä‘ang hoáº¡t Ä‘á»™ng vÃ  Ä‘Æ°á»£c map Location.',1;
+ ) THROW 67534,N'Kho FG đích chưa có A0 riêng đang hoạt động và được map Location.',1;
  SELECT s.SlotId,r.RackName+N' / Slot '+CONVERT(nvarchar(12),s.SlotNumber) AS SlotDisplay,
         CONVERT(bit,CASE WHEN r.RackName=N'A0' AND s.SlotNumber=1 THEN 1 ELSE 0 END) AS IsA0,
-        sm.LocationNo AS [Kho nháº­n],w.Name AS WarehouseName
+        sm.LocationNo AS [Kho nhận],w.Name AS WarehouseName
  FROM dbo.FVN_Slot s JOIN dbo.FVN_Rack r ON r.SiteCode=s.SiteCode AND r.RackId=s.RackId AND r.IsActive=1
  JOIN dbo.FVN_Warehouse w ON w.SiteCode=r.SiteCode AND w.WarehouseId=r.WarehouseId AND w.IsActive=1 AND w.AreaCode='FG'
        AND w.Name NOT IN(N'KHO_AO_NHAP_LOAT',N'KHO_AO_PART',N'KHO_AO_WIP')
@@ -292,10 +292,10 @@ BEGIN
  SET NOCOUNT ON; SET XACT_ABORT ON;
  SET @SiteCode=UPPER(LTRIM(RTRIM(ISNULL(@SiteCode,N'')))); SET @CartonQr=NULLIF(LTRIM(RTRIM(@CartonQr)),N'');
  SET @ActorCode=NULLIF(LTRIM(RTRIM(@ActorCode)),N''); SET @IdempotencyKey=NULLIF(LTRIM(RTRIM(@IdempotencyKey)),N'');
- IF @@TRANCOUNT=0 THROW 67540,N'ReceiptClaimCartonOnly pháº£i cháº¡y trong UnitOfWork transaction cÃ¹ng MOVE vÃ  ReceiptComplete.',1;
+ IF @@TRANCOUNT=0 THROW 67540,N'ReceiptClaimCartonOnly phải chạy trong UnitOfWork transaction cùng MOVE và ReceiptComplete.',1;
  IF @SiteCode=N'' OR @CartonQr IS NULL OR @ReceiveQty IS NULL OR @ReceiveQty<=0 OR @ReceiveQty<>ROUND(@ReceiveQty,0)
    OR @ActorCode IS NULL OR @IdempotencyKey IS NULL OR @TargetSlotId IS NULL OR @TargetSlotId<=0
-   THROW 67541,N'Site, QR thÃ¹ng, Qty, Actor, idempotency vÃ  Slot nháº­n lÃ  báº¯t buá»™c.',1;
+   THROW 67541,N'Site, QR thùng, Qty, Actor, idempotency và Slot nhận là bắt buộc.',1;
  DECLARE @ReceiptId bigint;
  SELECT @ReceiptId=ReceiptId FROM MES.FVN_ProductionOutputReceipt WITH(UPDLOCK,HOLDLOCK) WHERE IdempotencyKey=@IdempotencyKey;
  IF @ReceiptId IS NOT NULL
@@ -307,7 +307,7 @@ BEGIN
        JOIN MES.FVN_HandlingUnit h ON h.HandlingUnitId=c.HandlingUnitId
        WHERE r.ReceiptId=@ReceiptId AND r.Qty=@ReceiveQty AND h.QrPayload=@CartonQr AND v.SiteCode=@SiteCode
          AND COALESCE(r.DestinationSlotId,v.DestinationSlotId)=@TargetSlotId AND r.ReceiptStatus='POSTED')
-       THROW 67542,N'IdempotencyKey Ä‘Ã£ dÃ¹ng cho QR/Qty/Slot khÃ¡c hoáº·c receipt chÆ°a POSTED.',1;
+       THROW 67542,N'IdempotencyKey đã dùng cho QR/Qty/Slot khác hoặc receipt chưa POSTED.',1;
    SELECT r.ReceiptId,r.ReceiptStatus,r.Qty,r.InventoryTransactionId,
           CONVERT(bit,CASE WHEN r.ReceiptStatus='POSTED' THEN 1 ELSE 0 END) AS AlreadyPosted,
           v.VoucherNo,v.PartNo,v.CustomerNo,v.DestinationSlotId,@TargetSlotId AS TargetSlotId,
@@ -332,14 +332,14 @@ BEGIN
  JOIN MES.FVN_MaterialLot ml ON ml.MaterialLotId=v.MaterialLotId
  WHERE v.SiteCode=@SiteCode AND l.LabelMode='CARTON' AND v.PackageStatus IN('READY_TO_PRINT','PRINTED')
    AND v.HandedOverAtUtc IS NOT NULL AND h.QrPayload=@CartonQr;
- IF @LineId IS NULL OR @HuStatus<>'SEALED' THROW 67543,N'KhÃ´ng tÃ¬m tháº¥y carton-only HU Ä‘Ã£ bÃ n giao/SEALED trong Site.',1;
+ IF @LineId IS NULL OR @HuStatus<>'SEALED' THROW 67543,N'Không tìm thấy carton-only HU đã bàn giao/SEALED trong Site.',1;
  IF @ReceiveQty>@CartonQty-@CartonReceived OR @ReceiveQty>@LineQty-@LineReceived
-   THROW 67544,N'Sá»‘ lÆ°á»£ng nháº­n vÆ°á»£t sá»‘ lÆ°á»£ng cÃ²n láº¡i cá»§a thÃ¹ng hoáº·c dÃ²ng phÃ¢n chia.',1;
+   THROW 67544,N'Số lượng nhận vượt số lượng còn lại của thùng hoặc dòng phân chia.',1;
  IF @SourceSlotId IS NULL OR @AssignedSlotId IS NULL OR @LotNo IS NULL
-   THROW 67545,N'Thiáº¿u LOT hoáº·c Slot bÃ n giao Ä‘á»ƒ nháº­n carton.',1;
+   THROW 67545,N'Thiếu LOT hoặc Slot bàn giao để nhận carton.',1;
  IF NOT EXISTS(SELECT 1 FROM dbo.FVN_SlotMesLocation sm JOIN dbo.FVN_InventoryAreaSlot a ON a.SiteCode=sm.SiteCode AND a.SlotId=sm.SlotId
    WHERE sm.SiteCode=@SiteCode AND sm.SlotId=@SourceSlotId AND sm.IsPrimary=1 AND sm.IsActive=1 AND a.IsActive=1 AND a.AreaCode='WIP')
-   THROW 67546,N'Slot nguá»“n khÃ´ng cÃ²n lÃ  Slot WIP há»£p lá»‡.',1;
+   THROW 67546,N'Slot nguồn không còn là Slot WIP hợp lệ.',1;
  IF NOT EXISTS(SELECT 1 FROM dbo.FVN_Slot chosen JOIN dbo.FVN_Rack cr ON cr.SiteCode=chosen.SiteCode AND cr.RackId=chosen.RackId
    JOIN dbo.FVN_Warehouse cw ON cw.SiteCode=cr.SiteCode AND cw.WarehouseId=cr.WarehouseId
    JOIN dbo.FVN_Slot assigned ON assigned.SiteCode=@SiteCode AND assigned.SlotId=@AssignedSlotId
@@ -352,7 +352,7 @@ BEGIN
      AND cw.IsActive=1 AND aw.IsActive=1 AND cw.AreaCode='FG' AND aw.AreaCode='FG'
      AND cw.Name NOT IN(N'KHO_AO_NHAP_LOAT',N'KHO_AO_PART',N'KHO_AO_WIP')
      AND aw.Name NOT IN(N'KHO_AO_NHAP_LOAT',N'KHO_AO_PART',N'KHO_AO_WIP') AND cw.WarehouseId=aw.WarehouseId)
-   THROW 67547,N'Slot nháº­n pháº£i thuá»™c Ä‘Ãºng kho FG Ä‘Ã£ bÃ n giao vÃ  cÃ³ Location IFS hoáº¡t Ä‘á»™ng.',1;
+   THROW 67547,N'Slot nhận phải thuộc đúng kho FG đã bàn giao và có Location IFS hoạt động.',1;
  INSERT MES.FVN_ProductionOutputReceipt(DistributionLineId,CartonId,DestinationSlotId,Qty,IdempotencyKey,ReceiptStatus,CreatedBy)
  VALUES(@LineId,@CartonId,@TargetSlotId,@ReceiveQty,@IdempotencyKey,'PENDING',@ActorCode);
  SET @ReceiptId=SCOPE_IDENTITY();
@@ -367,13 +367,13 @@ GO
 GO
 /* Include direct cartons in scoped pending worklist without manufacturing pallet rows. */
 DECLARE @WorkDef nvarchar(max)=OBJECT_DEFINITION(OBJECT_ID(N'MES.usp_FVN_ProductionOutput_WarehouseWorklist',N'P'));
-IF @WorkDef IS NULL THROW 67550,N'KhÃ´ng Ä‘á»c Ä‘Æ°á»£c WarehouseWorklist.',1;
+IF @WorkDef IS NULL THROW 67550,N'Không đọc được WarehouseWorklist.',1;
 IF CHARINDEX(N'c.DistributionLineId=v.DistributionLineId',@WorkDef)=0
 BEGIN
     SET @WorkDef=REPLACE(@WorkDef,N'LEFT JOIN MES.FVN_ProductionOutputCarton c ON c.PalletId=p.PalletId',
         N'LEFT JOIN MES.FVN_ProductionOutputCarton c ON c.PalletId=p.PalletId OR (p.PalletId IS NULL AND c.DistributionLineId=v.DistributionLineId)');
     IF CHARINDEX(N'c.DistributionLineId=v.DistributionLineId',@WorkDef)=0
-        THROW 67551,N'KhÃ´ng tÃ¬m tháº¥y Ä‘iá»ƒm ná»‘i carton trong WarehouseWorklist.',1;
+        THROW 67551,N'Không tìm thấy điểm nối carton trong WarehouseWorklist.',1;
     IF CHARINDEX(N'CREATE PROCEDURE',@WorkDef)>0
         SET @WorkDef=STUFF(@WorkDef,CHARINDEX(N'CREATE PROCEDURE',@WorkDef),LEN(N'CREATE PROCEDURE'),N'ALTER PROCEDURE');
     EXEC sys.sp_executesql @WorkDef;

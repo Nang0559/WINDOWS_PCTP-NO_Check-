@@ -131,6 +131,13 @@ BEGIN TRY
     IF @Left IS NOT NULL
     BEGIN SET @Left=N'406: thủ tục chưa nhận QR 850: '+@Left; THROW 68164,@Left,1; END;
 
+    /* Số 406 từng bị ProductionFlow dùng chung (nay là 409): chuyển dấu ledger sang 409 và trả 406 về đúng tên. */
+    IF EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='406' AND MigrationName=N'Production Control Tower department and line filters')
+    BEGIN
+        IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='409')
+            INSERT MES.FVN_SchemaMigration(MigrationVersion,MigrationName) VALUES('409',N'Production Control Tower department and line filters');
+        UPDATE MES.FVN_SchemaMigration SET MigrationName=N'FVN QR 850 remaining objects and HU content Uom' WHERE MigrationVersion='406';
+    END;
     IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='406')
         INSERT MES.FVN_SchemaMigration(MigrationVersion,MigrationName) VALUES('406',N'FVN QR 850 remaining objects and HU content Uom');
     COMMIT TRANSACTION;
