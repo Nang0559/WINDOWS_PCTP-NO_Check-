@@ -17,7 +17,7 @@ namespace PCTP.Shared.Labels
     {
         public FvnLabelReport()
         {
-            var detail = new DetailBand { HeightF = 300F };
+            var detail = new DetailBand { HeightF = 370F };
             Bands.Add(new TopMarginBand { HeightF = 10F });
             Bands.Add(detail);
             Bands.Add(new BottomMarginBand { HeightF = 10F });
@@ -31,7 +31,6 @@ namespace PCTP.Shared.Labels
 
             XRLabel total = AddBound(detail, "'TOTAL : ' + [" + FvnLabelPrintTable.ColTotalText + "]", 20F, 125F, 300F, 30F, 13F, true);
             total.ExpressionBindings.Add(new ExpressionBinding("BeforePrint", "Visible", "[" + FvnLabelPrintTable.ColShowTotal + "]"));
-            AddBound(detail, "[" + FvnLabelPrintTable.ColMetaText + "]", 20F, 155F, 300F, 28F, 8F, false);
 
             var qr = new XRBarCode
             {
@@ -59,8 +58,9 @@ namespace PCTP.Shared.Labels
             };
             detail.Controls.Add(lotCaption);
 
-            XRLabel lots = AddBound(detail, "[" + FvnLabelPrintTable.ColLotLinesText + "]", 70F, 215F, 450F, 28F, 12F, true);
+            XRLabel lots = AddBound(detail, "[" + FvnLabelPrintTable.ColLotLinesText + "]", 70F, 215F, 450F, 80F, 12F, true);
             lots.CanGrow = true;
+            AddBound(detail, "[" + FvnLabelPrintTable.ColMetaText + "]", 20F, 300F, 500F, 70F, 10F, false);
         }
 
         /// <summary>Gắn bảng từ <see cref="FvnLabelPrintTable"/> làm nguồn dữ liệu và trả report sẵn sàng in/xem trước.</summary>

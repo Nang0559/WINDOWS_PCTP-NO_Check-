@@ -106,7 +106,8 @@ namespace PCTP.Modules.KhoLinhKien
         {
             FvnLabelBatchValidator.DemandFvnV3(labels);
             // PrepareData của định nghĩa dựng cột chữ và kiểm chữ in khớp QR; xem trước, chỉ trả true khi người dùng thật sự bấm In.
-            return LabelReportService.PreviewAndPrint(owner, LabelCatalog.Get(FvnLabelCatalog.CartonCode), labels, title);
+            return LabelReportService.PreviewAndPrint(owner, LabelCatalog.Get(FvnLabelCatalog.CartonCode),
+                ComponentPoLabelData.BuildStandard(labels, DateTime.Now), title);
         }
     }
 

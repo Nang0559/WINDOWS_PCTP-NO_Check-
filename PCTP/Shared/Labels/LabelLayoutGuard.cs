@@ -95,8 +95,8 @@ namespace PCTP.Shared.Labels
             }
             else
             {
-                width = carton ? 827 : 583;
-                height = carton ? 1169 : 827;
+                width = carton ? 1169 : 583;
+                height = 827;
                 margin = 15F;
             }
         }

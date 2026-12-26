@@ -98,6 +98,26 @@ namespace PCTP.Modules.KhoLinhKien
             return t;
         }
 
+        /// <summary>Bảng in theo bố cục chuẩn FVN_CARTON: kiểm chữ khớp QR như <see cref="PrepareSheet"/>, giữ chữ mô tả PO ở MetaText.</summary>
+        public static DataTable BuildStandard(DataTable source, DateTime printedAt)
+        {
+            DataTable sheet = PrepareSheet(source, printedAt);
+            DataTable table = HandlingUnitLabelData.Prepare(sheet);
+            if (table.Rows.Count != sheet.Rows.Count)
+                throw new InvalidOperationException("Số dòng tem không khớp dữ liệu PO; không in.");
+
+            for (int i = 0; i < table.Rows.Count; i++)
+            {
+                DataRow r = sheet.Rows[i];
+                table.Rows[i][FvnLabelPrintTable.ColMetaText] = string.Join("\n",
+                    "PartName: " + Str(r, "PartDescription"),
+                    "Maker: " + (Str(r, "SupplierCode") + " " + Str(r, "SupplierName")).Trim(),
+                    "Date: " + Str(r, "DateText") + " | Stt: " + Str(r, "SeqText") + " | Time: " + Str(r, "TimeText"),
+                    Str(r, "PurchaseOrderNo") + " | " + Str(r, "ContainerCode"));
+            }
+            return table;
+        }
+
         /// <summary>Giờ in đã ghi trong lịch sử (in lại ra đúng giờ cũ); chưa in thì giờ hiện tại.</summary>
         private static int PrintHour(DataTable t, DataRow r, DateTime printedAt)
         {
