@@ -1,0 +1,7 @@
+SET NOCOUNT ON; SET XACT_ABORT ON;
+BEGIN TRANSACTION;
+IF OBJECT_ID(N'MES.tr_FVN_HUOperationLine_CorqGuard',N'TR') IS NOT NULL DROP TRIGGER MES.tr_FVN_HUOperationLine_CorqGuard;
+IF OBJECT_ID(N'MES.tr_FVN_HUMaterialEvent_CorqSplitMergeGuard',N'TR') IS NOT NULL DROP TRIGGER MES.tr_FVN_HUMaterialEvent_CorqSplitMergeGuard;
+DELETE MES.FVN_SchemaMigration WHERE MigrationVersion='411';
+COMMIT TRANSACTION;
+GO
