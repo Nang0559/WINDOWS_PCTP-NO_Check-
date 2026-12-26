@@ -6,6 +6,8 @@ using PCTP.VIEWSTOCK.Fuction;
 using PCTP.VIEWSTOCK.Models;
 using System;
 using System.Collections.Generic;
+using System.IO;
+using System.Text;
 
 
 namespace PCTP.Shared.Services
@@ -42,19 +44,16 @@ namespace PCTP.Shared.Services
             if (exportQty > tongSoLuong)
                 throw new InvalidOperationException("Số lượng xuất lớn hơn tồn kho.");
 
-            // Đây là phiếu của LOT tồn (không phải in tem mới): chỉ cảnh báo, không chặn in.
+            // LOT tồn cũ: QR không đạt FVN v3 chỉ ghi log + cảnh báo, không chặn in, không đổi mã vạch.
+            var lotQrLoi = new List<string>();
             for (int i = 0; i < lots.Count; i++)
             {
-                string source = "SlotId=" + slotId + ", ItemCode=" + itemCode + ", LotNo=" + lots[i].LotNo;
-                if (string.IsNullOrWhiteSpace(lots[i].RawQr))
-                {
-                    System.Diagnostics.Trace.TraceWarning("Phiếu nhập kho: LOT tồn thiếu RawQr. " + source);
-                    continue;
-                }
                 try { PCTP.Shared.Labels.FvnLabelCatalog.RequireV3(lots[i].RawQr, i + 1); }
                 catch (InvalidOperationException ex)
                 {
-                    System.Diagnostics.Trace.TraceWarning("Phiếu nhập kho: LOT tồn có QR cũ/không hợp lệ. " + source + ". " + ex.Message);
+                    lotQrLoi.Add(lots[i].LotNo);
+                    GhiCanhBao("SlotId=" + slotId + ", ItemCode=" + itemCode + ", LotNo=" + lots[i].LotNo + ": " +
+                        (string.IsNullOrWhiteSpace(lots[i].RawQr) ? "thiếu RawQr" : ex.Message));
                 }
             }
 
@@ -89,7 +88,28 @@ namespace PCTP.Shared.Services
                     nguoiThucHien: nguoiThucHien));
             }
 
+            if (lotQrLoi.Count > 0)
+                dataSource[0].CanhBao = "Cảnh báo: LOT tồn thiếu QR hoặc QR không đạt chuẩn FVN v3: " +
+                    string.Join(", ", lotQrLoi) + ". Phiếu vẫn được in.";
+
             return dataSource;
+        }
+
+        // Cùng thư mục log với AiAuditWriter; lỗi ghi log không được chặn việc in.
+        private static void GhiCanhBao(string message)
+        {
+            try
+            {
+                string folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "PCTP", "Logs");
+                Directory.CreateDirectory(folder);
+                string user = PCTP.Security.UserSession.Current == null ? "unknown" : PCTP.Security.UserSession.Current.UserName;
+                string line = DateTime.UtcNow.ToString("O") + "\t" + user + "\t" + message.Replace("\r", " ").Replace("\n", " ") + Environment.NewLine;
+                File.AppendAllText(Path.Combine(folder, "print-warning.log"), line, Encoding.UTF8);
+            }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+            {
+                System.Diagnostics.Trace.TraceWarning("Không ghi được print-warning.log: " + ex.Message);
+            }
         }
 
         public string GetProductNameByCode(string itemCode)

@@ -464,6 +464,9 @@ namespace PCTP.Modules.KhoVatLy
                 var dataSource = _printService.BuildExportPreview(
                     slot.SlotId, slot.SlotNumber, slXuat, slot.ItemCode, nguoiThucHien: "");
 
+                if (!string.IsNullOrEmpty(dataSource[0].CanhBao))
+                    XtraMessageBox.Show(dataSource[0].CanhBao, "Cảnh báo QR", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+
                 var report = new RpInNhapKho { DataSource = dataSource };
                 new ReportPrintTool(report).ShowPreviewDialog();
             }

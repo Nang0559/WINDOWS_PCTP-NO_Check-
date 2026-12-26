@@ -14,6 +14,7 @@ namespace PCTP.Shared.Models
         public string CheckTem { get; set; }
         public string NguoiThucHien { get; set; }
         public string QrData { get; set; }
+        public string CanhBao { get; set; }
 
         // Thống kê lịch sử quản lý sản xuất phía dưới
         public string Ngay { get; set; }
