@@ -88,7 +88,7 @@ namespace PCTP.Modules.MesPlanning
                 catch (SqlException ex)
                 {
                     if (ex.Number == 8144 && (departmentCode != null || productionLineCode != null))
-                        throw new InvalidOperationException("Database chưa có migration 406 cho bộ lọc Bộ phận / Line sản xuất. Chạy migration 406 trên DB test trước khi dùng filter cụ thể.", ex);
+                        throw new InvalidOperationException("Database chưa có migration 409 cho bộ lọc Bộ phận / Line sản xuất. Chạy migration 409 trên DB test trước khi dùng filter cụ thể.", ex);
                     throw;
                 }
                 return table;
