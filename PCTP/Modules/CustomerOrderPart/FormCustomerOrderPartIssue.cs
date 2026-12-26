@@ -122,23 +122,32 @@ namespace PCTP.Modules.CustomerOrderPart
         private void Confirm()
         {
             if (_pending.Rows.Count == 0) { _status.Text = "Chưa có tem nào trong hàng chờ."; return; }
-            int ok = 0;
-            for (int i = 0; i < _pending.Rows.Count; )
+            int ok = _pending.Rows.Count;
+            var lines = new System.Collections.Generic.List<object>();
+            foreach (DataRow r in _pending.Rows)
             {
-                DataRow r = _pending.Rows[i];
-                try
+                string scanKey = Convert.ToString(r["ScanKey"]);
+                long huId;
+                lines.Add(new
                 {
-                    _svc.Issue(_site, _requestId, Convert.ToInt64(r["MaterialLotId"]), Convert.ToInt32(r["FromSlotId"]),
-                        Convert.ToDecimal(r["Qty"]), Convert.ToString(r["IdempotencyKey"]));
-                    _pending.Rows.Remove(r); ok++;
-                }
-                catch (Exception ex)
-                {
-                    r["Result"] = ex.GetBaseException().Message;
-                    _status.Appearance.ForeColor = Color.Firebrick;
-                    _status.Text = "Dừng ở tem " + r["ScanKey"] + ": " + ex.GetBaseException().Message + " (đã xuất " + ok + " tem; bấm lại để thử tiếp, không xuất đôi).";
-                    LoadHeader(); return;
-                }
+                    MaterialLotId = Convert.ToInt64(r["MaterialLotId"]),
+                    FromSlotId = Convert.ToInt32(r["FromSlotId"]),
+                    Quantity = Convert.ToDecimal(r["Qty"]),
+                    IdempotencyKey = Convert.ToString(r["IdempotencyKey"]),
+                    HandlingUnitId = scanKey.StartsWith("HU:", StringComparison.Ordinal) && long.TryParse(scanKey.Substring(3), out huId)
+                        ? (long?)huId : null
+                });
+            }
+            try
+            {
+                _svc.IssueBatch(_site, _requestId, Newtonsoft.Json.JsonConvert.SerializeObject(lines));
+                _pending.Rows.Clear();
+            }
+            catch (Exception ex)
+            {
+                _status.Appearance.ForeColor = Color.Firebrick;
+                _status.Text = "Chưa xuất dòng nào: " + ex.GetBaseException().Message + " (bấm lại để thử, không xuất đôi).";
+                LoadHeader(); return;
             }
             LoadHeader();
             _status.Appearance.ForeColor = Color.ForestGreen;

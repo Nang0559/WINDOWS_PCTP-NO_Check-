@@ -185,11 +185,12 @@ ORDER BY CASE la.AreaCode WHEN 'PART' THEN 0 ELSE 1 END,b.LocationNo;", cn))
             using (var cn = new SqlConnection(_cs))
             using (var cmd = new SqlCommand(@"
 SELECT h.HandlingUnitId,h.QrPayload,h.LabelId,c.MaterialLotId,c.LotNo,c.PartNo,
-       c.Quantity AS ContentQty,la.AreaCode,ib.StockState,
+       CASE WHEN rem.RemainingQty>0 THEN rem.RemainingQty ELSE 0 END AS ContentQty,la.AreaCode,ib.StockState,
        ib.OnHandQty-ib.ReservedQty AS AvailableQty,la.RepresentativeSlotId AS SlotId,
        fifo.FifoAtUtc
 FROM MES.FVN_HandlingUnit h
 JOIN MES.vw_FVN_HandlingUnitLabelContent c ON c.HandlingUnitId=h.HandlingUnitId
+JOIN MES.vw_FVN_HandlingUnitCorqRemaining rem ON rem.HandlingUnitId=c.HandlingUnitId AND rem.MaterialLotId=c.MaterialLotId
 JOIN MES.FVN_MaterialLot ml ON ml.SiteCode=h.SiteCode AND ml.MaterialLotId=c.MaterialLotId
 LEFT JOIN MES.vw_FVN_InventoryLotBalance fifo ON fifo.SiteCode=ml.SiteCode AND fifo.MaterialLotId=ml.MaterialLotId
 LEFT JOIN MES.FVN_InventoryBalance ib ON ib.SiteCode=h.SiteCode AND ib.MaterialLotId=c.MaterialLotId AND ib.OnHandQty>0
@@ -230,6 +231,21 @@ ORDER BY c.LotNo;", cn))
                 cmd.Parameters.Add("@QrPayload", SqlDbType.NVarChar, FvnLabelCodec.MaxQrLength).Value = qr;
                 cmd.Parameters.Add("@LabelId", SqlDbType.VarChar, 36).Value = reference ? (object)labelId : DBNull.Value;
                 return Fill(cmd);
+            }
+        }
+
+        /// <summary>Xuất mọi dòng trong một transaction (migration 410); lỗi một dòng thì không dòng nào được ghi.</summary>
+        public void IssueBatch(long requestId, string linesJson, string actor)
+        {
+            using (var cn = new SqlConnection(_cs))
+            using (var cmd = new SqlCommand("MES.usp_FVN_CustomerOrderPartRequest_IssueBatch", cn))
+            {
+                cmd.CommandType = CommandType.StoredProcedure; cmd.CommandTimeout = 180;
+                cmd.Parameters.Add("@RequestId", SqlDbType.BigInt).Value = requestId;
+                cmd.Parameters.Add("@LinesJson", SqlDbType.NVarChar, -1).Value = linesJson;
+                cmd.Parameters.Add("@ActorCode", SqlDbType.NVarChar, 100).Value = actor;
+                cn.Open();
+                cmd.ExecuteNonQuery();
             }
         }
 
