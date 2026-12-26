@@ -71,7 +71,7 @@ public sealed class SqlDefaultConnectionSafetyTests
     public void ExternalDatabaseConfig_DeclaresOneCanonicalConnection()
     {
         var root = FindRepositoryRoot();
-        var config = Path.Combine(root, "PCTP", "PCTP.Database.config");
+        var config = Path.Combine(root, "PCTP", "PCTP.Database.config.example");
         Assert.True(File.Exists(config), "PCTP.Database.config template is missing.");
         var content = File.ReadAllText(config);
         Assert.Contains("<connectionStrings>", content);

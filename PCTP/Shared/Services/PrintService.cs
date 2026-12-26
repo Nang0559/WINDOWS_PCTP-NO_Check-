@@ -42,9 +42,21 @@ namespace PCTP.Shared.Services
             if (exportQty > tongSoLuong)
                 throw new InvalidOperationException("Số lượng xuất lớn hơn tồn kho.");
 
-            // Phiếu nhập kho in QrData = QR gốc của từng LOT: mỗi LOT phải có QR FVN v3.
+            // Đây là phiếu của LOT tồn (không phải in tem mới): chỉ cảnh báo, không chặn in.
             for (int i = 0; i < lots.Count; i++)
-                PCTP.Shared.Labels.FvnLabelCatalog.RequireV3(lots[i].RawQr, i + 1);
+            {
+                string source = "SlotId=" + slotId + ", ItemCode=" + itemCode + ", LotNo=" + lots[i].LotNo;
+                if (string.IsNullOrWhiteSpace(lots[i].RawQr))
+                {
+                    System.Diagnostics.Trace.TraceWarning("Phiếu nhập kho: LOT tồn thiếu RawQr. " + source);
+                    continue;
+                }
+                try { PCTP.Shared.Labels.FvnLabelCatalog.RequireV3(lots[i].RawQr, i + 1); }
+                catch (InvalidOperationException ex)
+                {
+                    System.Diagnostics.Trace.TraceWarning("Phiếu nhập kho: LOT tồn có QR cũ/không hợp lệ. " + source + ". " + ex.Message);
+                }
+            }
 
             var split = LotNoHelper.SubtractLots(lots, exportQty);
             var exportPrint = LotNoHelper.CreatePrintData(split.ExportLots);

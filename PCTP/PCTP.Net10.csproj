@@ -1633,7 +1633,12 @@
   <ItemGroup>
    
     <None Update="PCTP.Database.local.config" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="Never" />
-    <Content Include="PCTP.Database.config">
+    <Content Include="PCTP.Database.config" Condition="Exists('PCTP.Database.config')">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+    <!-- Fresh clone / CI: dùng template; secret lấy từ local config hoặc env PCTP_CONNSTR_*. -->
+    <Content Include="PCTP.Database.config.example" Condition="!Exists('PCTP.Database.config')">
+      <TargetPath>PCTP.Database.config</TargetPath>
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
     <Content Include="_123034.ico" />

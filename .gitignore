@@ -379,4 +379,5 @@ FodyWeavers.xsd
 **/.dotnet-cli-*/
 
 # Connection secrets (never commit)
+PCTP.Database.config
 PCTP.Database.local.config
