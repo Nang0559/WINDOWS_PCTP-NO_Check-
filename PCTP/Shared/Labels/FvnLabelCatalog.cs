@@ -61,7 +61,7 @@ namespace PCTP.Shared.Labels
             return parsed;
         }
 
-        private static void RequireV3(string qr, int rowNumber)
+        internal static void RequireV3(string qr, int rowNumber)
         {
             FvnLabelSnapshot snapshot; string error, referenceId;
             if (FvnLabelCodec.TryDecode(qr, out snapshot, out error) || FvnLabelCodec.TryParseReference(qr, out referenceId)) return;

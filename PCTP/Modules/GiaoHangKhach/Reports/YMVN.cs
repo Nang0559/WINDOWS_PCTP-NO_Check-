@@ -11,6 +11,11 @@ namespace PCTP.QRCODE_HVN.Report
         public YMVN()
         {
             InitializeComponent();
+            xrBarCode1.BeforePrint += (s, e) =>
+            {
+                if (RowCount > 0)
+                    PCTP.Shared.Labels.FvnLabelCatalog.RequireV3(Convert.ToString(GetCurrentColumnValue("QRCODE")), CurrentRowIndex + 1);
+            };
         }
 
     }

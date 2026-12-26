@@ -42,6 +42,10 @@ namespace PCTP.Shared.Services
             if (exportQty > tongSoLuong)
                 throw new InvalidOperationException("Số lượng xuất lớn hơn tồn kho.");
 
+            // Phiếu nhập kho in QrData = QR gốc của từng LOT: mỗi LOT phải có QR FVN v3.
+            for (int i = 0; i < lots.Count; i++)
+                PCTP.Shared.Labels.FvnLabelCatalog.RequireV3(lots[i].RawQr, i + 1);
+
             var split = LotNoHelper.SubtractLots(lots, exportQty);
             var exportPrint = LotNoHelper.CreatePrintData(split.ExportLots);
             var remainPrint = LotNoHelper.CreatePrintData(split.RemainingLots);
