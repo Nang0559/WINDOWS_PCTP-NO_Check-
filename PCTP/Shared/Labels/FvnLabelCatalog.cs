@@ -34,6 +34,14 @@ namespace PCTP.Shared.Labels
                 FvnLabelPrintTable.ColTitle, FvnLabelPrintTable.ColLabelId, FvnLabelPrintTable.ColPartNo, FvnLabelPrintTable.ColSite,
                 FvnLabelPrintTable.ColLotLinesText, FvnLabelPrintTable.ColShowTotal, FvnLabelPrintTable.ColTotalText, FvnLabelPrintTable.ColQrPayload
             };
+            if (raw.Rows.Count == 0) throw new InvalidOperationException("Không có dòng tem để in.");
+            string qrColumn = raw.Columns.Contains(FvnLabelPrintTable.ColQrPayload) ? FvnLabelPrintTable.ColQrPayload : raw.Columns.Contains("QRCODE") ? "QRCODE" : null;
+            if (qrColumn == null)
+                throw new InvalidOperationException("Dữ liệu tem cần có QrPayload hoặc QRCODE.");
+            // Chốt chặn in/preview: mọi dòng phải là QR FVN v3, kể cả bảng đã đúng schema.
+            foreach (DataRow source in raw.Rows)
+                RequireV3(Pick(source, qrColumn), raw.Rows.IndexOf(source) + 1);
+
             bool standard = true;
             foreach (string col in required) if (!raw.Columns.Contains(col)) standard = false;
             if (standard)
@@ -42,42 +50,22 @@ namespace PCTP.Shared.Labels
                 return raw;
             }
 
-            string qrColumn = raw.Columns.Contains(FvnLabelPrintTable.ColQrPayload) ? FvnLabelPrintTable.ColQrPayload : raw.Columns.Contains("QRCODE") ? "QRCODE" : null;
-            if (qrColumn == null)
-                throw new InvalidOperationException("Dữ liệu tem cần có QrPayload hoặc QRCODE.");
-            bool fvnPayloads = true;
-            foreach (DataRow source in raw.Rows)
+            // HandlingUnitLabelData đọc cột QrPayload; bảng legacy chỉ có QRCODE thì chép sang.
+            if (qrColumn != FvnLabelPrintTable.ColQrPayload)
             {
-                string qr = Pick(source, qrColumn);
-                FvnLabelSnapshot snapshot; string error, referenceId;
-                if (!FvnLabelCodec.TryDecode(qr, out snapshot, out error) && !FvnLabelCodec.TryParseReference(qr, out referenceId))
-                { fvnPayloads = false; break; }
+                raw = raw.Copy();
+                raw.Columns[qrColumn].ColumnName = FvnLabelPrintTable.ColQrPayload;
             }
-            if (fvnPayloads && raw.Rows.Count > 0)
-            {
-                DataTable parsed = HandlingUnitLabelData.Prepare(raw);
-                if (!parsed.Columns.Contains(FvnLabelPrintTable.ColMetaText)) parsed.Columns.Add(FvnLabelPrintTable.ColMetaText, typeof(string));
-                return parsed;
-            }
-            DataTable result = FvnLabelPrintTable.CreateStandardSchema();
-            foreach (DataRow source in raw.Rows)
-            {
-                DataRow row = result.NewRow();
-                string qty = Pick(source, "TotalText", "QtyText", "Qty", "IssuedQty", "Quantity9");
-                string title = Pick(source, FvnLabelPrintTable.ColTitle);
-                row[FvnLabelPrintTable.ColTitle] = title.Length == 0 ? defaultTitle : title;
-                row[FvnLabelPrintTable.ColLabelId] = Pick(source, "LabelId", "LabelNo", "ContainerCode", "ItemLotCode", "SeqText");
-                row[FvnLabelPrintTable.ColPartNo] = Pick(source, "PartNo", "ProductPartNo", "ItemCode");
-                row[FvnLabelPrintTable.ColSite] = Pick(source, "Site", "SiteCode");
-                row[FvnLabelPrintTable.ColLotLinesText] = Pick(source, "LotLinesText", "LotListMultiline", "LotDisplayText", "LotNo", "LotText", "InternalLotNo", "ItemLotCode");
-                row[FvnLabelPrintTable.ColShowTotal] = false;
-                row[FvnLabelPrintTable.ColTotalText] = qty;
-                row[FvnLabelPrintTable.ColQrPayload] = Pick(source, "QrPayload", "QRCODE");
-                row[FvnLabelPrintTable.ColMetaText] = BuildMeta(source);
-                result.Rows.Add(row);
-            }
-            if (result.Rows.Count == 0) throw new InvalidOperationException("Không có dòng tem để in.");
-            return result;
+            DataTable parsed = HandlingUnitLabelData.Prepare(raw);
+            if (!parsed.Columns.Contains(FvnLabelPrintTable.ColMetaText)) parsed.Columns.Add(FvnLabelPrintTable.ColMetaText, typeof(string));
+            return parsed;
+        }
+
+        private static void RequireV3(string qr, int rowNumber)
+        {
+            FvnLabelSnapshot snapshot; string error, referenceId;
+            if (FvnLabelCodec.TryDecode(qr, out snapshot, out error) || FvnLabelCodec.TryParseReference(qr, out referenceId)) return;
+            throw new InvalidOperationException("Dòng " + rowNumber + ": QR không theo chuẩn FVN v3, không được in/preview. " + error);
         }
 
         private static string Pick(DataRow row, params string[] names)
@@ -89,17 +77,6 @@ namespace PCTP.Shared.Labels
                     if (value.Length > 0) return value;
                 }
             return string.Empty;
-        }
-
-        private static string BuildMeta(DataRow row)
-        {
-            var values = new List<string>();
-            foreach (string name in new[] { "PartDescription", "SupplierName", "SupplierCode", "PurchaseOrderNo", "OrderNo", "ShiftText", "DateText", "FactoryName", "DepartmentLine", "FactoryAddress", "OriginText", "CustomerText", "DestinationText", "SequenceText", "Model" })
-            {
-                string value = Pick(row, name);
-                if (value.Length > 0) values.Add(value);
-            }
-            return string.Join(" | ", values);
         }
 
         private static DataTable CartonSample()

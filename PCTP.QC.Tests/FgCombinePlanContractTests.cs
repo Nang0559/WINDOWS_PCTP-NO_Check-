@@ -30,16 +30,17 @@ public sealed class FgCombinePlanContractTests
     }
 
     [Fact]
-    public void PresenterPrintsOnlyRecordedLinesAndRelabelsSplitCartons()
+    public void PresenterMergesThroughHuOperationsAfterPrechecks()
     {
         string presenter = Read("PhieuPresenter.session-view.source.cs");
-        Assert.Contains("ResultStatus", presenter, StringComparison.Ordinal);
-        Assert.Contains("FgCartonService.CartonQrs(splitIds)", presenter, StringComparison.Ordinal);
-        Assert.Contains("FgCartonService.MarkPrinted(recordedIds)", presenter, StringComparison.Ordinal);
-        int record = presenter.IndexOf("FgCartonService.RecordLotCombine(", StringComparison.Ordinal);
-        int cartons = presenter.IndexOf("FormTachLotGiaoHang.PreviewCartonLabels(", StringComparison.Ordinal);
-        int label = presenter.IndexOf("CreateReport(\"GHEPLOT\", reportData)", StringComparison.Ordinal);
-        Assert.True(record > 0 && cartons > record && label > cartons, "Thứ tự: ghi nhận → in tem thùng → in tem ghép.");
+        int plan = presenter.IndexOf("FgDeliveryHuMergeService.LoadPicks(", StringComparison.Ordinal);
+        int check = presenter.IndexOf("FgDeliveryHuPlanner.Problem(", StringComparison.Ordinal);
+        int confirm = presenter.IndexOf("_v.Confirm(\"Ghép bằng chứng từ HU chung", StringComparison.Ordinal);
+        int execute = presenter.IndexOf("FgDeliveryHuMergeService.ExecuteLine(", StringComparison.Ordinal);
+        Assert.True(plan > 0 && check > plan && confirm > check && execute > confirm,
+            "Thứ tự: lập kế hoạch → kiểm điều kiện → xác nhận → ghi chứng từ HU.");
+        Assert.DoesNotContain("FgCartonService.RecordLotCombine(", presenter, StringComparison.Ordinal);
+        Assert.DoesNotContain("CreateReport(\"GHEPLOT\"", presenter, StringComparison.Ordinal);
     }
 
     [Fact]
