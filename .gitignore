@@ -377,3 +377,6 @@ FodyWeavers.xsd
 # Local .NET CLI telemetry / cache
 .dotnet-cli/
 **/.dotnet-cli-*/
+
+# Connection secrets (never commit)
+PCTP.Database.local.config

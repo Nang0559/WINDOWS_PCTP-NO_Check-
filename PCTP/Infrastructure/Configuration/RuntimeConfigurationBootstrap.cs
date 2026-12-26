@@ -28,6 +28,9 @@ namespace PCTP.Infrastructure.Configuration
         private const string KeepRuntimeEnvVar = "PCTP_KEEP_RUNTIME_DATABASE_CONFIG";
         // A shipped file that still holds these template placeholders must never replace real credentials.
         private const string TemplateMarker = "YOUR_SQL_";
+        // Secret không commit: file override (gitignore) hoặc biến môi trường PCTP_CONNSTR_<TÊN>.
+        private const string LocalOverrideFileName = "PCTP.Database.local.config";
+        private const string ConnectionEnvPrefix = "PCTP_CONNSTR_";
 
         private static string _diagnostics = string.Empty;
 
@@ -72,6 +75,11 @@ namespace PCTP.Infrastructure.Configuration
                 FollowShippedDatabaseConfig(sourceDatabaseConfig, runtimeDatabaseConfig, notes);
                 RepairRuntimeFiles(sourceAppConfig, sourceDatabaseConfig, runtimeAppConfig, runtimeDatabaseConfig, notes);
                 RemoveLegacySystemDataSection(runtimeAppConfig, notes);
+                ApplySecretOverrides(runtimeDatabaseConfig, new[]
+                {
+                    Path.Combine(sourceDirectory, LocalOverrideFileName),
+                    Path.Combine(runtimeDirectory, LocalOverrideFileName)
+                }, notes);
                 ApplyReportConnectionAlias(runtimeDatabaseConfig, notes);
                 _diagnostics = string.Join(Environment.NewLine, notes);
 
@@ -97,6 +105,66 @@ namespace PCTP.Infrastructure.Configuration
                     MessageBoxIcon.Error);
                 throw;
             }
+        }
+
+        /// <summary>
+        /// Ghi secret vào file runtime được bảo vệ, trước khi ConfigurationManager nạp.
+        /// Ưu tiên tăng dần: local cạnh exe, local trong ProgramData, biến môi trường.
+        /// Không ghi tên hay giá trị secret vào log ngoài tên kết nối.
+        /// </summary>
+        private static void ApplySecretOverrides(string runtimeDatabaseConfig, string[] overrideFiles, List<string> notes)
+        {
+            try
+            {
+                XDocument runtime = XDocument.Load(runtimeDatabaseConfig);
+                XElement root = runtime.Root;
+                if (root == null) return;
+
+                var values = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                foreach (string file in overrideFiles.Where(File.Exists))
+                    foreach (XElement e in XDocument.Load(file).Root.Elements("add"))
+                    {
+                        string name = (string)e.Attribute("name");
+                        string value = (string)e.Attribute("connectionString");
+                        if (IsUsable(name) && IsUsable(value)) values[name] = value;
+                    }
+
+                foreach (XElement e in root.Elements("add"))
+                {
+                    string name = (string)e.Attribute("name");
+                    if (!IsUsable(name)) continue;
+                    string value = Environment.GetEnvironmentVariable(ConnectionEnvPrefix + name);
+                    if (IsUsable(value)) values[name] = value;
+                }
+
+                var changed = new List<string>();
+                foreach (var pair in values)
+                {
+                    XElement target = root.Elements("add").FirstOrDefault(
+                        e => string.Equals((string)e.Attribute("name"), pair.Key, StringComparison.OrdinalIgnoreCase));
+                    if (target == null)
+                    {
+                        target = new XElement("add", new XAttribute("name", pair.Key));
+                        root.Add(target);
+                    }
+                    if (string.Equals((string)target.Attribute("connectionString"), pair.Value, StringComparison.Ordinal)) continue;
+                    target.SetAttributeValue("connectionString", pair.Value);
+                    changed.Add(pair.Key);
+                }
+
+                if (changed.Count == 0) return;
+                runtime.Save(runtimeDatabaseConfig);
+                notes.Add("Đã áp cấu hình bí mật (local/biến môi trường) cho: " + string.Join(", ", changed));
+            }
+            catch (XmlException ex)
+            {
+                notes.Add("File cấu hình bí mật sai định dạng XML (dòng " + ex.LineNumber + "); đã bỏ qua.");
+            }
+        }
+
+        private static bool IsUsable(string value)
+        {
+            return !string.IsNullOrWhiteSpace(value) && value.IndexOf("YOUR_", StringComparison.OrdinalIgnoreCase) < 0;
         }
 
         /// <summary>
@@ -128,18 +196,17 @@ namespace PCTP.Infrastructure.Configuration
             XElement root = document.Root;
             if (root == null) return;
 
-            const string canonicalName = "B7R2_FCCdb";
             const string aliasName = "accfast\\bravo.B7R2_FCC.dbo";
-            XElement canonical = root.Elements("add").FirstOrDefault(
-                e => string.Equals((string)e.Attribute("name"), canonicalName, StringComparison.OrdinalIgnoreCase));
+            // Cùng thứ tự với SQLPROVIDER: FVN_PCTP, rồi alias cũ B7R2_FCCdb.
+            XElement canonical = new[] { "FVN_PCTP", "B7R2_FCCdb" }
+                .Select(n => root.Elements("add").FirstOrDefault(
+                    e => string.Equals((string)e.Attribute("name"), n, StringComparison.OrdinalIgnoreCase)))
+                .FirstOrDefault(e => e != null && IsUsable((string)e.Attribute("connectionString")));
             XElement alias = root.Elements("add").FirstOrDefault(
                 e => string.Equals((string)e.Attribute("name"), aliasName, StringComparison.OrdinalIgnoreCase));
             if (canonical == null || alias == null) return;
 
             string sql = (string)canonical.Attribute("connectionString");
-            if (string.IsNullOrWhiteSpace(sql) ||
-                sql.IndexOf("YOUR_SQL_", StringComparison.OrdinalIgnoreCase) >= 0)
-                return;
 
             string xpo = ReportConnectionAlias.ToXpo(sql);
             if (string.IsNullOrWhiteSpace(xpo) ||
@@ -149,7 +216,7 @@ namespace PCTP.Infrastructure.Configuration
             string backup = Backup(runtimeDatabaseConfig);
             alias.SetAttributeValue("connectionString", xpo);
             document.Save(runtimeDatabaseConfig);
-            notes.Add("Đã đồng bộ kết nối XPO báo cáo từ " + canonicalName + " trước khi nạp cấu hình; bản cũ lưu tại " + backup);
+            notes.Add("Đã đồng bộ kết nối XPO báo cáo từ " + (string)canonical.Attribute("name") + " trước khi nạp cấu hình; bản cũ lưu tại " + backup);
         }
 
         /// <summary>
@@ -239,7 +306,7 @@ namespace PCTP.Infrastructure.Configuration
                         runtimeRoot.Add(new XElement(e));
                         added.Add(name);
                     }
-                    else
+                    else if (IsUsable((string)e.Attribute("connectionString")))
                     {
                         string runtimeTarget = Describe((string)existing.Attribute("connectionString"));
                         string shippedTarget = Describe((string)e.Attribute("connectionString"));

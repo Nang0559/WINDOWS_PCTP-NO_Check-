@@ -1632,6 +1632,7 @@
   </ItemGroup>
   <ItemGroup>
    
+    <None Update="PCTP.Database.local.config" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="Never" />
     <Content Include="PCTP.Database.config">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
