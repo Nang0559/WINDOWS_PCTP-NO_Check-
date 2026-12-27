@@ -22,7 +22,7 @@ namespace PCTP.Modules.MesPlanning
         DataTable GetHandlingUnitLabels(string site,System.Collections.Generic.IList<string> qrPayloads);
         /// <summary>Tách một thùng nguyên vẹn tại PART thành N phần (phần 1 = thùng gốc giữ lại). Trả mỗi phần một dòng (Seq, QrPayload, Quantity...).</summary>
         /// <summary>Lập tem ghép LOT thủ công: danh sách (QR thùng, SL lấy) theo đúng thứ tự quét. Trả dữ liệu tem ghép (usp_..._Get).</summary>
-        DataTable PostIssueHandlingUnit(string site,string issueNo,long demandLineId,string qrPayload,int fromSlot,int toSlot,decimal qty,string user,string idempotencyKey);
+        DataTable PostIssueHandlingUnit(string site,string issueNo,long demandLineId,string qrPayload,int fromSlot,int toSlot,decimal qty,string user,string idempotencyKey,string combineQr=null);
         [System.Obsolete("Use PostIssueHandlingUnit; component issue must be recorded by carton QR.")]
         DataTable PostIssue(string site,string issueNo,long demandLineId,long lotId,int fromSlot,int toSlot,decimal qty,string user);
         /// <summary>Legacy LOT-only overload; retained only for binary compatibility and rejected by service.</summary>

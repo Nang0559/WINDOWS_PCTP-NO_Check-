@@ -19,6 +19,6 @@ namespace PCTP.Modules.MesPlanning
         DataTable PrintHandoverSlip(string site,string issueNo);
         DataTable GetHandlingUnitLabels(string site,string qrList);
         DataTable PostIssue(string site,string issueNo,long demandLineId,long lotId,int fromSlot,int toSlot,decimal qty,string user,string key);
-        DataTable PostIssueHandlingUnit(string site,string issueNo,long demandLineId,string qrPayload,int fromSlot,int toSlot,decimal qty,string user,string key);
+        DataTable PostIssueHandlingUnit(string site,string issueNo,long demandLineId,string qrPayload,int fromSlot,int toSlot,decimal qty,string user,string key,string combineQr=null);
     }
 }

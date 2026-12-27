@@ -219,7 +219,7 @@ ORDER BY b.QrPayload, b.LotNo;";
                 var dt=new DataTable(); using(var da=new SqlDataAdapter(cmd)) da.Fill(dt); return dt;
             }
         }
-        public DataTable PostIssueHandlingUnit(string site,string issueNo,long demandLineId,string qrPayload,int fromSlot,int toSlot,decimal qty,string user,string key)
+        public DataTable PostIssueHandlingUnit(string site,string issueNo,long demandLineId,string qrPayload,int fromSlot,int toSlot,decimal qty,string user,string key,string combineQr=null)
         {
             using(var cn=new SqlConnection(_cs))
             using(var cmd=new SqlCommand("MES.usp_FVN_ComponentIssue_PostHandlingUnit",cn))
@@ -235,7 +235,25 @@ ORDER BY b.QrPayload, b.LotNo;";
                 cmd.Parameters.Add("@IssuedBy",SqlDbType.NVarChar,100).Value=user;
                 cmd.Parameters.Add("@IdempotencyKey",SqlDbType.NVarChar,180).Value=key;
                 cn.Open();
-                var dt=new DataTable(); using(var da=new SqlDataAdapter(cmd)) da.Fill(dt); return dt;
+                // Trigger 235 chỉ nhả phần giữ của tem ghép được nêu trong SESSION_CONTEXT của CHÍNH kết nối này.
+                if(!string.IsNullOrEmpty(combineQr)) SetCombineContext(cn,combineQr);
+                try
+                {
+                    var dt=new DataTable(); using(var da=new SqlDataAdapter(cmd)) da.Fill(dt); return dt;
+                }
+                finally
+                {
+                    if(!string.IsNullOrEmpty(combineQr) && cn.State==ConnectionState.Open) SetCombineContext(cn,null);
+                }
+            }
+        }
+
+        private static void SetCombineContext(SqlConnection cn,string combineQr)
+        {
+            using(var cmd=new SqlCommand("EXEC sys.sp_set_session_context @key=N'FVN_COMBINE_QR', @value=@Value;",cn))
+            {
+                cmd.Parameters.Add("@Value",SqlDbType.NVarChar,40).Value=(object)combineQr??DBNull.Value;
+                cmd.ExecuteNonQuery();
             }
         }
 

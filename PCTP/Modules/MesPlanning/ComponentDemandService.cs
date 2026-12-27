@@ -87,7 +87,7 @@ namespace PCTP.Modules.MesPlanning
                 throw new ArgumentException("Site và số phiếu bàn giao là bắt buộc.");
             return _repo.PrintHandoverSlip(site.Trim(),issueNo.Trim());
         }
-        public DataTable PostIssueHandlingUnit(string site,string no,long line,string qrPayload,int from,int to,decimal qty,string user,string idempotencyKey)
+        public DataTable PostIssueHandlingUnit(string site,string no,long line,string qrPayload,int from,int to,decimal qty,string user,string idempotencyKey,string combineQr=null)
         {
             user = AuthorizationGuard.ActorCode;
             AuthorizationGuard.DemandActionAndScope("MES.COMPONENT_ISSUE","CONFIRM","SITE",site,site);
@@ -99,7 +99,10 @@ namespace PCTP.Modules.MesPlanning
                 throw new ArgumentException("Chỉ chấp nhận QR thùng (" + WarehouseVoucherRules.QrFormatHint + ").");
             if(string.IsNullOrWhiteSpace(idempotencyKey)||idempotencyKey.Length>180)
                 throw new ArgumentException("IdempotencyKey không hợp lệ.");
-            return _repo.PostIssueHandlingUnit(site.Trim(),no.Trim(),line,qrPayload.Trim(),from,to,qty,user.Trim(),idempotencyKey.Trim());
+            combineQr=string.IsNullOrWhiteSpace(combineQr)?null:combineQr.Trim();
+            if(combineQr!=null && (combineQr.Length>40 || !PCTP.Shared.QrKindRegistry.IsMergedComponentLabel(combineQr)))
+                throw new ArgumentException("QR tem ghép phải có dạng FVNG|<id>.");
+            return _repo.PostIssueHandlingUnit(site.Trim(),no.Trim(),line,qrPayload.Trim(),from,to,qty,user.Trim(),idempotencyKey.Trim(),combineQr);
         }
 
         [Obsolete("Use PostIssueHandlingUnit; component issue must be recorded by carton QR.")]

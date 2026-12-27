@@ -340,6 +340,7 @@ namespace PCTP.Modules.MesPlanning.UI
             t.Columns.Add("MaterialLotId", typeof(long));
             t.Columns.Add("FromSlotId", typeof(int));
             t.Columns.Add("IdempotencyKey", typeof(string));
+            t.Columns.Add("CombineQr", typeof(string));
             return t;
         }
 
@@ -1045,10 +1046,11 @@ namespace PCTP.Modules.MesPlanning.UI
                     int from = Convert.ToInt32(row["FromSlotId"]);
                     decimal qty = Dec(row, "PlanQty");
                     string key = Txt(row, "IdempotencyKey");
+                    string combineQr = Txt(row, "CombineQr");   // rỗng = xuất thùng lẻ, mọi phần đang giữ vẫn bị chặn
                     SetStatus("Đang xuất " + index + "/" + pending.Count + "…", false);
                     try
                     {
-                        DataTable result = await Task.Run(() => _service.PostIssueHandlingUnit(site, issueNo, line, qrPayload, from, toSlot, qty, user, key));
+                        DataTable result = await Task.Run(() => _service.PostIssueHandlingUnit(site, issueNo, line, qrPayload, from, toSlot, qty, user, key, combineQr));
                         row["Status"] = "DONE";
                         row["Message"] = "Đã giao thùng. Giao dịch MES #" +
                             (result != null && result.Rows.Count > 0 && result.Columns.Contains("InventoryTransactionId") ? Convert.ToString(result.Rows[0]["InventoryTransactionId"]) : "?");

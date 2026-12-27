@@ -17,7 +17,9 @@ namespace PCTP.Modules.GiaoHangKhach.Services
         public static DeliveryScanLabelKind Classify(string raw)
         {
             string t = (raw ?? string.Empty).Trim();
-            if (t.StartsWith(FvnLabelCodec.CompactComponentPrefix, StringComparison.Ordinal) || t.StartsWith(FvnLabelCodec.Prefix, StringComparison.Ordinal))
+            if (FvnLabelCodec.IsReference(t)) return DeliveryScanLabelKind.FvnV3;   // FVN3R|, FVN3RF|, FVN3RW|: nội dung nằm trong CSDL
+            // "FVN3" gồm cả FVN3C|, FVN3CF|, FVN3CW|; dạng hỏng phải bị từ chối, không được rơi về tem không-FVN.
+            if (t.StartsWith("FVN3", StringComparison.Ordinal) || t.StartsWith(FvnLabelCodec.Prefix, StringComparison.Ordinal))
             {
                 FvnLabelSnapshot s; string error;
                 return FvnLabelCodec.TryDecode(t, out s, out error) ? DeliveryScanLabelKind.FvnV3 : DeliveryScanLabelKind.LegacyFvnGrammar;
