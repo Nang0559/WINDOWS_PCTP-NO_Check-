@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Microsoft.Data.SqlClient;
+using PCTP.Security;
 using PCTP.Modules.KhoCore.Application.Contracts.Stock;
 using PCTP.Modules.KhoCore.Application.Services;
 using PCTP.Modules.KhoVatLy.Repositories;
@@ -9,8 +10,26 @@ using Xunit;
 
 namespace PCTP.QC.Tests;
 
-public sealed class QuarantineReleaseServiceTests
+[Collection("UserSession")]
+public sealed class QuarantineReleaseServiceTests : IDisposable
 {
+    public QuarantineReleaseServiceTests() => TestUserSession.SignIn("TEST", "qc-admin", ("QUALITY.RETURN", "APPROVE"));
+
+    public void Dispose() => UserSession.SignOut();
+
+    [Fact]
+    public void Release_WithoutSession_IsDeniedBeforeAnyStockMutation()
+    {
+        UserSession.SignOut();
+        var f = CreateFixture(authorized: true);
+        Assert.Throws<UnauthorizedAccessException>(() => f.Service.Release(new QuarantineReleaseRequest
+        {
+            SlotLotId = 7, QcDispositionApproved = true, ReferenceId = "REL-NOSESSION"
+        }));
+        Assert.Empty(f.Slots.Mutations);
+        Assert.Equal(0, f.Uow.BeginCount);
+    }
+
     [Fact]
     public void Release_RejectsUnauthorizedBeforeAnyStockMutation()
     {

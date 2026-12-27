@@ -5,14 +5,33 @@ using PCTP.Modules.GiaoHangKhach.Services;
 using PCTP.Modules.KhoCore.Application.Contracts.Stock;
 using PCTP.Modules.KhoVatLy.Kho.Models;
 using PCTP.Modules.KhoVatLy.Repositories;
+using PCTP.Security;
 using PCTP.Shared.Common;
 using Xunit;
 
 namespace PCTP.QC.Tests
 {
-    public sealed class BulkStockAdjustServiceTests
+    [Collection("UserSession")]
+    public sealed class BulkStockAdjustServiceTests : IDisposable
     {
         private const string Lot = "26080700748100851600";
+
+        public BulkStockAdjustServiceTests() => TestUserSession.SignIn("TEST");
+
+        public void Dispose() => UserSession.SignOut();
+
+        [Fact]
+        public void DeliveryPick_WithoutSession_IsDeniedBeforeAnyMutation()
+        {
+            UserSession.SignOut();
+            var uow = new FakeUnitOfWork();
+            var movement = new FakeMovement();
+            var service = new BulkStockAdjustService(new FakeBulkSlots(), new FakeHistory(), uow, movement);
+
+            Assert.Throws<UnauthorizedAccessException>(() => service.TruKhoAoTheoLot(Lot, 1));
+            Assert.Empty(movement.Picks);
+            Assert.Equal(0, uow.BeginCount);
+        }
 
         [Fact]
         public void DeliveryPick_ConsumesVirtualSlotBeforePhysicalSlot()
