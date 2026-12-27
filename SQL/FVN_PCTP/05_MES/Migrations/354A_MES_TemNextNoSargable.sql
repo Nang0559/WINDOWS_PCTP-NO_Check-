@@ -8,8 +8,25 @@ SET NOCOUNT ON; SET XACT_ABORT ON; SET ANSI_NULLS ON; SET QUOTED_IDENTIFIER ON;
 GO
 IF DB_NAME()<>N'FVN_PCTP' THROW 65500,N'Migration 354 chỉ chạy trong FVN_PCTP.',1;
 IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='349') THROW 65501,N'Cần migration 349 trước 354.',1;
-IF OBJECT_ID(N'MES.usp_FVN_Tem_NextTemNo',N'P') IS NULL OR OBJECT_ID(N'MES.usp_FVN_ComponentLot_LockTemNo',N'P') IS NULL
-    THROW 65502,N'Thiếu usp_FVN_Tem_NextTemNo hoặc usp_FVN_ComponentLot_LockTemNo.',1;
+IF OBJECT_ID(N'dbo.FVN_QrPrefix',N'U') IS NULL THROW 65502,N'Thiếu dbo.FVN_QrPrefix (migration 348).',1;
+/* Dựng lại khóa cấp số tem (nguyên văn 234) nếu DB thiếu. */
+IF OBJECT_ID(N'MES.usp_FVN_ComponentLot_LockTemNo',N'P') IS NULL
+BEGIN
+    EXEC(N'
+CREATE PROCEDURE MES.usp_FVN_ComponentLot_LockTemNo
+    @SiteCode nvarchar(30), @LotNo nvarchar(120)
+AS
+BEGIN
+    SET NOCOUNT ON;
+    /* Same resource name as usp_FVN_ComponentLot_IssueTem (221). Held until the caller''s transaction ends. */
+    IF @@TRANCOUNT = 0 THROW 61538, ''usp_FVN_ComponentLot_LockTemNo must run inside a transaction.'', 1;
+    DECLARE @Lock int, @Resource nvarchar(255) = LEFT(N''FVN_ComponentLot:'' + @SiteCode + N'':'' + @LotNo, 255);
+    EXEC @Lock = sys.sp_getapplock @Resource = @Resource, @LockMode = ''Exclusive'', @LockOwner = ''Transaction'', @LockTimeout = 15000;
+    IF @Lock < 0 THROW 61539, ''Cannot lock the component LOT for tem numbering.'', 1;
+END');
+    IF DATABASE_PRINCIPAL_ID(N'MES_Operator') IS NOT NULL
+        GRANT EXECUTE ON OBJECT::MES.usp_FVN_ComponentLot_LockTemNo TO MES_Operator;
+END;
 GO
 /* File này từng mang số 354, trùng với 354_MES_RegisterMergedComponentQrPrefix. Nếu thủ tục đã được vá thì chỉ ghi sổ 354A. */
 IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='354A')
@@ -25,12 +42,15 @@ ELSE
 BEGIN
     IF NOT EXISTS(SELECT 1 FROM MES.FVN_QrWriter354Backup WHERE ModuleName=N'MES.usp_FVN_Tem_NextTemNo')
         INSERT MES.FVN_QrWriter354Backup(ModuleName,DefinitionBefore)
-        SELECT N'MES.usp_FVN_Tem_NextTemNo',OBJECT_DEFINITION(OBJECT_ID(N'MES.usp_FVN_Tem_NextTemNo',N'P'));
+        SELECT N'MES.usp_FVN_Tem_NextTemNo',OBJECT_DEFINITION(OBJECT_ID(N'MES.usp_FVN_Tem_NextTemNo',N'P'))
+        WHERE OBJECT_DEFINITION(OBJECT_ID(N'MES.usp_FVN_Tem_NextTemNo',N'P')) IS NOT NULL;
 END
 GO
-IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='354A')
+IF DB_NAME()=N'FVN_PCTP' AND (OBJECT_ID(N'MES.usp_FVN_Tem_NextTemNo',N'P') IS NULL
+    OR NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='354A'))
 BEGIN
-    EXEC(N'
+    DECLARE @IsNew bit=CASE WHEN OBJECT_ID(N'MES.usp_FVN_Tem_NextTemNo',N'P') IS NULL THEN 1 ELSE 0 END;
+    DECLARE @Sql nvarchar(max)=N'
 ALTER PROCEDURE MES.usp_FVN_Tem_NextTemNo
     @SiteCode nvarchar(30), @LotCode nvarchar(120), @TemNo int OUTPUT
 AS
@@ -51,10 +71,16 @@ BEGIN
      AND LEFT(h.QrPayload,LEN(p.Prefix)+LEN(@LotCode)+1)=p.Prefix+@LotCode+N''|''         /* giữ phép so sánh chính xác cũ */
     WHERE p.Kind<>''PALLET_PROCESS'' AND p.Prefix LIKE N''%|'';
     SET @TemNo=CASE WHEN @MaxLot>@MaxHu THEN @MaxLot ELSE @MaxHu END+1;
-END;');
+END;';
+    /* Proc chưa có (Msg 208): tạo thẳng bằng thân đầy đủ, không dùng stub rỗng. */
+    IF @IsNew=1 SET @Sql=STUFF(@Sql,CHARINDEX(N'ALTER PROCEDURE',@Sql),5,N'CREATE');
+    EXEC sys.sp_executesql @Sql;
+    IF @IsNew=1 AND DATABASE_PRINCIPAL_ID(N'MES_Operator') IS NOT NULL
+        GRANT EXECUTE ON OBJECT::MES.usp_FVN_Tem_NextTemNo TO MES_Operator;
     IF CHARINDEX(N'/* 354: lọc thô',ISNULL(OBJECT_DEFINITION(OBJECT_ID(N'MES.usp_FVN_Tem_NextTemNo',N'P')),N''))=0
         THROW 65503,N'354 chưa vá được usp_FVN_Tem_NextTemNo; KHÔNG ghi sổ migration.',1;
-    INSERT MES.FVN_SchemaMigration(MigrationVersion,MigrationName) VALUES('354A',N'Tem_NextTemNo sargable pre-filter');
+    IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='354A')
+        INSERT MES.FVN_SchemaMigration(MigrationVersion,MigrationName) VALUES('354A',N'Tem_NextTemNo sargable pre-filter');
     PRINT N'354 đã áp dụng.';
 END
 GO
