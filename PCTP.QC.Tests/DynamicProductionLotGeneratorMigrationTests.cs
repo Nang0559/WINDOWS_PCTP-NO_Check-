@@ -61,7 +61,8 @@ namespace PCTP.QC.Tests
             Assert.Contains("MES.FVN_MaterialLot mlKey", sql);
             Assert.Contains("ufn_FVN_LotNo_ReadSegments(mlKey.LotLayoutId,@ParsedLotNo)", sql);
             Assert.Contains("ufn_FVN_LotNo_ReadSegments(mlKey.LotLayoutId,l.LotNo)", sql);
-            Assert.Contains("DATE", sql);
+            Assert.DoesNotContain("LEFT(@ParsedLotNo,13)", sql);
+            Assert.DoesNotContain("LEFT(@ParsedLotNo,20)", sql);
             Assert.Contains("GEAR", sql);
         }
 

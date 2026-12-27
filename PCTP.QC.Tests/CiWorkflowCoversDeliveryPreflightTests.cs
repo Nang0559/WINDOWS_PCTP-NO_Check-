@@ -4,11 +4,7 @@ using Xunit;
 
 namespace PCTP.QC.Tests;
 
-/// <summary>
-/// G4 preflight (PCTP.QC.SqlIntegration Program.VerifyDeliveryProcedureReadinessAsync) demands six procedures on the
-/// disposable database. The CI deploy step once listed only three, so preflight failed with "is missing" and the
-/// cleanup step failed after it. These source-contract tests keep the workflow and the preflight list in step.
-/// </summary>
+/// <summary>Legacy DB57 delivery acceptance is retired; keep the workflow's explicit deployment and retirement boundary aligned.</summary>
 public sealed class CiWorkflowCoversDeliveryPreflightTests
 {
     private static readonly string[] PreflightProcedures =
@@ -25,23 +21,20 @@ public sealed class CiWorkflowCoversDeliveryPreflightTests
     }
 
     [Fact]
-    public void PreflightListInProgram_MatchesTheSixProceduresThisTestKnows()
+    public void SqlIntegrationProgram_ExplicitlyRetiresLegacyDeliveryAcceptance()
     {
         var program = Read("SqlIntegrationProgram.source.cs");
-        foreach (var name in PreflightProcedures)
-            Assert.Contains("\"" + name + "\"", program);
+        Assert.Contains("legacy StockTP / Usp_Qrcode delivery acceptance is retired", program, StringComparison.Ordinal);
+        Assert.DoesNotContain("VerifyDeliveryProcedureReadinessAsync", program, StringComparison.Ordinal);
     }
 
     [Fact]
     public void DeployStep_DeploysEveryPreflightProcedure()
     {
         var workflow = Read("pctp-qc-tests.workflow.yml");
-        var start = workflow.IndexOf("Deploy DB57-derived schema to disposable database", StringComparison.Ordinal);
-        Assert.True(start >= 0, "Deploy step not found in workflow.");
-        var end = workflow.IndexOf("Seed deterministic G4 fixture", start, StringComparison.Ordinal);
-        var deployStep = workflow.Substring(start, end - start);
+        var deployStep = DeployLoop(workflow);
         foreach (var name in PreflightProcedures)
-            Assert.True(deployStep.Contains("/" + name + ".sql"), "Deploy step does not deploy " + name + ".sql, but G4 preflight requires it.");
+            Assert.True(deployStep.Contains(name + ".sql", StringComparison.Ordinal), "Disposable schema deployment omits " + name + ".sql.");
     }
 
     [Fact]
@@ -63,7 +56,9 @@ public sealed class CiWorkflowCoversDeliveryPreflightTests
     private static string DeployLoop(string workflow)
     {
         var start = workflow.IndexOf("Deploy DB57-derived schema to disposable database", StringComparison.Ordinal);
-        var end = workflow.IndexOf("Seed deterministic G4 fixture", start, StringComparison.Ordinal);
+        Assert.True(start >= 0, "Deploy step not found in workflow.");
+        var end = workflow.IndexOf("      - name:", start + 1, StringComparison.Ordinal);
+        if (end < 0) end = workflow.Length;
         return workflow.Substring(start, end - start);
     }
 }

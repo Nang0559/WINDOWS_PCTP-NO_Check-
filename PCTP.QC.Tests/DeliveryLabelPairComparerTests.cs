@@ -40,7 +40,7 @@ public sealed class DeliveryLabelPairComparerTests
     public void DifferentLot_Fails()
     {
         Assert.False(DeliveryLabelPairComparer.TryCompare(Spec(Fcc4(), HvnLot()),
-            "LOT-1:PART-A:d:20", "LOT-2:PART-A:x:20", null, out _, out var error));
+            "LOT-1:PART-A:29/10/2026:20", "LOT-2:PART-A:x:20", null, out _, out var error));
         Assert.Contains("khác LOT", error);
     }
 
@@ -48,7 +48,7 @@ public sealed class DeliveryLabelPairComparerTests
     public void DifferentQty_Fails()
     {
         Assert.False(DeliveryLabelPairComparer.TryCompare(Spec(Fcc4(), HvnLot()),
-            "LOT-1:PART-A:d:20", "LOT-1:PART-A:x:30", null, out _, out var error));
+            "LOT-1:PART-A:29/10/2026:20", "LOT-1:PART-A:x:30", null, out _, out var error));
         Assert.Contains("khác số lượng", error);
     }
 
@@ -56,7 +56,7 @@ public sealed class DeliveryLabelPairComparerTests
     public void CustomerLabelInFccSlot_IsRejected()
     {
         Assert.False(DeliveryLabelPairComparer.TryCompare(Spec(Fcc4(), HvnLot()),
-            "LOT-1:PART-A:x:20", "LOT-1:PART-A:x:20", null, out _, out var error));
+            "LOT-1:PART-A:29/10/2026:20", "LOT-1:PART-A:29/10/2026:20", null, out _, out var error));
         Assert.Contains("không phải FCC", error);
     }
 

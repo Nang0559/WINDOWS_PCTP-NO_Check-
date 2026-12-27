@@ -92,8 +92,8 @@ namespace PCTP.QC.Tests
             string v2Lot = "27010500748100851600" + "AB"; // 22 ký tự
             Assert.Equal(22, v2Lot.Length);
 
-            // Hành vi cũ: coi mọi chuỗi dài hơn 20 là LOT + counter/qty → cắt 8 ký tự cuối, hỏng LOT V2.
-            Assert.Equal(14, LotCodeHelper.StripCounterAndQty(v2Lot).Length);
+            // The compatibility overload only strips the exact V1 20+8 shape; preserve an unlabelled V2 LOT.
+            Assert.Equal(v2Lot, LotCodeHelper.StripCounterAndQty(v2Lot));
 
             LotContext ctx = Context(V1(), V2Plant22());
             Assert.Equal(v2Lot, ctx.ToLotKey(v2Lot));

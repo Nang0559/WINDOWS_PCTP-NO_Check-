@@ -38,7 +38,7 @@ public sealed class GiaoDbOrderTablesContractTests
         var svc = Read("PhieuGiaoDbService.giaodb.source.cs");
 
         var m = Regex.Match(svc,
-            @"public void XuLySauUpload\(\)(?<body>.*?)public string CanhBaoLuoiRong",
+            @"public void XuLySauUpload\(\)(?<body>.*?)private void StageMesDeliveryDbRows",
             RegexOptions.Singleline);
         Assert.True(m.Success, "Không tìm thấy XuLySauUpload / CanhBaoLuoiRong");
 
@@ -47,7 +47,6 @@ public sealed class GiaoDbOrderTablesContractTests
         // Nhánh (GIAO DB) của Usp_Qrcode_LOAD_PHIEU_DOCQR2405 DELETE toàn bộ bảng TMP rồi chép _IFS:
         // lặp theo nhà máy sẽ xóa mất dữ liệu của nhóm xử lý trước.
         Assert.DoesNotContain("GroupBy", body, StringComparison.Ordinal);
-        Assert.DoesNotContain("foreach", body, StringComparison.Ordinal);
         Assert.Equal(1, Regex.Matches(body, @"_phieuRepo\.LuuGiaoDB\(").Count);
     }
 

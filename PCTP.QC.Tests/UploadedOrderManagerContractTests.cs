@@ -12,7 +12,7 @@ namespace PCTP.QC.Tests;
 public sealed class UploadedOrderManagerContractTests
 {
     private static string Read(string name) =>
-        File.ReadAllText(Path.Combine(AppContext.BaseDirectory, name));
+        File.ReadAllText(Path.Combine(AppContext.BaseDirectory, name)).Replace("\r\n", "\n");
 
     [Fact]
     public void NewFiles_AreCompiledByTheOldStyleProject()
@@ -51,7 +51,7 @@ public sealed class UploadedOrderManagerContractTests
         var ctrl = Read("UploadedOrderManagerControl.source.cs");
 
         Assert.Contains("ShowingEditor += View_ShowingEditor", ctrl, StringComparison.Ordinal);
-        Assert.Contains("if (DaGiao(v.GetDataRow(v.FocusedRowHandle))) e.Cancel = true;", ctrl, StringComparison.Ordinal);
+        Assert.Contains("if (DaGiao(row) || !canEdit) e.Cancel = true;", ctrl, StringComparison.Ordinal);
         Assert.Matches(@"BtnXoa_Click[\s\S]*?if \(DaGiao\(r\)\)", ctrl);
     }
 

@@ -94,7 +94,7 @@ namespace PCTP.Modules.MesPlanning.UI
             root.RowStyles.Add(new RowStyle(SizeType.Absolute, 62));
             Controls.Add(root);
 
-            var scanGroup = Group("QUÉT QR THÙNG CẦN TÁCH (QR FVN v3: FVN|<Base64URL JSON>, labelCategory COMPONENT) — CHỈ THÙNG CÒN NGUYÊN TẠI 20-PART (THÙNG NHIỀU LOT: TÁCH THEO TỪNG LOT)");
+            var scanGroup = Group("QUÉT QR THÙNG CẦN TÁCH (QR FVN v3 compact/reference, labelCategory COMPONENT) — CHỈ THÙNG CÒN NGUYÊN TẠI 20-PART (THÙNG NHIỀU LOT: TÁCH THEO TỪNG LOT)");
             var scan = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1, Padding = new Padding(8, 4, 8, 4) };
             scan.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
             scan.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 120));

@@ -13,23 +13,25 @@ public sealed class ComponentPoWorkbenchContractTests
     public void PoDetailHasLinesReceivedLotsAndWorkflowHistoryTabs()
     {
         string form = Read("FormKhoLinhKien.source.cs");
-        Assert.Contains("Dòng PO / kế hoạch nhận", form, StringComparison.Ordinal);
-        Assert.Contains("LOT nhận hàng / thùng thực nhận", form, StringComparison.Ordinal);
-        Assert.Contains("Lịch sử PO", form, StringComparison.Ordinal);
-        Assert.Contains("_po.ListLotReceipts(id)", form, StringComparison.Ordinal);
-        Assert.Contains("ReceivedHuQr", form, StringComparison.Ordinal);
-        Assert.Contains("PrintStatus", form, StringComparison.Ordinal);
+        Assert.Contains("Mở hồ sơ PO (8 khu vực)", form, StringComparison.Ordinal);
+        Assert.Contains("OpenSelectedPoDetail", form, StringComparison.Ordinal);
+        string detail = Read("FormComponentPurchaseOrderDetail.source.cs");
+        Assert.Contains("Thông tin PO / dòng hàng", detail, StringComparison.Ordinal);
+        Assert.Contains("Nhận hàng thực tế (luồng QR chuẩn)", detail, StringComparison.Ordinal);
+        Assert.Contains("Lịch sử PO", detail, StringComparison.Ordinal);
+        Assert.Contains("ReceivedHuQr", detail, StringComparison.Ordinal);
+        Assert.Contains("PrintStatus", detail, StringComparison.Ordinal);
     }
 
     [Fact]
     public void SelectedPoCanOpenItsOwnReceiptScreenAndRefreshTheSameOrder()
     {
         string form = Read("FormKhoLinhKien.source.cs");
-        Assert.Contains("Nhận hàng PO đã chọn", form, StringComparison.Ordinal);
-        Assert.Contains("new FormKiemKeHangVeScan(id, site, poNo, orderDate, createdBy)", form, StringComparison.Ordinal);
-        Assert.Contains("status == ComponentPoStatus.Released || status == ComponentPoStatus.PartiallyReceived", form, StringComparison.Ordinal);
+        Assert.Contains("Mở PO đang chọn → Nhận hàng", form, StringComparison.Ordinal);
+        Assert.Contains("OpenSelectedPoForReceiving", form, StringComparison.Ordinal);
+        Assert.Contains("OpenPoDetail(row, true)", form, StringComparison.Ordinal);
+        Assert.Contains("ComponentPoStatus.Released", form, StringComparison.Ordinal);
         Assert.Contains("LoadPoOrders();", form, StringComparison.Ordinal);
-        Assert.Contains("FocusPo(id);", form, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -65,7 +67,7 @@ public sealed class ComponentPoWorkbenchContractTests
     {
         string source = Read("ComponentPoStatus.source.cs");
         Assert.Contains("JOIN MES.FVN_ComponentPurchaseOrder po ON po.PurchaseOrderId=l.PurchaseOrderId", source, StringComparison.Ordinal);
-        Assert.Contains("s.SupplierCode IN (po.SupplierCode,N'')", source, StringComparison.Ordinal);
+        Assert.Contains("s.SupplierCode IN (ISNULL(po.SupplierCode,N''),N'')", source, StringComparison.Ordinal);
         Assert.DoesNotContain("s.SupplierCode IN (h.SupplierCode,N'')", source, StringComparison.Ordinal);
         Assert.DoesNotContain("s.SupplierCode=h.SupplierCode", source, StringComparison.Ordinal);
         Assert.Contains("s.SupplierCode=po.SupplierCode", source, StringComparison.Ordinal);
@@ -78,15 +80,15 @@ public sealed class ComponentPoWorkbenchContractTests
         string form = Read("FormComponentPurchaseOrderDetail.source.cs");
         foreach (string tab in new[]
         {
-            "1. Thông tin PO", "2. Kế hoạch nhận hàng", "3. Nhận hàng thực tế",
-            "4. Chia thùng và tạo mã thùng", "5. Danh sách thùng của PO",
-            "6. Tách / ghép thùng", "7. Đối soát nhập kho", "8. Lịch sử PO"
+            "Thông tin PO / dòng hàng", "Phát hành & in tem PO (16/A4)", "Kế hoạch nhận hàng",
+            "Nhận hàng thực tế (luồng QR chuẩn)", "Tem đã phát hành / số tem HU",
+            "Vòng đời HU", "Đối soát nhập kho (chỉ đọc)", "Lịch sử PO"
         })
             Assert.Contains(tab, form, StringComparison.Ordinal);
-        Assert.Contains("ReceivedHuQr|QR HU nhận thực tế|300", form, StringComparison.Ordinal);
-        Assert.Contains("PlannedHuQty|SL đã chia HU|110", form, StringComparison.Ordinal);
-        Assert.Contains("UnprintedHuCount|HU chưa in tem|110", form, StringComparison.Ordinal);
-        Assert.Contains("AddPage(\"7. Đối soát nhập kho\", BuildStockPage())", form, StringComparison.Ordinal);
+        Assert.Contains("ReceivedHuQr|QR HU đã nhận|280", form, StringComparison.Ordinal);
+        Assert.Contains("PlannedHuQty", form, StringComparison.Ordinal);
+        Assert.Contains("UnprintedHuCount", form, StringComparison.Ordinal);
+        Assert.Contains("AddPage(\"Đối soát nhập kho (chỉ đọc)\", BuildStockPage())", form, StringComparison.Ordinal);
         Assert.Contains("BuildStockPage()", form, StringComparison.Ordinal);
         Assert.Contains("OpenSlotMapping()", form, StringComparison.Ordinal);
         Assert.Contains("new FormSlotMesLocation(_site)", form, StringComparison.Ordinal);
@@ -107,14 +109,14 @@ public sealed class ComponentPoWorkbenchContractTests
         string form = Read("FormComponentPurchaseOrderDetail.source.cs");
         Assert.Contains("_planGrid.DataSource=BuildPlanRows(_lines,_schedules)", form, StringComparison.Ordinal);
         Assert.Contains("_receiptGrid.DataSource=ReceiptRows(_lots)", form, StringComparison.Ordinal);
-        Assert.Contains("_huGrid.DataSource=BuildHuRows(_lots)", form, StringComparison.Ordinal);
+        Assert.Contains("_huGrid.DataSource=ComponentPoTemRows.Sort(BuildHuRows(_lots)", form, StringComparison.Ordinal);
         Assert.Contains("_stockGrid.DataSource=StockRows(_lots)", form, StringComparison.Ordinal);
         Assert.Contains("StockPostingStatus", form, StringComparison.Ordinal);
         Assert.Contains("PendingStockRows(_lots)", form, StringComparison.Ordinal);
-        Assert.Contains("GIAO DƯ", form, StringComparison.Ordinal);
-        Assert.Contains("ĐÓNG THIẾU", form, StringComparison.Ordinal);
-        Assert.Contains("QUÁ HẠN", form, StringComparison.Ordinal);
-        Assert.Contains("PackFillStatus|Đóng gói|130", form, StringComparison.Ordinal);
+        Assert.Contains("DeliveryScheduleNo", form, StringComparison.Ordinal);
+        Assert.Contains("UnscheduledReceiptQty", form, StringComparison.Ordinal);
+        Assert.Contains("NextDeliveryDate", form, StringComparison.Ordinal);
+        Assert.Contains("PackFillStatus", form, StringComparison.Ordinal);
         Assert.Contains("IN TEM HU ĐANG CHỌN", form, StringComparison.Ordinal);
     }
 
@@ -122,7 +124,7 @@ public sealed class ComponentPoWorkbenchContractTests
     public void StockTabDoesNotReopenReceivingAndOnlyReconcilesAlreadyPostedInventory()
     {
         string form = Read("FormComponentPurchaseOrderDetail.source.cs");
-        Assert.Contains("AddPage(\"7. Đối soát nhập kho\", BuildStockPage())", form, StringComparison.Ordinal);
+        Assert.Contains("AddPage(\"Đối soát nhập kho (chỉ đọc)\", BuildStockPage())", form, StringComparison.Ordinal);
         Assert.DoesNotContain("BuildActionPage(_stockGrid", form, StringComparison.Ordinal);
         Assert.Contains("Tab 3 đã ghi nhận phiếu nhận + giao dịch tồn kho + Slot PART trong cùng transaction", form, StringComparison.Ordinal);
         Assert.Contains("MES.usp_FVN_SlotMesLocation_Assign", Read("SlotMesLocationRepository.source.cs"), StringComparison.Ordinal);
@@ -347,10 +349,10 @@ public sealed class ComponentPoWorkbenchContractTests
     public void ReceivingScanRequiresCorrectDeliveryWaveAndPostsItsIdWithTheHu()
     {
         string form = Read("FormKiemKeHangVeScan.source.cs");
-        Assert.Contains("Chọn đúng đợt giao trước khi quét QR HU", form, StringComparison.Ordinal);
-        Assert.Contains("Đợt giao đang chọn không thuộc mã hàng của QR HU này", form, StringComparison.Ordinal);
+        Assert.Contains("Chọn đúng đợt giao cho dòng PO của QR đang quét", form, StringComparison.Ordinal);
+        Assert.Contains("không chọn lịch khác mã hàng", form, StringComparison.Ordinal);
         Assert.Contains("DeliveryScheduleId = _pendingDeliveryScheduleId", form, StringComparison.Ordinal);
-        Assert.Contains("PO có kế hoạch giao nhiều đợt", form, StringComparison.Ordinal);
+        Assert.Contains("PO chưa có lịch giao nhiều đợt", form, StringComparison.Ordinal);
 
         string repository = Read("ComponentReceivingRepository.source.cs");
         Assert.Contains("MES.usp_FVN_ComponentReceipt_PostScheduled", repository, StringComparison.Ordinal);

@@ -13,9 +13,9 @@ public sealed class ComponentPoGoLiveReviewPatchTests
     public void Tab7IsNamedReconciliationBecauseStockPostingHappensAtTab3()
     {
         string form = Read("FormComponentPurchaseOrderDetail.source.cs");
-        Assert.Contains("AddPage(\"7. Đối soát nhập kho\", BuildStockPage())", form, StringComparison.Ordinal);
-        Assert.DoesNotContain("7. Nhập kho linh kiện", form, StringComparison.Ordinal);
-        Assert.Contains("AddPage(\"3. Nhận hàng thực tế\"", form, StringComparison.Ordinal);
+        Assert.Contains("AddPage(\"Đối soát nhập kho (chỉ đọc)\", BuildStockPage())", form, StringComparison.Ordinal);
+        Assert.DoesNotContain("AddPage(\"7. Nhập kho linh kiện", form, StringComparison.Ordinal);
+        Assert.Contains("AddPage(\"Nhận hàng thực tế (luồng QR chuẩn)\"", form, StringComparison.Ordinal);
     }
 
     [Fact]

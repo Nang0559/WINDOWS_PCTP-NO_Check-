@@ -58,7 +58,7 @@ public sealed class DocumentRuntimeTests
 
     private static Dictionary<string, object> IssueInput() => new Dictionary<string, object>
     {
-        { "IssueNo", "I-1" }, { "ComponentDemandLineId", 5L }, { "MaterialLotId", 7L },
+        { "IssueNo", "I-1" }, { "ComponentDemandLineId", 5L }, { "HandlingUnitQrPayload", "FVN3C|test" },
         { "FromSlotId", 1 }, { "ToSlotId", 2 }, { "Quantity", 3m }
     };
 
@@ -67,7 +67,7 @@ public sealed class DocumentRuntimeTests
     {
         var command = ComponentDemandDefinition.Create().Commands.Single();
         Assert.Equal("MES.COMPONENT_ISSUE", command.PermissionCode);
-        Assert.Equal("[MES].[usp_FVN_ComponentIssue_Post]", command.ProcedureName);
+        Assert.Equal("[MES].[usp_FVN_ComponentIssue_PostHandlingUnit]", command.ProcedureName);
     }
 
     [Fact]

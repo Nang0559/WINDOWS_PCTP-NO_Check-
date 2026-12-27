@@ -412,8 +412,10 @@ namespace PCTP.Modules.GiaoHangKhach.Configuration
             {
                 CustomerLabelField lotField = Fields.FirstOrDefault(x => x != null
                     && string.Equals(x.Key, LabelKey.LotNo, StringComparison.OrdinalIgnoreCase));
-                if (lotField == null) errors.Add(where + ": Pairing=LOT cần trường LotNo.");
-                else if (!lotField.Required) errors.Add(where + ": Pairing=LOT yêu cầu LotNo Required=true.");
+                // Customer labels may carry their own unrelated LOT. Pairing=LOT pairs against the FCC LOT;
+                // a customer LOT is compared only when its layout declares one.
+                if (lotField != null && !lotField.Required)
+                    errors.Add(where + ": LotNo must be Required=true when declared for Pairing=LOT.");
             }
             if (keys.Contains(LabelKey.Counter) != keys.Contains(LabelKey.TemCode))
                 errors.Add(where + ": tem tổng cần khai báo đồng thời Counter và TemCode.");

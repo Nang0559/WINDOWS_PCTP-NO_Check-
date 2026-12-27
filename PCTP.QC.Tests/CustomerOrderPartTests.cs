@@ -39,11 +39,15 @@ public sealed class CustomerOrderPartIssueScanValidatorTests
         return t;
     }
 
-    private static string ComponentQr(params FvnLabelContent[] contents) => FvnLabelCodec.Encode(new FvnLabelSnapshot
+    private sealed class FixedLabelIdAllocator : ILabelIdAllocator
     {
-        LabelId = "01JQ8X7K2M9ABCDEF012345678", LabelCategory = FvnLabelCodec.CategoryComponent,
-        LabelType = FvnLabelCodec.TypeCarton, PartNo = Part, Site = "VN2W", Contents = contents
-    });
+        public string Allocate(string siteCode, string labelCategory, string labelType, string idempotencyKey, string actorCode) =>
+            "01JQ8X7K2M9ABCDEF012345678";
+    }
+
+    private static string ComponentQr(params FvnLabelContent[] contents) => FvnLabelIssuer.Issue(
+        new FixedLabelIdAllocator(), "VN2W", FvnLabelCodec.CategoryComponent, FvnLabelCodec.TypeCarton,
+        Part, contents, "test-component-label", "qc", shortQr: true).QrText;
 
     [Fact] public void BadQrIsRejected() => Assert.Equal(CorqScanStatus.Err, Run("a|b|c", Lot()).Status);
 

@@ -54,7 +54,9 @@ public sealed class DocumentMenuProviderTests
         string sql = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "055_MES_UiMenuRuntimeList.sql"));
         int b = sql.IndexOf("CREATE PROCEDURE MES.usp_FVN_UiScreenMenu_Runtime", StringComparison.Ordinal);
         Assert.True(b >= 0);
-        string proc = sql.Substring(b);
+        int go = sql.IndexOf("\nGO", b, StringComparison.OrdinalIgnoreCase);
+        Assert.True(go > b, "Procedure batch terminator not found.");
+        string proc = sql.Substring(b, go - b);
         Assert.Contains("FVN_UiScreenQuarantine", proc);
         Assert.Contains("d.IsActive = 1", proc);
         foreach (var forbidden in new[] { "INSERT", "UPDATE", "DELETE", "HeaderView", "DetailView", "WorkflowCode", "sp_executesql", "EXEC(" })

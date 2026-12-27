@@ -12,8 +12,8 @@ public sealed class WarehouseVoucherRulesTests
         File.ReadAllText(Path.Combine(AppContext.BaseDirectory, file));
 
     [Theory]
-    [InlineData("FVN-HU:ABC123", true)]
-    [InlineData("fvn-hu:abc", true)]
+    [InlineData("FVN-HU:ABC123", false)]
+    [InlineData("fvn-hu:abc", false)]
     [InlineData("FVN1|261208A001SA00JS|15", true)]   // tem nhập hàng = QR thùng (migration 224)
     [InlineData("fvn1|261208A001SA00JS|1", true)]
     [InlineData("FVN1|LOT-001", true)]                // tem cũ không mang số tem
