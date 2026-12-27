@@ -54,6 +54,7 @@ namespace PCTP.Modules.GiaoHangKhach.Services
         private readonly DeliverySessionReadModelRepository _deliverySessionRepository;
         public DeliverySessionContext LatestLoadedDeliverySession { get; private set; }
         private bool _isBanQR;
+        private string _legacyBlockReason;
         private bool _isLoaiSP;
         // Phiếu đang hiển thị là Giao DB (nạp từ TMPPHIEUGIAOHANGDB). LoadPhieu() (giao thường) xoá cờ này.
         private bool _isGiaoDb;
@@ -536,11 +537,17 @@ namespace PCTP.Modules.GiaoHangKhach.Services
                 context.SuppressDeliverySessionCreation = suppressSessionCreation;
                 OrderLoadResult result = _loadService.Load(context) ?? OrderLoadResult.Empty(context);
                 LatestLoadedDeliverySession = result.DeliverySession;
+                _legacyBlockReason = null;
                 _ifsDataCache = context.IfsDataDaLoc;
                 _ifsLoadWarning = context.IfsLoadError;
                 PublishPhieuLoaded(result);
             }
-            catch (Exception) { PublishEmptyPhieuLoaded(); throw; }
+            catch (Exception ex)
+            {
+                if (ex is DeliveryLoadBlockedException) _legacyBlockReason = ex.Message;
+                PublishEmptyPhieuLoaded();
+                throw;
+            }
         }
 
         private void PublishPhieuLoaded(OrderLoadResult result)
@@ -771,7 +778,7 @@ VALUES
         public DataTable GetChiTietGiaoDB(DateTime ngayLap, int nhaMay) => _giaoDbService.GetChiTietGiaoDB(ngayLap, nhaMay);
         public int LuuPhieuGiaoDB(string ten, DateTime ngayLap, int nhaMay, string nhaMayName, string note, DataTable chiTiet) => _giaoDbService.LuuPhieuGiaoDB(ten, ngayLap, nhaMay, nhaMayName, note, chiTiet);
         public int XoaPhieuGiaoDB(DateTime ngayLap, int nhaMay) => _giaoDbService.XoaPhieuGiaoDB(ngayLap, nhaMay);
-        public DataTable LoadTmpPhieuGiaoDB(DateTime ngayGiao, int addNm) { LatestLoadedDeliverySession = null; _isGiaoDb = true; return _giaoDbService.LoadTmpPhieuGiaoDB(ngayGiao, addNm); }
+        public DataTable LoadTmpPhieuGiaoDB(DateTime ngayGiao, int addNm) { LatestLoadedDeliverySession = null; _legacyBlockReason = null; _isGiaoDb = true; return _giaoDbService.LoadTmpPhieuGiaoDB(ngayGiao, addNm); }
         public void XuLySauUploadGiaoDB() => _giaoDbService.XuLySauUpload();
         public string CanhBaoLuoiRongGiaoDB(DateTime ngayGiao, int addNm) => _giaoDbService.CanhBaoLuoiRong(ngayGiao, addNm);
         public int LuuPhieuSP(string nhaMay, string ngayGiao, string gioGiaoFcc, string loaiPhieu) { DemandShippingSite("CREATE"); DemandLegacyDeliveryWriteAllowed(nameof(LuuPhieuSP)); return _phieuRepo.LuuPhieuSP(nhaMay, ngayGiao, gioGiaoFcc, loaiPhieu); }
@@ -1020,6 +1027,11 @@ ORDER BY QrRowId;", cn, tx))
         /// </summary>
         private void DemandLegacyDeliveryWriteAllowed(string operation)
         {
+            if (_legacyBlockReason != null)
+                throw new InvalidOperationException(operation + " bị chặn: " + _legacyBlockReason);
+            // Đơn upload không có staging FVN_DeliveryTmpLine: chỉ giao qua MES Session (vẫn cho xóa QR cũ còn sót).
+            if (_cfg.Delivery.LoadTuBangRieng && !_cfg.Delivery.CoGear && !_isGiaoDb && operation != nameof(XoaDocQRCode))
+                throw new InvalidOperationException(operation + " bị chặn: đơn upload chỉ được giao qua MES Delivery Session.");
             LegacyDeliverySessionWriteGuard.DemandAllowed(LatestLoadedDeliverySession, operation);
         }
 

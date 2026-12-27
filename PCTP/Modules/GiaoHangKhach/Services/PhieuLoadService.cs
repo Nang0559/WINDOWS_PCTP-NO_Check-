@@ -10,10 +10,17 @@ using PCTP.Shared.Models;
 using System;
 using System.Collections.Generic;
 using System.Data;
+using System.Data.SqlClient;
 using System.Linq;
 
 namespace PCTP.Modules.GiaoHangKhach.Services
 {
+    /// <summary>Load đơn bị chặn hẳn: không hiển thị phiếu, không cho ghi theo luồng cũ.</summary>
+    public sealed class DeliveryLoadBlockedException : InvalidOperationException
+    {
+        public DeliveryLoadBlockedException(string message, Exception inner) : base(message, inner) { }
+    }
+
     /// <summary>
     /// Phase 5/6: orchestration của pipeline load phiếu giao hàng.
     /// Source lấy dữ liệu nguồn; WorkingState quản lý TMP/DOCQR.
@@ -46,6 +53,16 @@ namespace PCTP.Modules.GiaoHangKhach.Services
             _siteCode = siteCode;
         }
 
+        private bool IsSessionOnly(OrderLoadContext context)
+            => _cfg.Delivery.LoadTuBangRieng && !_cfg.Delivery.CoGear && context.Source != OrderSourceKind.GiaoDB;
+
+        private static bool IsLegacyShippedRejection(Exception ex)
+        {
+            for (; ex != null; ex = ex.InnerException)
+                if (ex is SqlException sql && sql.Number == 68430) return true;
+            return false;
+        }
+
         public OrderLoadResult Load(OrderLoadContext context)
         {
             ValidateContext(context);
@@ -57,6 +74,9 @@ namespace PCTP.Modules.GiaoHangKhach.Services
                 case OrderSourceKind.GiaoDB: result = LoadFromGiaoDb(context); break;
                 default: throw new ArgumentOutOfRangeException(nameof(context.Source));
             }
+
+            if (_sessionCoordinator == null && IsSessionOnly(context))
+                throw new DeliveryLoadBlockedException("Đơn upload bắt buộc đi MES Delivery Session nhưng phiên MES chưa được cấu hình.", null);
 
             // Do not recreate a session while the QR station is reloading an
             // already active in-memory QR order. Fresh order loads get a durable
@@ -91,6 +111,12 @@ namespace PCTP.Modules.GiaoHangKhach.Services
                 }
                 catch (Exception ex)
                 {
+                    // Đơn đã giao ở đường cũ (413) hoặc đơn upload (không có staging MES): chặn hẳn, không fallback.
+                    bool shippedByLegacy = IsLegacyShippedRejection(ex);
+                    if (shippedByLegacy || IsSessionOnly(context))
+                        throw new DeliveryLoadBlockedException((shippedByLegacy
+                            ? "ĐƠN ĐÃ GIAO Ở LUỒNG CŨ, không được giao lại. "
+                            : "Đơn upload bắt buộc đi MES Delivery Session nhưng không tạo được phiên. ") + ex.Message, ex);
                     // A session may have been persisted before a read-model fetch
                     // failed. Do not mark it active for this load; it remains
                     // discoverable in the picker and can be reopened safely.
