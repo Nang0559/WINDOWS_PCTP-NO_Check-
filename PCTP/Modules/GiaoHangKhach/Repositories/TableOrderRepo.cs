@@ -546,6 +546,7 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
                     FROM [{GetConfiguredOrderTable()}] WITH (UPDLOCK, HOLDLOCK)
                     WHERE Oder_no = @po
                       AND Part_no = @pno
+                      AND CONVERT(date, NgayGiao) = CONVERT(date, CONVERT(datetime, @ng))
                 )
                 INSERT INTO [{GetConfiguredOrderTable()}]
                 (

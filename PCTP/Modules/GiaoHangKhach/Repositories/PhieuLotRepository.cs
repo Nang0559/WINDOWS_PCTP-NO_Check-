@@ -81,6 +81,13 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
                     }
                 }
 
+                // Server đã claim QR: tổng LOT phải đúng SL dòng giao, lệch thì rollback cả claim.
+                long lotTotal = 0;
+                foreach (long qty in lotQty.Values) lotTotal = checked(lotTotal + qty);
+                if (lotTotal != slGiao)
+                    throw new InvalidOperationException(
+                        $"QTY_MISMATCH: tổng LOT {lotTotal} khác SL giao {slGiao} (STT={stt}, MAHANG={maHang}).");
+
                 var parts = new List<string>();
                 foreach (string key in lotOrder)
                     parts.Add(key + "-" + lotQty[key].ToString(System.Globalization.CultureInfo.InvariantCulture));
