@@ -1,0 +1,160 @@
+﻿=== BulkStockAdjustServiceTests (13) ===
+  - PCTP.QC.Tests.BulkStockAdjustServiceTests.DeliveryPick_WithSharedTransaction_ThrowsOnShortfallForCallerRollback: Assert.Throws() Failure: Exception type was not an exact match Expected: typeof(System.InvalidOperationException) Actual: typeof(System.Unau
+  - PCTP.QC.Tests.BulkStockAdjustServiceTests.DeliveryPick_InvalidRequestDoesNotOpenTransaction: System.UnauthorizedAccessException : Phiên đăng nhập không tồn tại.
+=== ComponentPoWorkbenchContractTests (9) ===
+  - PCTP.QC.Tests.ComponentPoWorkbenchContractTests.LotReceiptPackSpecUsesSupplierFromPurchaseOrderHeader: Assert.Contains() Failure: Sub-string not found String: "using System;\r\nusing System.Collections.G"··· Not found: "s.SupplierCode IN (po.S
+  - PCTP.QC.Tests.ComponentPoWorkbenchContractTests.PoHistoryOpensReadOnlyPerHuLifecycleAndPrintHistory: Assert.Contains() Failure: Sub-string not found String: "using System;\r\nusing System.Data;\r\nusing "··· Not found: "SupplierOriginalQrCou
+=== ShellHomeContractTests (7) ===
+  - PCTP.QC.Tests.ShellHomeContractTests.RoleInsightPanel_ShowsATabOnlyWithThePermission(permission: "SHIPPING.DISPATCH"): Assert.Contains() Failure: Sub-string not found String: "using DevExpress.Utils;\r\nusing DevExpress"··· Not found: "Permission = "SHIPPING.
+  - PCTP.QC.Tests.ShellHomeContractTests.RoleInsightPanel_ShowsATabOnlyWithThePermission(permission: "QUALITY.RETURN"): Assert.Contains() Failure: Sub-string not found String: "using DevExpress.Utils;\r\nusing DevExpress"··· Not found: "Permission = "QUALITY.R
+=== DeliveryQrAllocationSourceContractTests (7) ===
+  - PCTP.QC.Tests.DeliveryQrAllocationSourceContractTests.CustomerConfig_SeparatesHvnYmvNAndHondaTradingTableFamilies: Assert.Contains() Failure: Sub-string not found String: "using PCTP.Modules.GiaoHangKhach.Configur"··· Not found: "public const string Honda
+  - PCTP.QC.Tests.DeliveryQrAllocationSourceContractTests.HvnSp_OneFccScanPopulatesBothCustomerAndFccColumns: Assert.Contains() Failure: Sub-string not found String: "using PCTP.Modules.GiaoHangKhach.Configur"··· Not found: "DocQRTableSP = "DOCQRCODE
+=== DeliveryTransactionContractTests (6) ===
+  - PCTP.QC.Tests.DeliveryTransactionContractTests.Receiving_UsesKhoCoreOwnedStockTpPersistenceInAllModuleFactories: Assert.Contains() Failure: Sub-string not found String: "using System;\r\nusing System.Data;\r\nusing "··· Not found: ": this(db, uow, "dbo.
+  - PCTP.QC.Tests.DeliveryTransactionContractTests.Receiving_SlotLotMetadataIsPersistedByKhoCoreWithinMovement: Assert.Contains() Failure: Sub-string not found String: "using PCTP.Modules.GiaoHangKhach;\r\nusing "··· Not found: "INSERT INTO dbo.FVN_Slo
+=== FgDeliveryHuMergeContractTests (5) ===
+  - PCTP.QC.Tests.FgDeliveryHuMergeContractTests.SameLotFullCartonCannotBeMergedWithAnotherCarton: Assert.Contains() Failure: Sub-string not found String: null Not found: "thùng lẻ"
+  - PCTP.QC.Tests.FgDeliveryHuMergeContractTests.ShortScannedAndSingleLotLinesAreRefused: Assert.Contains() Failure: Sub-string not found String: "P1: cần ít nhất hai thùng nguồn để thực h"··· Not found: "một LOT"
+=== YmvnDeliverySpecContractTests (5) ===
+  - PCTP.QC.Tests.YmvnDeliverySpecContractTests.Ymvn_ScanRowsAreArchivedAndDeletedByOwningTmpStt: Assert.Equal() Failure: Values differ Expected: 2 Actual: 3
+  - PCTP.QC.Tests.YmvnDeliverySpecContractTests.Ymvn_ParsesLotQuantityWithTheLastSeparatorAndRejectsNonPositiveQuantities: Assert.Contains() Failure: Sub-string not found String: "#region CapNhapKhoYMVN\n public boo"··· Not found: "LotCodeHelper.TrimTo(part.Subst
+=== DeliveryStockPartThreeLayerTests (5) ===
+  - PCTP.QC.Tests.DeliveryStockPartThreeLayerTests.FifoValidationAndShortageByDay_ResolveTheCustomerCodeBeforeReadingStockOrFifoConfig: Assert.Contains() Failure: Sub-string not found String: "using System.Globalization;\r\nusing PCTP.M"··· Not found: "resolver.StockOnHand(si
+  - PCTP.QC.Tests.DeliveryStockPartThreeLayerTests.Migration103_TemCheckRefusesAVariantWhoseConversionIsNotConfirmed: Assert.Contains() Failure: Sub-string not found String: "using PCTP.ClassSQL;\r\nusing PCTP.Modules."··· Not found: "ifsStatus == "MATCH_CON
+=== QuarantineReleaseServiceTests (5) ===
+  - PCTP.QC.Tests.QuarantineReleaseServiceTests.Release_RejectsUnauthorizedBeforeAnyStockMutation: System.UnauthorizedAccessException : Phiên đăng nhập không tồn tại.
+  - PCTP.QC.Tests.QuarantineReleaseServiceTests.Release_RequiresQcDisposition: System.UnauthorizedAccessException : Phiên đăng nhập không tồn tại.
+=== SharedLabelPrintIdentityContractTests (4) ===
+  - PCTP.QC.Tests.SharedLabelPrintIdentityContractTests.ComponentCombineAndHuCartonPrintsUseTheSameJournal: Assert.Contains() Failure: Sub-string not found String: "using DevExpress.XtraEditors;\r\nusing DevE"··· Not found: "RequestLabelPrintForSub
+  - PCTP.QC.Tests.SharedLabelPrintIdentityContractTests.FgOutputCartonUsesTheSharedEditableReportCatalogAndAuditedLayoutVersion: System.IO.FileNotFoundException : Could not find file 'H:\95 - Project\09. QRcode\MESSYS\PCTP.QC.Tests\bin\Debug\net10.0\ProductionLabelCata
+=== CiWorkflowCoversDeliveryPreflightTests (3) ===
+  - PCTP.QC.Tests.CiWorkflowCoversDeliveryPreflightTests.PreflightListInProgram_MatchesTheSixProceduresThisTestKnows: Assert.Contains() Failure: Sub-string not found String: "using System.Data;\r\nusing Microsoft.Data."··· Not found: ""Usp_Qrcode_Update_Stoc
+  - PCTP.QC.Tests.CiWorkflowCoversDeliveryPreflightTests.ProceduresThatSelectDb57_AreDeployedFromUseFreeCopies: System.ArgumentOutOfRangeException : length ('-15471') must be a non-negative value. (Parameter 'length') Actual value was -15471.
+=== SiteChangeGuardContractTests (3) ===
+  - PCTP.QC.Tests.SiteChangeGuardContractTests.Shell_RegistersTheGuardPerSession_AndRemovesItOnExit: Assert.True() Failure Expected: True Actual: False
+  - PCTP.QC.Tests.SiteChangeGuardContractTests.ChangingSite_ReloadsTheHomeDashboard_BecauseStockAndQrSummaryDependOnSite: Assert.True() Failure Expected: True Actual: False
+=== GiaoDbQrTableSourceContractTests (3) ===
+  - PCTP.QC.Tests.GiaoDbQrTableSourceContractTests.ScanEngine_HvnTemChecks_UseSessionDocQrTable: Assert.Contains() Failure: Sub-string not found String: "using DevExpress.XtraRichEdit.Import.Html"··· Not found: "_repo.KiemTraTemMa(maHvn,
+  - PCTP.QC.Tests.GiaoDbQrTableSourceContractTests.HvnConfig_DeclaresGiaoDbTablePair_AndKeepsDefaultMpTables: Assert.Contains() Failure: Sub-string not found String: "using PCTP.Modules.GiaoHangKhach.Configur"··· Not found: "TmpTableGiaoDB = "TMPPHIE
+=== StockMovementServiceTests (3) ===
+  - PCTP.QC.Tests.StockMovementServiceTests.NormalReceive_WritesOneSlotLotAndReceivingRecord_WithoutDoubleAdjustingBalance: Assert.Equal() Failure: Values differ Expected: 0 Actual: 1
+  - PCTP.QC.Tests.StockMovementServiceTests.ReworkNgReceive_CreatesQuarantineLotWithoutIncreasingAvailableBalance: Assert.Equal() Failure: Values differ Expected: 0 Actual: 1
+=== ProductionOutputDistributionContractTests (3) ===
+  - PCTP.QC.Tests.ProductionOutputDistributionContractTests.PackageBuildCreatesOnePalletVoucherPerDistributionLineAndUsesCanonicalCartonHu: Assert.Contains() Failure: Sub-string not found String: "using System;\r\nusing System.Data;\r\nusing "··· Not found: "ForOutputVoucher"
+  - PCTP.QC.Tests.ProductionOutputDistributionContractTests.FinalOperationOpensDistributionDialogAndKeepsUnallocatedGoodQtyInWip: Assert.Contains() Failure: Sub-string not found String: "using PCTP.Infrastructure.Security;\r\nusin"··· Not found: "IN TEM THÙNG / PALET &&
+=== DocumentRuntimeTests (2) ===
+  - PCTP.QC.Tests.DocumentRuntimeTests.Dispatcher_FillsSiteActorAndIdempotency_AndRejectsSpoofing: System.ArgumentException : Undeclared input 'MaterialLotId' for command ISSUE_COMPONENT.
+  - PCTP.QC.Tests.DocumentRuntimeTests.Definition_AcceptsDottedPermissionCodes_AndBracketsSqlObjects: Assert.Equal() Failure: Strings differ ↓ (pos 34) Expected: "[MES].[usp_FVN_ComponentIssue_Post]" Actual: ···"[usp_FVN_ComponentIssue_PostHa
+=== UploadedOrderManagerContractTests (2) ===
+  - PCTP.QC.Tests.UploadedOrderManagerContractTests.Repository_ValidatesTableName_AndNeverTouchesDeliveredRows: Assert.Contains() Failure: Sub-string not found String: "" Not found: "ISNULL(IsDelivered, 0) = 0"
+  - PCTP.QC.Tests.UploadedOrderManagerContractTests.Control_LocksDeliveredRows_AndBlocksDeleteOfThem: Assert.Contains() Failure: Sub-string not found String: "using DevExpress.XtraEditors;\r\nusing DevE"··· Not found: "if (DaGiao(v.GetDataRow
+=== WarehouseVoucherRulesTests (2) ===
+  - PCTP.QC.Tests.WarehouseVoucherRulesTests.Only_exact_carton_qr_is_accepted(raw: "FVN-HU:ABC123", expected: True): Assert.Equal() Failure: Values differ Expected: True Actual: False
+  - PCTP.QC.Tests.WarehouseVoucherRulesTests.Only_exact_carton_qr_is_accepted(raw: "fvn-hu:abc", expected: True): Assert.Equal() Failure: Values differ Expected: True Actual: False
+=== ProductionLabelQrRoundTripTests (2) ===
+  - PCTP.QC.Tests.ProductionLabelQrRoundTripTests.Default_production_label_qr_payload_round_trips_through_delivery_parser(kind: "CARTON", payload: "2611270361510085170001210005:23010-K1Z-J510-M1:27/"···, labelNo: "2611270361510085170001210005", qty: 5): System.IO.DirectoryNotFoundException : ProductionLabelReports.cs not found above test output directory.
+  - PCTP.QC.Tests.ProductionLabelQrRoundTripTests.Default_production_label_qr_payload_round_trips_through_delivery_parser(kind: "PALLET", payload: "2611270361510085170001830300:23010-K1Z-J510-M1:27/"···, labelNo: "2611270361510085170001830300", qty: 300): System.IO.DirectoryNotFoundException : ProductionLabelReports.cs not found above test output directory.
+=== IfsMapCenterContractTests (2) ===
+  - PCTP.QC.Tests.IfsMapCenterContractTests.Site_context_falls_back_to_the_session_site_instead_of_failing_on_empty_config: Assert.Contains() Failure: Sub-string not found String: "using System;\r\nusing System.Configuration"··· Not found: "ActiveSiteStore.Current
+  - PCTP.QC.Tests.IfsMapCenterContractTests.Department_lookup_reads_FVN_PCTP_only_never_the_Bravo_database: Assert.DoesNotContain() Failure: Sub-string found ↓ (pos 1071) String: ···"Bravo (B7R2_FCC.dbo.B20Dept).\r\n "··· Found: "B20Dept"
+=== ComponentReceiptPackQuantityTests (2) ===
+  - PCTP.QC.Tests.ComponentReceiptPackQuantityTests.ReceiptReadModelResolvesSiteSupplierPartPackRule: Assert.Contains() Failure: Sub-string not found String: "using System;\r\nusing System.Configuration"··· Not found: "MES.FVN_ComponentPackSp
+  - PCTP.QC.Tests.ComponentReceiptPackQuantityTests.PoAndReceiptQueueShowTheConfiguredPackQuantity: Assert.Contains() Failure: Sub-string not found String: "using System;\nusing DevExpress.XtraEditor"··· Not found: "PackQty"
+=== ShellModuleMenuContractTests (2) ===
+  - PCTP.QC.Tests.ShellModuleMenuContractTests.Every_module_group_starts_with_its_function_flow_item(groupName: "menuLinhKien", variable: "_menuLinhKien", moduleKey: "LinhKien"): Assert.Contains() Failure: Sub-string not found String: "_menuLinhKien.Elements.Add(partOverview);"··· Not found: "CreateFlowItem(ModuleFlow
+  - PCTP.QC.Tests.ShellModuleMenuContractTests.Every_flow_step_points_at_a_menu_item_that_exists: Flow step has no matching menu item: menuTachLot
+=== AtomicityFindingsSourceContractTests (2) ===
+  - PCTP.QC.Tests.AtomicityFindingsSourceContractTests.StockTpRepository_EnforcesSingleAggregateRowPerLot: Assert.Contains() Failure: Sub-string not found String: "public void UpdateStockTp(string lot, int"··· Not found: "affected != 1"
+  - PCTP.QC.Tests.AtomicityFindingsSourceContractTests.F5_DeleteCascade_DeletesSlotThenRackInsideOneScope: Both DELETEs must be inside the scope, Slot before Rack.
+=== DeliveryLabelPairComparerTests (2) ===
+  - PCTP.QC.Tests.DeliveryLabelPairComparerTests.DifferentQty_Fails: Assert.Contains() Failure: Sub-string not found String: "Tem FCC: Tem không khớp định dạng nào đã "··· Not found: "khác số lượng"
+  - PCTP.QC.Tests.DeliveryLabelPairComparerTests.DifferentLot_Fails: Assert.Contains() Failure: Sub-string not found String: "Tem FCC: Tem không khớp định dạng nào đã "··· Not found: "khác LOT"
+=== CustomerLabelRoutingContractTests (2) ===
+  - PCTP.QC.Tests.CustomerLabelRoutingContractTests.PresenterSkipsLegacyGearValidatorWhenLabelFormatsExist: Assert.Contains() Failure: Sub-string not found String: "using PCTP.Applications.Services;\r\nusing "··· Not found: "if (!hasConfiguredLabel
+  - PCTP.QC.Tests.CustomerLabelRoutingContractTests.ConfiguredScanRoutesFromParsedLabelWithoutLegacyStringRoundTrip: Assert.Contains() Failure: Sub-string not found String: "using DevExpress.XtraRichEdit.Import.Html"··· Not found: "label.Pairing"
+=== TachLotPrintContractTests (2) ===
+  - PCTP.QC.Tests.TachLotPrintContractTests.EntryPoints_AreWired_ToTheNewForm: Assert.Contains() Failure: Sub-string not found String: "using DevExpress.XtraBars.Navigation;\r\nus"··· Not found: "["menuTachLot"] = "LOT.
+  - PCTP.QC.Tests.TachLotPrintContractTests.ServiceAndForm_UseFvnProceduresOnly: Assert.Contains() Failure: Sub-string not found String: "using System;\r\nusing System.Collections.G"··· Not found: "dbo.FVN_TachLotPrintLin
+=== MergeLotChainRulesTests (2) ===
+  - PCTP.QC.Tests.MergeLotChainRulesTests.InGhepLot_ValidatesBeforeRecordingAndPrintsThroughTheYmvnAwareBuilder: phải kiểm dữ liệu in TRƯỚC khi ghi chứng từ ghép / tách thùng thật
+  - PCTP.QC.Tests.MergeLotChainRulesTests.ManualCombineForm_GoesThroughMesDocumentAndNeverTheLegacyScanPath: Assert.Contains() Failure: Sub-string not found String: "using System;\r\nusing System.Collections.G"··· Not found: "TachLotPrintService.Che
+=== FgManualMergeScreenContractTests (2) ===
+  - PCTP.QC.Tests.FgManualMergeScreenContractTests.Screen_no_longer_depends_on_a_multi_lot_flag: Assert.DoesNotContain() Failure: Sub-string found ↓ (pos 1009) String: ···" xong.\r\n /// Cần MULTILOT_HU_MODE = AL"··· Found: "MULTILOT_HU_
+  - PCTP.QC.Tests.FgManualMergeScreenContractTests.Legacy_open_documents_button_is_hidden_until_there_are_documents: Assert.Contains() Failure: Sub-string not found String: "using System;\r\nusing System.Collections.G"··· Not found: "Phiếu ghép kiểu cũ còn 
+=== QrPrefixRegistryGuardTests (1) ===
+  - PCTP.QC.Tests.QrPrefixRegistryGuardTests.Consumer_code_does_not_own_qr_prefix_literals: Consumer đang hard-code tiền tố QR; hãy dùng QrKindRegistry: Modules/MesPlanning/UI/FormTachTemLinhKien.cs:97 var scanGroup = Group("QUÉT QR
+=== FvnNhapTpReplacementTests (1) ===
+  - PCTP.QC.Tests.FvnNhapTpReplacementTests.Migration111_exposes_legacy_view_name_from_fvn_mes_worklist_only: Assert.DoesNotContain() Failure: Sub-string found ↓ (pos 240) String: ···"TP.\r\n No B30AccDoc, vB20Item, Stocktp, or"··· Found: "vB20Item"
+=== ComponentTemNumberingContractTests (1) ===
+  - PCTP.QC.Tests.ComponentTemNumberingContractTests.WarehouseScreenReadsTemsByCartonAndScanBlocksOpenCombineMembers: Assert.Contains() Failure: Sub-string not found String: "using System;\r\nusing System.Data;\r\nusing "··· Not found: "AttachOpenCombineHold
+=== OrderTableSourceContractTests (1) ===
+  - PCTP.QC.Tests.OrderTableSourceContractTests.CustomerTableConfig_TenNhaMay_IsPlainValueNotSqlLiteral: Assert.Contains() Failure: Sub-string not found String: "using PCTP.Modules.GiaoHangKhach.Configur"··· Not found: "TenNhaMay = "YAMAHA - VIE
+=== DefaultCustomerLabelSpecTests (1) ===
+  - PCTP.QC.Tests.DefaultCustomerLabelSpecTests.Default_spec_is_valid: Assert.Empty() Failure: Collection was not empty Collection: ["Labels.Formats[1]: Pairing=LOT cần trường LotNo."]
+=== LotContextTests (1) ===
+  - PCTP.QC.Tests.LotContextTests.V2_22_character_lot_is_not_cut_to_14_characters: Assert.Equal() Failure: Values differ Expected: 14 Actual: 22
+=== DeliveryAddCmdMangRetiredFunctionTests (1) ===
+  - PCTP.QC.Tests.DeliveryAddCmdMangRetiredFunctionTests.CheckCoMaNG_reads_the_site_scoped_canonical_qr_stream_with_validated_table_names: Assert.Contains() Failure: Sub-string not found String: "using PCTP.FuctionMain;\r\nusing PCTP.Modul"··· Not found: "d.SiteCode = @site AND 
+=== IfsSyncProgressAndDuplicateContractTests (1) ===
+  - PCTP.QC.Tests.IfsSyncProgressAndDuplicateContractTests.SalesLookupEntities_MergeKeysThatSqlServerTreatsAsEqual_InsteadOfStoppingTheSync: Assert.Contains() Failure: Sub-string not found String: "using Newtonsoft.Json;\r\nusing PCTP.ClassS"··· Not found: "warnings.Add("
+=== HandlingUnitPhase1ContractTests (1) ===
+  - PCTP.QC.Tests.HandlingUnitPhase1ContractTests.ExecArgumentsAreNeverExpressions(file: "300_MES_HandlingUnitPhase1OperationalClosure.sql"): 300_MES_HandlingUnitPhase1OperationalClosure.sql: EXEC MES.usp_FVN_HandlingUnit_Transition has an expression argument.
+=== LotNoLayoutReaderTests (1) ===
+  - PCTP.QC.Tests.LotNoLayoutReaderTests.MaterialLotContext_rejects_label_suffix_when_candidate_does_not_match_material_lot: Assert.False() Failure Expected: False Actual: True
+=== ComponentRequestListReportLayoutTests (1) ===
+  - PCTP.QC.Tests.ComponentRequestListReportLayoutTests.FirstLinePageIsNotPrecededByATitleOnlyPage: Assert.DoesNotContain() Failure: Sub-string found ↓ (pos 733) String: ···" // Không dùng ReportHeaderBand: Pag"··· Found: "ReportHeaderBand"
+=== GiaoDbOnePhieuPerDayContractTests (1) ===
+  - PCTP.QC.Tests.GiaoDbOnePhieuPerDayContractTests.Repository_OnlyEditsOrDeletesLinesThatAreNotDeliveredYet: Assert.Contains() Failure: Sub-string not found String: "" Not found: "{ChuaGiao}"
+=== CustomerOrderPartIssueScanValidatorTests (1) ===
+  - PCTP.QC.Tests.CustomerOrderPartIssueScanValidatorTests.CompactComponentQrResolvesTheHuInsteadOfParsingItsPayloadAsLot: Assert.StartsWith() Failure: String start does not match String: "FVN|eyJzY2hlbWEiOiJGVk4iLCJ2ZXJzaW9uIjozL"··· Expected start: "FVN3C|"
+=== ComponentPoTemListMigration324Tests (1) ===
+  - PCTP.QC.Tests.ComponentPoTemListMigration324Tests.HuReprintFallsBackToReprintForLegacyPrintedLabelsAndListShowsLegacyStatus: Assert.Contains() Failure: Sub-string not found String: "private static bool PrintHandlingUnitLabe"··· Not found: "forceReprint ? "LEGACY_UN
+=== ComponentCombineHoldGuardContractTests (1) ===
+  - PCTP.QC.Tests.ComponentCombineHoldGuardContractTests.Candidates_expose_the_held_quantity_and_the_app_uses_the_same_context_key: Assert.Contains() Failure: Sub-string not found String: "using System;\r\nusing System.Data;\r\nusing "··· Not found: "sys.sp_set_session_co
+=== GiaoDbOrderTablesContractTests (1) ===
+  - PCTP.QC.Tests.GiaoDbOrderTablesContractTests.XuLySauUpload_LoadsAllFactoriesInOnePass_BecauseGiaoDbSpWipesTmpTable: Assert.DoesNotContain() Failure: Sub-string found ↓ (pos 2666) String: ···" foreach (DataRow row "··· Found: "foreach"
+=== HandlingUnitMergeSourceLotGuardTests (1) ===
+  - PCTP.QC.Tests.HandlingUnitMergeSourceLotGuardTests.FinishedGoodsSplitAndMergeScreensExposeTheSharedHuLifecycleAndLineageHistory: Assert.Contains() Failure: Sub-string not found String: "using System;\nusing System.Collections.Ge"··· Not found: "FVN_HandlingUnitLifecycl
+=== AiForecastMigration342Tests (1) ===
+  - PCTP.QC.Tests.AiForecastMigration342Tests.Firm_plan_bom_demand_is_separate_from_historical_consumption: Assert.Contains() Failure: Sub-string not found String: "/*\r\n Migration 342: forecast quality, sto"··· Not found: "MOVE cấp phát PART"
+=== DynamicProductionLotGeneratorMigrationTests (1) ===
+  - PCTP.QC.Tests.DynamicProductionLotGeneratorMigrationTests.Delivery_LOT_pairing_uses_candidate_stored_layout_segments_not_13_or_20_prefixes: Assert.Contains() Failure: Sub-string not found String: "/*\n Migration 166: repair the partially a"··· Not found: "DATE"
+=== FgCartonSplitAndCombineContractTests (1) ===
+  - PCTP.QC.Tests.FgCartonSplitAndCombineContractTests.PrintRecordsTheMergeBeforeShowingTheLabelAndOnlyForSessionMode: Chứng từ ghép phải được ghi nhận trước khi dựng dữ liệu in.
+=== ShellMenuContractTests (1) ===
+  - PCTP.QC.Tests.ShellMenuContractTests.Pack_spec_screen_has_its_own_menu_item_gated_by_the_component_po_function: Assert.Contains() Failure: Sub-string not found String: "private void OpenQuyCachDongGoi(object se"··· Not found: "FormComponentPackSpec(sit
+=== GiaoDbDeliveredWriteBackContractTests (1) ===
+  - PCTP.QC.Tests.GiaoDbDeliveredWriteBackContractTests.CapNhapKho_GiaoDb_WritesDeliveredLinesBackToDetailTable: Write-back to DB_CT must run before KhoUpdatedEvent is published.
+=== GhepLotSessionOnlyTests (1) ===
+  - PCTP.QC.Tests.GhepLotSessionOnlyTests.BothCheckAndPrintUseTheSameSessionRule: string printKey = Environment.MachineName;
+=== MesFourScreensLayoutContractTests (1) ===
+  - PCTP.QC.Tests.MesFourScreensLayoutContractTests.ComponentFlowMapKeepsSixLaneTitlesAndStockControlPill: Assert.Contains() Failure: Sub-string not found String: "using System.Drawing;\r\n\r\nnamespace PCTP.M"··· Not found: "TIẾP NHẬN YÊU CẦU LIN
+=== DeliveryMesQrCutoverSourceContractTests (1) ===
+  - PCTP.QC.Tests.DeliveryMesQrCutoverSourceContractTests.Scanner_mirrors_MAIN_QR_to_FVN_and_keeps_legacy_grid_row_transactional: Assert.Contains() Failure: Sub-string not found String: "using PCTP.ClassSQL;\r\nusing PCTP.Modules."··· Not found: "Giao DB stays legacy"
+=== GiaoDbCustomerOwnershipContractTests (1) ===
+  - PCTP.QC.Tests.GiaoDbCustomerOwnershipContractTests.Repository_EveryReadAndWriteIsScopedToTheCustomer: ThongKeDonChoXuLy must filter by the customer of the open delivery form.
+=== ComponentConsoleLayoutContractTests (1) ===
+  - PCTP.QC.Tests.ComponentConsoleLayoutContractTests.Flow_canvas_stretches_horizontally_and_fits_text_to_its_box: Assert.Contains() Failure: Sub-string not found String: "using System;\r\nusing System.Collections.G"··· Not found: "Sx(node.Rect).Contains(
+=== DeliveryServiceOrchestrationTests (1) ===
+  - PCTP.QC.Tests.DeliveryServiceOrchestrationTests.Delivery_FifoDecisionMustFailClosedAndReevaluateAfterRelease: System.ArgumentOutOfRangeException : Index was out of range. Must be non-negative and less than or equal to the size of the collection. (Par
+=== ExcelTemplateContractTests (1) ===
+  - PCTP.QC.Tests.ExcelTemplateContractTests.Plan_import_rechecks_the_selected_line_against_the_site_line_catalog: Assert.Contains() Failure: Sub-string not found String: "using System;\r\nusing PCTP.Infrastructure."··· Not found: "chưa khai báo hoặc đã n
+=== DocumentMenuProviderTests (1) ===
+  - PCTP.QC.Tests.DocumentMenuProviderTests.Migration_055_runtime_list_is_read_only_presentation_and_skips_quarantined_modules: Assert.DoesNotContain() Failure: Sub-string found ↓ (pos 761) String: ···"n = '055')\r\n INSERT MES.FVN_Schema"··· Found: "INSERT"
+=== StockHistoryAndQrProcedureMigrationTests (1) ===
+  - PCTP.QC.Tests.StockHistoryAndQrProcedureMigrationTests.StockHistoryRepository_is_site_scoped_and_has_no_bravo_sp_fallback: Assert.Contains() Failure: Sub-string not found String: "using PCTP.ClassSQL;\r\nusing PCTP.Common;\r"··· Not found: "sl.SiteCode = SH.SiteC
+=== RackRepositoryColumnContractTests (1) ===
+  - PCTP.QC.Tests.RackRepositoryColumnContractTests.EveryRackInsert_WritesRackRowCount_NotRowCount: Assert.NotEmpty() Failure: Collection was empty
+=== LegacyTransactionBoundarySourceContractTests (1) ===
+  - PCTP.QC.Tests.LegacyTransactionBoundarySourceContractTests.LegacyDeliveryLotEdit_UsesParametersAndChecksAffectedRows: Assert.Contains() Failure: Sub-string not found String: "private void load()\r\n {\r\n "··· Not found: "WHERE part = @Part"
+=== ComponentUnifiedSplitMergeContractTests (1) ===
+  - PCTP.QC.Tests.ComponentUnifiedSplitMergeContractTests.ComponentMergeBlocksFullCartonsWhenTheyShareTheSameLot: Assert.Contains() Failure: Sub-string not found String: "using System;\nusing System.Collections.Ge"··· Not found: "CartonMergeRules.CheckSa
+=== RemainingQcCaseContractTests (1) ===
+  - PCTP.QC.Tests.RemainingQcCaseContractTests.ReworkNgMovement_CreatesStatusThreeAndNeverIncreasesAvailableBalance: Assert.Contains() Failure: Sub-string not found String: "private StockMovementResult AddToSlot(Sto"··· Not found: "!isQuarantineReceive"
+=== ComponentPoGoLiveReviewPatchTests (1) ===
+  - PCTP.QC.Tests.ComponentPoGoLiveReviewPatchTests.Tab7IsNamedReconciliationBecauseStockPostingHappensAtTab3: Assert.Contains() Failure: Sub-string not found String: "using System;\nusing System.Collections.Ge"··· Not found: "AddPage("7. Đối soát nhậ
+=== LotCodeRuleVersionContractTests (1) ===
+  - PCTP.QC.Tests.LotCodeRuleVersionContractTests.Screen_registers_rules_for_site_part_department_and_line_with_a_separate_code_and_label_preview: Assert.Contains() Failure: Sub-string not found String: "using System;\r\nusing System.Collections.G"··· Not found: "HandlingUnitLabelReport
+=== FgMultiLotCartonLookupContractTests (1) ===
+  - PCTP.QC.Tests.FgMultiLotCartonLookupContractTests.FormsRefuseToRemergeOrSplitAnAlreadyMultiLotCarton: Assert.Contains() Failure: Sub-string not found String: "using System;\nusing System.Collections.Ge"··· Not found: "TachLotPrintService.Buil

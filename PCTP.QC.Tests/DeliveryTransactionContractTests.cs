@@ -107,9 +107,10 @@ public sealed class DeliveryTransactionContractTests
     public void YmvnFifoAllocation_UsesStableTieBreakerForEqualReceiptDates()
     {
         var source = ReadSource("PhieuKhoRepository.source.cs");
-        Assert.Contains("ORDER BY NGAYNHAP ASC, LOT ASC", source);
+        // Tồn đọc từ MES ledger, không còn STOCKTP.
+        Assert.Contains("FROM MES.FVN_InventoryBalance AS b WITH (UPDLOCK, HOLDLOCK)", source);
         Assert.Contains("WITH (UPDLOCK, HOLDLOCK)", source);
-        Assert.Contains("WHERE LOT = @lot AND SLCONLAI >= @sl", source);
+        Assert.Contains("if (slConlai < sl)", source);
     }
 
     [Fact]
@@ -149,7 +150,7 @@ public sealed class DeliveryTransactionContractTests
         Assert.Contains("SoPhieuTong = request.ReceivingSoPhieuTong", movement);
         Assert.Contains("ParentSoPhieu = request.ReceivingParentSoPhieu", movement);
         Assert.Contains("ImportDate = isNormalReceive", movement);
-        Assert.Contains("INSERT INTO dbo.FVN_SlotLot", slotRepository);
+        Assert.Contains("INSERT INTO SlotLot", slotRepository);
         Assert.Contains("AddLot phải chạy trong transaction", slotRepository);
         Assert.Contains("NgaySX, SoPhieuTong, MaPhieu, ParentSoPhieu, PhieuStatus", slotRepository);
         Assert.Contains("UpdateSlotHeaderBySlotId(slotId)", slotRepository);
@@ -171,14 +172,11 @@ public sealed class DeliveryTransactionContractTests
         var stockFactory = ReadSource("MainStockModuleFactory.source.cs");
 
         Assert.Contains("IStockReceivingRepository", repository);
-        Assert.Contains(": this(db, uow, \"dbo.STOCKTP\")", repository);
-        Assert.Contains("\"#STOCKTP\"", repository);
-        Assert.Contains("WITH (UPDLOCK, HOLDLOCK)", repository);
-        Assert.Contains("SLNHAP = ISNULL(SLNHAP, 0) + @sl", repository);
-        Assert.Contains("SLCONLAI = ISNULL(SLCONLAI, 0) + @sl", repository);
-        Assert.Contains("NGAYNHAP = GETDATE()", repository);
-        Assert.Contains("SATUS = @status", repository);
-        Assert.Contains("affected != 1", repository);
+        // Migration 209B: ghi qua register MES, không còn đọc/ghi STOCKTP.
+        Assert.Contains("EXEC MES.usp_FVN_FgLotRegister_Upsert", repository);
+        Assert.Contains("MES.vw_FVN_FgLotRegister", repository);
+        Assert.Contains("MES.FVN_FgLotReceiptRegister AS rg WITH (UPDLOCK, HOLDLOCK)", repository);
+        Assert.DoesNotContain("UPDATE dbo.STOCKTP", repository);
         Assert.Contains("EnsureTransaction()", repository);
         Assert.Contains("StockReceivingRepository(dbExecutor, uow)", receivingFactory);
         Assert.Contains("StockReceivingRepository(dbExecutor, uow)", stockFactory);
@@ -232,11 +230,12 @@ public sealed class DeliveryTransactionContractTests
         Assert.Contains("new WaitFormService(this)", form);
         // chuyển bước 1/2/3 và Làm mới đều đi qua RefreshDataByActiveStep → wait form
         Assert.Contains("RunWithWait(caption, () => LoadActiveStep(forceReload));", form);
-        Assert.Contains("RunWithWait(\"Đang mở màn hình quét nhập...\"", form);
+        // Màn quét nhập legacy đã bỏ.
+        Assert.DoesNotContain("Đang mở màn hình quét nhập", form);
         // không bật wait form lồng nhau / lên form chưa hiển thị
         Assert.Contains("_waitDepth > 0", form);
         Assert.Contains("!Visible", form);
-        Assert.Contains("new PCTP.Shared.Helpers.WaitFormService(ownerForm).Run(build,", navigator);
+        Assert.Contains("new WaitFormService(ownerForm).Run(build,", navigator);
     }
 
     [Fact]
@@ -261,7 +260,7 @@ public sealed class DeliveryTransactionContractTests
     public void Receiving_DoesNotSendLotPlusPhieuAsProductionCase()
     {
         var service = ReadSource("NhapTpReceivingService.source.cs");
-        Assert.Contains("LotCodeHelper.TryGetShiftFromLot(lotNo, out caSx)", service);
+        Assert.Contains("LotContext.FromAmbient().TryGetShift(lotNo, out caSx)", service);
         Assert.DoesNotContain("qr.RawLotNo + qr.SoPhieuTong", service);
     }
 
@@ -283,7 +282,7 @@ public sealed class DeliveryTransactionContractTests
     {
         var source = ReadSource("PhieuKhoRepository.source.cs");
         const string guard = "if (errors.Rows.Count > 0)";
-        const string stockProcessing = "coAnhHuongA0 = TruKhoAoTuKetQuaSP(stok, out List<string> lotsDaXuatThanhCong);";
+        const string stockProcessing = "coAnhHuongA0 = TruKhoAoTuKetQuaSP(stok, tmpTable, nhaMay, out List<string> lotsDaXuatThanhCong);";
 
         var firstGuard = source.IndexOf(guard, StringComparison.OrdinalIgnoreCase);
         var secondGuard = source.IndexOf(guard, firstGuard + guard.Length, StringComparison.OrdinalIgnoreCase);
