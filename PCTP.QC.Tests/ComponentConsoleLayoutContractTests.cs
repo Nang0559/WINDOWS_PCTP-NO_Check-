@@ -28,7 +28,7 @@ public sealed class ComponentConsoleLayoutContractTests
         Assert.Contains("_stretch", canvas);
         Assert.Contains("FitFont", canvas);
         Assert.Contains("StringFormatFlags.NoWrap", canvas);
-        Assert.Contains("Sx(node.Rect).Contains(p)", canvas); // hit-test follows the stretched geometry
+        Assert.Contains("Sx(pill.Rect).Contains(p)", canvas); // hit-test follows the stretched geometry
     }
 
     [Fact]

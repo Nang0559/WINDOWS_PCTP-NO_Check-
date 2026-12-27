@@ -108,7 +108,7 @@ namespace PCTP.QC.Tests
             Assert.Contains("UPLOAD PO LINH KIỆN", map);
             Assert.Contains("PHÁT HÀNH TEM THÙNG / TEM PALLET", map);
             Assert.Contains("NHẬP KHO LINH KIỆN", map);
-            Assert.Contains("TIẾP NHẬN YÊU CẦU LINH KIỆN", map);
+            Assert.Contains("YÊU CẦU LINH KIỆN", map);
             Assert.Contains("XUẤT LINH KIỆN", map);
             Assert.Contains("QUẢN LÝ TỒN THEO LOTNO & TỒN TOÀN NHÀ MÁY", map);
             Assert.Contains("KIỂM SOÁT TỒN KHO THEO LOT", map);
