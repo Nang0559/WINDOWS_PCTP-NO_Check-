@@ -47,9 +47,11 @@ public sealed class GhepLotSessionOnlyTests
     {
         string rule = "_c.IsDeliverySessionBound\n                ? (_c.ActiveDeliveryExecutionSession ?? _c.ActiveDeliverySessionView) : null;";
         string check = Body(Presenter, "private void OnKiemTraGhepLot(", "private void OnKiemTraMaNG(");
-        string print = Body(Presenter, "private void OnInGhepLot(", "string printKey = Environment.MachineName;");
+        string print = Body(Presenter, "private void OnInGhepLot(", "private void InGhepLotThroughHuOperations(");
         Assert.Contains(rule, check);
-        Assert.Contains(rule, print);
+        Assert.Contains("_c.IsDeliverySessionBound", print);
+        Assert.Contains("if (session == null)", print);
+        Assert.Contains("InGhepLotThroughHuOperations(session, selectedRows)", print);
         Assert.Contains("Luồng TMPLOTGHEP cũ không được phép in", print);
     }
 }

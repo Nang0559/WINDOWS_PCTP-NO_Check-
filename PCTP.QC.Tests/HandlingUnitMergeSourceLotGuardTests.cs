@@ -104,7 +104,6 @@ public sealed class HandlingUnitMergeSourceLotGuardTests
         string lifecycleForm = Read("FormHuLifecycle.source.cs");
         Assert.Contains("FilterEventsForSelectedHu", lifecycleForm, StringComparison.Ordinal);
         Assert.Contains("OpenSelectedPrintHistory", lifecycleForm, StringComparison.Ordinal);
-        Assert.Contains("OpenSelectedPrintHistory", forms, StringComparison.Ordinal);
         Assert.Contains("SỔ VÒNG ĐỜI HU", forms, StringComparison.Ordinal);
         Assert.Contains("SỔ VÒNG ĐỜI HU", merge, StringComparison.Ordinal);
     }

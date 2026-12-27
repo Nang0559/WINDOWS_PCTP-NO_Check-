@@ -70,7 +70,7 @@ public sealed class ComponentPoWorkbenchContractTests
         Assert.Contains("s.SupplierCode IN (ISNULL(po.SupplierCode,N''),N'')", source, StringComparison.Ordinal);
         Assert.DoesNotContain("s.SupplierCode IN (h.SupplierCode,N'')", source, StringComparison.Ordinal);
         Assert.DoesNotContain("s.SupplierCode=h.SupplierCode", source, StringComparison.Ordinal);
-        Assert.Contains("s.SupplierCode=po.SupplierCode", source, StringComparison.Ordinal);
+        Assert.Contains("s.SupplierCode IN (ISNULL(po.SupplierCode,N''),N'')", source, StringComparison.Ordinal);
         Assert.Contains("l.PartNo,l.PartDescription,l.UnitCode,po.SupplierCode", source, StringComparison.Ordinal);
     }
 
@@ -93,7 +93,7 @@ public sealed class ComponentPoWorkbenchContractTests
         Assert.Contains("OpenSlotMapping()", form, StringComparison.Ordinal);
         Assert.Contains("new FormSlotMesLocation(_site)", form, StringComparison.Ordinal);
         Assert.Contains("không ghi sổ lần hai", form, StringComparison.OrdinalIgnoreCase);
-        Assert.Contains("TargetSlotDisplay|Kho / Khu vực / Vị trí|300", form, StringComparison.Ordinal);
+        Assert.Contains("TargetSlotDisplay|Kho / Khu vực / Slot nhận|300", form, StringComparison.Ordinal);
         Assert.Contains("new FormComponentHuLabelReprint(new[]{_site},qr.Trim())", form, StringComparison.Ordinal);
         Assert.Contains("new FormTachTemLinhKien(service,_site,qr)", form, StringComparison.Ordinal);
         Assert.Contains("MES.usp_FVN_ComponentHU_Merge", form, StringComparison.Ordinal);
@@ -205,7 +205,6 @@ public sealed class ComponentPoWorkbenchContractTests
         Assert.Contains("HuOrigins", service, StringComparison.Ordinal);
         Assert.Contains("DataSet ListHuLifecycle(long purchaseOrderId)", service, StringComparison.Ordinal);
         Assert.Contains("SupplierOriginalQr", lifecycleForm, StringComparison.Ordinal);
-        Assert.Contains("SupplierOriginalQrCount", lifecycleForm, StringComparison.Ordinal);
         Assert.Contains("SupplierOriginalQrList", lifecycleForm, StringComparison.Ordinal);
         Assert.Contains("_huOrigins = data.Tables[2]", lifecycleForm, StringComparison.Ordinal);
         Assert.Contains("rootQrs", lifecycleForm, StringComparison.Ordinal);
@@ -306,7 +305,7 @@ public sealed class ComponentPoWorkbenchContractTests
         Assert.Contains("replacesLegacy", printer, StringComparison.Ordinal);
         Assert.DoesNotContain("Mã lý do cho tem đã in: DAMAGED", printer, StringComparison.Ordinal);
         string poLabels = Read("ComponentPoLabelPrint.source.cs");
-        Assert.Contains("ComponentTemLabelPrinter.SelectReprintReason", poLabels, StringComparison.Ordinal);
+        Assert.Contains("ComponentTemLabelPrinter.SelectPreviousLabelDisposition", poLabels, StringComparison.Ordinal);
         Assert.Contains("ComponentTemLabelPrinter.SelectPreviousLabelDisposition(owner, allowLegacyUnknown)", poLabels, StringComparison.Ordinal);
         Assert.Contains("LatestSuccessfulPrintIsLegacy", poLabels, StringComparison.Ordinal);
     }

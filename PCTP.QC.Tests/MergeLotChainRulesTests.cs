@@ -75,7 +75,7 @@ public sealed class MergeLotChainRulesTests
     {
         string form = Read("FormGhepLotThuCong.source.cs");
         Assert.Contains("FgManualCombineService.Run", form, StringComparison.Ordinal);
-        Assert.Contains("TachLotPrintService.CheckMergeSelection", form, StringComparison.Ordinal);
+        Assert.Contains("HandlingUnitOperationService.DraftMerge", form, StringComparison.Ordinal);
         foreach (string legacy in new[] { "SQLPROVIDER", "XoaVaInsertTmpLotGhep", "STOCKTP", "SqlRepository" })
             Assert.DoesNotContain(legacy, form, StringComparison.Ordinal);
     }
@@ -89,14 +89,14 @@ public sealed class MergeLotChainRulesTests
         Assert.True(start > 0 && end > start);
         string body = presenter.Substring(start, end - start);
 
-        int check = body.IndexOf("TachLotPrintService.CheckMergeSelection", StringComparison.Ordinal);
-        int record = body.IndexOf("FgCartonService.RecordLotCombine", StringComparison.Ordinal);
-        Assert.True(check > 0 && record > check, "phải kiểm dữ liệu in TRƯỚC khi ghi chứng từ ghép / tách thùng thật");
-        Assert.Contains("TachLotPrintService.BuildMergeLabelReport", body, StringComparison.Ordinal);
-        Assert.DoesNotContain("CreateReport(\"GHEPLOT\"", body, StringComparison.Ordinal);
+        int check = body.IndexOf("FgDeliveryHuPlanner.Problem", StringComparison.Ordinal);
+        int execute = body.IndexOf("FgDeliveryHuMergeService.ExecuteLine", StringComparison.Ordinal);
+        Assert.True(check > 0 && execute > check, "HU plan validation must complete before any split/merge operation is executed.");
+        Assert.Contains("HuOperationPrintFlow.PrintAndPost", Read("FgDeliveryHuMergeService.source.cs"), StringComparison.Ordinal);
+        Assert.DoesNotContain("FgCartonService.RecordLotCombine", body, StringComparison.Ordinal);
 
-        string service = Read("TachLotPrintService.source.cs");
-        Assert.Contains("\"GHEPLOT_YMVN\"", service, StringComparison.Ordinal);
-        Assert.Contains("MergeLotChainRules.CommonGear", service, StringComparison.Ordinal);
+        string service = Read("FgDeliveryHuMergeService.source.cs");
+        Assert.Contains("MergeLotChainRules.CommonGear", presenter, StringComparison.Ordinal);
+        Assert.Contains("HuOperationPrintFlow.PrintAndPost", service, StringComparison.Ordinal);
     }
 }

@@ -14,11 +14,11 @@ public sealed class ComponentReceiptPackQuantityTests
     {
         string query = Read("ComponentReceivingQuery.source.cs");
         Assert.Contains("ps.PackQty", query, StringComparison.Ordinal);
-        Assert.Contains("MES.FVN_ComponentPackSpec", query, StringComparison.Ordinal);
+        Assert.Contains("MES.FVN_PackagingSpec", query, StringComparison.Ordinal);
         Assert.Contains("s.SiteCode=p.SiteCode", query, StringComparison.Ordinal);
         Assert.Contains("s.PartNo=p.PartNo", query, StringComparison.Ordinal);
         Assert.Contains("s.SupplierCode IN (h.SupplierCode,N'')", query, StringComparison.Ordinal);
-        Assert.Contains("s.PackSpecId DESC", query, StringComparison.Ordinal);
+        Assert.Contains("s.PackagingSpecId DESC", query, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -43,7 +43,7 @@ public sealed class ComponentReceiptPackQuantityTests
     [Fact]
     public void PoAndReceiptQueueShowTheConfiguredPackQuantity()
     {
-        string po = Read("FormKhoLinhKien.source.cs");
+        string po = Read("FormComponentPurchaseOrderDetail.source.cs");
         Assert.Contains("PackQty", po, StringComparison.Ordinal);
         Assert.Contains("SL / thùng theo quy cách", po, StringComparison.Ordinal);
 

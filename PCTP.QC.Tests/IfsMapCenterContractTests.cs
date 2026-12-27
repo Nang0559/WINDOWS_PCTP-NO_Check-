@@ -84,7 +84,7 @@ public sealed class IfsMapCenterContractTests
     {
         var cs = Read("src/NoiBoLookupRepository.cs");
         Assert.DoesNotContain("B7R2_FCC.dbo", TestSourceText.CsCode(cs));
-        Assert.DoesNotContain("B20Dept", cs);
+        Assert.DoesNotContain("B20Dept", TestSourceText.CsCode(cs));
         Assert.Contains("dbo.FVN_ProductionDepartment", cs);
         Assert.Contains("SiteCode = @site", cs);
     }

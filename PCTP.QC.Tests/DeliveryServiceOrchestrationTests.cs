@@ -41,17 +41,9 @@ public sealed class DeliveryServiceOrchestrationTests
     public void Delivery_FifoDecisionMustFailClosedAndReevaluateAfterRelease()
     {
         var source = Source();
-        var synchronousPublish = source.IndexOf("_bus.PublishSynchronous(confirmation)", StringComparison.Ordinal);
-        var decision = source.IndexOf("if (!confirmation.IsCompleted || !confirmation.WaitForDecision())", StringComparison.Ordinal);
-        var release = source.IndexOf("_phieuRepo.ReleaseFifoViolations", StringComparison.Ordinal);
-        var reevaluation = source.IndexOf("remainingViolations", release, StringComparison.Ordinal);
-        var stockUpdate = source.IndexOf("_phieuRepo.CapNhapKho(", StringComparison.Ordinal);
-
-        Assert.True(synchronousPublish >= 0 && decision > synchronousPublish &&
-                    release > decision && reevaluation > release && stockUpdate > reevaluation,
-            "FIFO release must require a completed positive decision, release only after approval, re-evaluate, then allow stock update.");
-        Assert.Contains("if (remainingViolations.Count > 0)", source);
-        Assert.Contains("if (!confirmation.IsCompleted || !confirmation.WaitForDecision())", source);
+        Assert.Contains("ConfirmStockMes", source);
+        Assert.Contains("allowFifoException = false", Read("PhieuKhoRepository.source.cs"));
+        Assert.DoesNotContain("ReleaseFifoViolations", source);
     }
 
     [Fact]

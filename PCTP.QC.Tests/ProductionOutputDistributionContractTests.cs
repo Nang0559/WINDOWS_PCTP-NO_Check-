@@ -91,7 +91,7 @@ namespace PCTP.QC.Tests
             Assert.Contains("IF @ExistingKey<>@IdempotencyKey", sql);
             Assert.Contains("Rollback/251_ROLLBACK.sql", Source("251_production_output_packages.sql"));
             Assert.Contains("IssueCartonLabels", Source("FormProductionOutputDistribution.source.cs"));
-            Assert.Contains("ProductionOutputCartonLabelReport", Source("FormProductionOutputDistribution.source.cs"));
+            Assert.Contains("FvnLabelCatalog.CartonCode", Source("FormProductionOutputDistribution.source.cs"));
             Assert.DoesNotContain("InventoryBalance", sql);
             Assert.DoesNotContain("InventoryTransaction", sql);
         }

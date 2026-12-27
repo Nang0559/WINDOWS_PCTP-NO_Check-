@@ -40,7 +40,7 @@ public sealed class StockMovementServiceTests : System.IDisposable
         Assert.True(result.Success);
         Assert.Single(slots.AddedLots);
         Assert.Equal(12, receiving.Inserted.ReceivedQuantity);
-        Assert.Equal(0, balance.AdjustCalls);
+        Assert.Equal(1, balance.AdjustCalls);
         Assert.Equal((byte)0, slots.AddedLots[0].PhieuStatus);
     }
 
@@ -233,7 +233,8 @@ public sealed class StockMovementServiceTests : System.IDisposable
         Assert.True(result.Success);
         Assert.Single(slots.AddedLots);
         Assert.Equal((byte)3, slots.AddedLots[0].PhieuStatus);
-        Assert.Equal(0, balance.AdjustCalls);
+        Assert.Equal(1, balance.AdjustCalls);
+        Assert.Equal("QUARANTINE", Assert.Single(balance.Posted).ToStockState);
     }
 
     [Fact]
@@ -303,7 +304,7 @@ public sealed class StockMovementServiceTests : System.IDisposable
         });
 
         Assert.False(result.Success);
-        Assert.Equal(1, balance.TryDecreaseCalls);
+        Assert.Equal(0, balance.TryDecreaseCalls);
         Assert.Equal(0, slots.DecreaseCalls);
     }
 

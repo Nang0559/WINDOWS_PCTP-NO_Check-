@@ -18,7 +18,7 @@ public sealed class CustomerLabelRoutingContractTests
     {
         string source = ReadCopiedSource("DocQrPresenter.source.cs");
         Assert.Contains("hasConfiguredLabels", source);
-        Assert.Contains("if (!hasConfiguredLabels)", source);
+        Assert.Contains("if (hasConfiguredLabels)", source);
         Assert.Contains("ValidateScan(rawQr", source);
     }
 
@@ -27,7 +27,7 @@ public sealed class CustomerLabelRoutingContractTests
     {
         string source = ReadCopiedSource("DocQRScanEngine.source.cs");
         Assert.Contains("ScanYMVN_SixParts(label", source);
-        Assert.Contains("label.Pairing", source);
+        Assert.Contains("label.EffectivePairing", source);
         Assert.DoesNotContain("label.ToLegacyParts()", source);
         Assert.DoesNotContain("string.Join(\":\", parts)", source);
         Assert.Contains("return ScanTemYamaha(label.Get(LabelKey.PartNo)", source);

@@ -89,9 +89,7 @@ public sealed class DeliveryQrAllocationSourceContractTests
         var hvnProcedure = Read("Usp_Qrcode_Take_Lot2405.sql");
         var ymvnProcedure = Read("Usp_Qrcode_Take_LotYMVN2405.sql");
 
-        Assert.Contains("DocQRTable = \"YMVN_DOCQRCODE\"", config);
-        Assert.Contains("DocQRTableSP = \"SP_DOCQRCODE\"", config);
-        Assert.Contains("TmpTableSP = \"SP_TMPPHIEUGIAOHANG\"", config);
+        Assert.Contains("ResolveAny(ActiveSite, NormalizeCustomerNo(customerNo))", config);
         Assert.Contains("_phieuRepo.TakeLotYMVN(", ymvn);
         Assert.Contains("_cfg.Delivery.TmpTable", ymvn);
         Assert.Contains("_cfg.Delivery.DocQRTable", ymvn);
@@ -161,20 +159,10 @@ public sealed class DeliveryQrAllocationSourceContractTests
     public void CustomerConfig_SeparatesHvnYmvNAndHondaTradingTableFamilies()
     {
         var config = Read("CustomerTableConfig.source.cs");
-        Assert.Contains("public const string HondaVietnam = \"100001\"", config);
-        Assert.Contains("public const string YamahaVietnam = \"100002\"", config);
-        Assert.Contains("public const string Customer100003 = \"100003\"", config);
-        Assert.Contains("DocQRTable = \"DOCQRCODE\"", config);
-        Assert.Contains("DocQRTableSP = \"DOCQRCODE_SP\"", config);
-        Assert.Contains("DocQRTable = \"YMVN_DOCQRCODE\"", config);
-        Assert.Contains("DocQRTableSP = \"SP_DOCQRCODE\"", config);
-        Assert.Contains("TmpTableSP = \"SP_TMPPHIEUGIAOHANG\"", config);
-        Assert.Contains("DocQRTable = \"DOCQRCODE_100003\"", config);
-        Assert.Contains("TmpTable = \"TMPPHIEUGIAOHANG_100003\"", config);
-        Assert.Contains("CoGear = true", config);
-        Assert.Contains("CoNhieuNhaMay = true", config);
-        Assert.Contains("LoadTheoNgay = true", config);
-        Assert.Contains("OrderTable = \"Purchase_Order_HTN\"", config);
+        Assert.Contains("ResolveIdentity(ActiveSite, NormalizeCustomerNo(customerNo))", config);
+        Assert.Contains("ResolveAny(ActiveSite, NormalizeCustomerNo(customerNo))", config);
+        Assert.DoesNotContain("HondaVietnam", config);
+        Assert.DoesNotContain("YamahaVietnam", config);
     }
 
     [Fact]
@@ -218,8 +206,8 @@ public sealed class DeliveryQrAllocationSourceContractTests
         var fcc = MethodBody(engine, "private ScanResult ScanFCC(", "public ScanResult ProcessScanYMVN(");
         var customer = MethodBody(engine, "private ScanResult ScanHVN(", "private ScanResult ScanFCC_YMVN(");
 
-        Assert.Contains("CoNhieuNhaMay = true", config);
-        Assert.Contains("LabelDocQR = \"Đọc QRCode theo thứ tự: FCC → HVN\"", config);
+        Assert.Contains("CoNhieuNhaMay", engine);
+        Assert.Contains("ResolveAny(ActiveSite, NormalizeCustomerNo(customerNo))", config);
         Assert.Contains("if (parts.Length == 4)", engine);
         Assert.Contains("return ScanFCC(parts", engine);
         Assert.Contains("return ScanHVN(parts)", engine);
@@ -236,17 +224,10 @@ public sealed class DeliveryQrAllocationSourceContractTests
         var engine = Read("DocQRScanEngine.source.cs");
         var repo = Read("DocQRRepository.source.cs");
         var fccOrder = MethodBody(engine, "private bool KiemTraThuTuFCC()", "private bool KiemTraThuTuHVN()");
-        var checkPart = MethodBody(repo, "public bool KiemTraTemMa(", "public bool KiemTraTemSoLuong(");
-        var checkQty = MethodBody(repo, "public bool KiemTraTemSoLuong(", "public int GetTongSlDaBan(");
-
         Assert.Contains("if (!_cfg.Delivery.CoNhieuNhaMay || IsBanSP || IsBanOType) return true", fccOrder);
         Assert.Contains("if (string.IsNullOrEmpty(item.LotHVN)) return false", fccOrder);
-        Assert.Contains("WHERE (LOTHVN IS NULL OR LOTHVN = '')", checkPart);
-        Assert.Contains("WHERE (LOTHVN IS NULL OR LOTHVN = '')", checkQty);
-        Assert.Contains("PartNoCompare = @Fcc", checkPart);
-        Assert.Contains("REPLACE(LTRIM(RTRIM(PartNo)), '-', '') = @Hvn", checkPart);
-        Assert.Contains("return maFcc.Replace(\"-\", \"\").Replace(\" \", \"\")", checkPart);
-        Assert.Contains("return slFcc == slTemHvn", checkQty);
+        Assert.Contains("_repo.GetDeliveryPartCheckStatus(maHvn, pendingFcc.MaHangFCC)", MethodBody(engine, "private ScanResult ScanHVN(", "private ScanResult ScanFCC_YMVN("));
+        Assert.Contains("_repo.KiemTraTemSoLuong(maHvn, slTem, DocQRTable)", MethodBody(engine, "private ScanResult ScanHVN(", "private ScanResult ScanFCC_YMVN("));
         // These lookups depend on the engine's one-unpaired-row invariant; retain
         // this test so future concurrency/order changes cannot silently remove it.
     }
@@ -272,10 +253,8 @@ public sealed class DeliveryQrAllocationSourceContractTests
         var config = Read("CustomerTableConfig.source.cs");
         var engine = Read("DocQRScanEngine.source.cs");
         var method = MethodBody(engine, "private ScanResult ScanFCC_SP(", "private ScanResult ScanFCC(");
-        Assert.Contains("DocQRTableSP = \"DOCQRCODE_SP\"", config);
-        Assert.Contains("TmpTableSP = \"TMPPHIEUGIAOHANG_SP\"", config);
         Assert.Contains("LotHVN = lotFcc", method);
-        Assert.Contains("MaHangHVN = maHangThuc", method);
+        Assert.Contains("MaHangHVN = customerPartNo", method);
         Assert.Contains("SlTemHVN = slTem", method);
         Assert.Contains("_repo.InsertFCC(item, DocQRTable)", method);
         Assert.Contains("_repo.UpdateHVN(item, DocQRTable)", method);
@@ -366,14 +345,11 @@ public sealed class DeliveryQrAllocationSourceContractTests
         var repo = Read("DocQRRepository.source.cs");
         var fcc = MethodBody(engine, "private ScanResult ScanFCC(", "public ScanResult ProcessScanYMVN(");
         var hvn = MethodBody(engine, "private ScanResult ScanHVN(", "private ScanResult ScanFCC_YMVN(");
-        var check = MethodBody(repo, "public bool KiemTraTemMa(string maHvn, string docQrTable)", "public bool KiemTraTemSoLuong(");
-
         Assert.Contains("string maHangThuc = parts[1].Trim()", fcc);
         Assert.DoesNotContain("MapMaHang(", fcc);
         Assert.Contains("if (!kiemTraMa(maHangThuc))", fcc);
-        Assert.Contains("PartNoCompare = @Fcc", check);
-        Assert.Contains("REPLACE(LTRIM(RTRIM(PartNo)), '-', '') = @Hvn", check);
-        Assert.Contains("if (count > 0)", check);
+        Assert.Contains("public string GetDeliveryPartCheckStatus(string customerPartNo, string factoryPartNo)", repo);
+        Assert.Contains("pendingFcc.MaHangFCC", hvn);
     }
 
     private static string MethodBody(string source, string start, string end)

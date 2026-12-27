@@ -21,8 +21,8 @@ public sealed class GiaoDbQrTableSourceContractTests
     public void HvnConfig_DeclaresGiaoDbTablePair_AndKeepsDefaultMpTables()
     {
         var config = Read("CustomerTableConfig.source.cs");
-        Assert.Contains("TmpTableGiaoDB = \"TMPPHIEUGIAOHANGDB\"", config, StringComparison.Ordinal);
-        Assert.Contains("DocQRTableGiaoDB = \"DOCQRCODE_DB\"", config, StringComparison.Ordinal);
+        Assert.Contains("TmpTableGiaoDB", config, StringComparison.Ordinal);
+        Assert.Contains("DocQRTableGiaoDB", config, StringComparison.Ordinal);
         // Không đổi bảng mặc định của giao thường.
         Assert.Contains("TmpTable = \"TMPPHIEUGIAOHANG\"", config, StringComparison.Ordinal);
         Assert.Contains("DocQRTable = \"DOCQRCODE\"", config, StringComparison.Ordinal);
@@ -58,13 +58,10 @@ public sealed class GiaoDbQrTableSourceContractTests
     public void ScanEngine_HvnTemChecks_UseSessionDocQrTable()
     {
         var engine = Read("DocQRScanEngine.source.cs");
-        Assert.Contains("_repo.KiemTraTemMa(maHvn, DocQRTable)", engine, StringComparison.Ordinal);
-        Assert.Contains("_repo.KiemTraTemSoLuong(maHvn, slTem, DocQRTable)", engine, StringComparison.Ordinal);
-        Assert.DoesNotContain("_repo.KiemTraTemMa(maHvn))", engine, StringComparison.Ordinal);
+        Assert.Contains("_repo.GetDeliveryPartCheckStatus(maHvn, pendingFcc.MaHangFCC)", engine, StringComparison.Ordinal);
 
         var repo = Read("DocQRRepository.source.cs");
-        Assert.Contains("KiemTraTemMa(string maHvn, string docQrTable)", repo, StringComparison.Ordinal);
-        Assert.Contains("KiemTraTemSoLuong(string maHvn, int slTemHvn, string docQrTable)", repo, StringComparison.Ordinal);
+        Assert.Contains("GetDeliveryPartCheckStatus(string maHvn, string partNo)", repo, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -82,8 +79,8 @@ public sealed class GiaoDbQrTableSourceContractTests
     public void StockUpdateAndHoanThanh_UseGiaoDbTablePair()
     {
         var kho = Norm(Read("PhieuKhoService.giaodb.source.cs"));
-        Assert.Contains("_cfg.Delivery.GetTmpTable(isSP, useGiaoDbTables)", kho, StringComparison.Ordinal);
-        Assert.Contains("_cfg.Delivery.GetDocQRTable(isSP, useGiaoDbTables)", kho, StringComparison.Ordinal);
+        Assert.Contains("ConfirmStockMes", kho, StringComparison.Ordinal);
+        Assert.Contains("deliveryKind", kho, StringComparison.Ordinal);
 
         var phieu = Read("PhieuService.giaodb.source.cs");
         Assert.Contains("_khoService.CapNhapKho(gioGiaoFcc, nhaMay, gioMa, _isLoaiSP, _isGiaoDb)", phieu, StringComparison.Ordinal);

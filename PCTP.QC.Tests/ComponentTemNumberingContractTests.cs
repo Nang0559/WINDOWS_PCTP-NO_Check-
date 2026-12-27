@@ -85,7 +85,7 @@ namespace PCTP.QC.Tests
             Assert.DoesNotContain("SUM(CASE WHEN c.ReceivedQty > 0 THEN 1 ELSE 0 END) AS TemCount", stock);
 
             string repo = Source("src-ComponentDemandRepository.cs");
-            Assert.Contains("HeldByOpenCombineQty", repo);
+            Assert.Contains("HeldByOpenCombineQty", stock);
             Assert.Contains("g.Status='OPEN'", repo);
 
             string form = Source("FormXuatLinhKienSanXuat.source.cs");
