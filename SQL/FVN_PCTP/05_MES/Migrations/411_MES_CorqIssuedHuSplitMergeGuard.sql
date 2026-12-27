@@ -7,7 +7,8 @@ IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='410'
 BEGIN TRY
 BEGIN TRANSACTION;
 /* Chặn ngay khi lập chứng từ. */
-EXEC(N'CREATE OR ALTER TRIGGER MES.tr_FVN_HUOperationLine_CorqGuard
+IF OBJECT_ID(N'MES.tr_FVN_HUOperationLine_CorqGuard',N'TR') IS NULL EXEC(N'CREATE TRIGGER MES.tr_FVN_HUOperationLine_CorqGuard ON MES.FVN_HandlingUnitOperationLine AFTER INSERT AS RETURN;');
+EXEC(N'ALTER TRIGGER MES.tr_FVN_HUOperationLine_CorqGuard
 ON MES.FVN_HandlingUnitOperationLine AFTER INSERT AS
 BEGIN
  SET NOCOUNT ON;
@@ -18,7 +19,8 @@ BEGIN
   THROW 68422,N''HU đã xuất theo CORQ (chưa trả hết), không được tách/ghép.'',1;
 END;');
 /* Chặn lúc ghi sổ: chứng từ DRAFT lập trước khi CORQ xuất. */
-EXEC(N'CREATE OR ALTER TRIGGER MES.tr_FVN_HUMaterialEvent_CorqSplitMergeGuard
+IF OBJECT_ID(N'MES.tr_FVN_HUMaterialEvent_CorqSplitMergeGuard',N'TR') IS NULL EXEC(N'CREATE TRIGGER MES.tr_FVN_HUMaterialEvent_CorqSplitMergeGuard ON MES.FVN_HandlingUnitMaterialEvent AFTER INSERT AS RETURN;');
+EXEC(N'ALTER TRIGGER MES.tr_FVN_HUMaterialEvent_CorqSplitMergeGuard
 ON MES.FVN_HandlingUnitMaterialEvent AFTER INSERT AS
 BEGIN
  SET NOCOUNT ON;

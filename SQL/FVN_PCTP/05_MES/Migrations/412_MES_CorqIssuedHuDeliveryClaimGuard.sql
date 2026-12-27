@@ -7,7 +7,8 @@ IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='411'
 BEGIN TRY
 BEGIN TRANSACTION;
 /* Chặn giao HU đã xuất CORQ. */
-EXEC(N'CREATE OR ALTER TRIGGER MES.tr_FVN_HUDeliveryClaim_CorqGuard
+IF OBJECT_ID(N'MES.tr_FVN_HUDeliveryClaim_CorqGuard',N'TR') IS NULL EXEC(N'CREATE TRIGGER MES.tr_FVN_HUDeliveryClaim_CorqGuard ON MES.FVN_HandlingUnitDeliveryClaim AFTER INSERT, UPDATE AS RETURN;');
+EXEC(N'ALTER TRIGGER MES.tr_FVN_HUDeliveryClaim_CorqGuard
 ON MES.FVN_HandlingUnitDeliveryClaim AFTER INSERT, UPDATE AS
 BEGIN
  SET NOCOUNT ON;
@@ -18,7 +19,8 @@ BEGIN
   THROW 68426,N''HU đã xuất theo CORQ (chưa trả hết), không được giao thành phẩm.'',1;
 END;');
 /* Chặn xuất CORQ HU đang/đã giao. */
-EXEC(N'CREATE OR ALTER TRIGGER MES.tr_FVN_CorqHuIssue_DeliveryClaimGuard
+IF OBJECT_ID(N'MES.tr_FVN_CorqHuIssue_DeliveryClaimGuard',N'TR') IS NULL EXEC(N'CREATE TRIGGER MES.tr_FVN_CorqHuIssue_DeliveryClaimGuard ON MES.FVN_CustomerOrderPartHuIssue AFTER INSERT AS RETURN;');
+EXEC(N'ALTER TRIGGER MES.tr_FVN_CorqHuIssue_DeliveryClaimGuard
 ON MES.FVN_CustomerOrderPartHuIssue AFTER INSERT AS
 BEGIN
  SET NOCOUNT ON;

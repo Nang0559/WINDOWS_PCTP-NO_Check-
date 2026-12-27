@@ -7,7 +7,8 @@ IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='412'
     THROW 68429,N'Cần migration 412 trước 413.',1;
 BEGIN TRY
 BEGIN TRANSACTION;
-EXEC(N'CREATE OR ALTER VIEW MES.vw_FVN_DeliveryLineLegacyShipped AS
+IF OBJECT_ID(N'MES.vw_FVN_DeliveryLineLegacyShipped',N'V') IS NULL EXEC(N'CREATE VIEW MES.vw_FVN_DeliveryLineLegacyShipped AS SELECT 1 AS Stub;');
+EXEC(N'ALTER VIEW MES.vw_FVN_DeliveryLineLegacyShipped AS
 SELECT s.DeliverySessionId,s.SessionStatus,l.DeliverySessionLineId,l.ShippedQty,h.SiteCode,h.DeliveryRowId
 FROM MES.FVN_DeliverySession s
 JOIN MES.FVN_DeliverySessionLine l ON l.DeliverySessionId=s.DeliverySessionId
@@ -28,7 +29,8 @@ CROSS APPLY (SELECT TRY_CONVERT(int,NULLIF(REPLACE(REPLACE(REPLACE(COALESCE(NULL
 WHERE NULLIF(s.DeliveryHour,N'''') IS NULL OR g.Gio IS NULL
    OR g.Gios LIKE N''%,''+CONVERT(nvarchar(11),g.Gio)+N'',%''
    OR g.Gios LIKE N''%,0''+CONVERT(nvarchar(11),g.Gio)+N'',%'';');
-EXEC(N'CREATE OR ALTER TRIGGER MES.tr_FVN_DeliverySessionLine_LegacyShippedGuard
+IF OBJECT_ID(N'MES.tr_FVN_DeliverySessionLine_LegacyShippedGuard',N'TR') IS NULL EXEC(N'CREATE TRIGGER MES.tr_FVN_DeliverySessionLine_LegacyShippedGuard ON MES.FVN_DeliverySessionLine AFTER INSERT AS RETURN;');
+EXEC(N'ALTER TRIGGER MES.tr_FVN_DeliverySessionLine_LegacyShippedGuard
 ON MES.FVN_DeliverySessionLine AFTER INSERT AS
 BEGIN
  SET NOCOUNT ON;
@@ -38,7 +40,8 @@ BEGIN
  JOIN MES.vw_FVN_DeliveryLineLegacyShipped v WITH(HOLDLOCK) ON v.DeliverySessionLineId=x.DeliverySessionLineId;
  IF @m IS NOT NULL THROW 68430,@m,1;
 END;');
-EXEC(N'CREATE OR ALTER TRIGGER MES.tr_FVN_DeliverySession_ConfirmGuard
+IF OBJECT_ID(N'MES.tr_FVN_DeliverySession_ConfirmGuard',N'TR') IS NULL EXEC(N'CREATE TRIGGER MES.tr_FVN_DeliverySession_ConfirmGuard ON MES.FVN_DeliverySession AFTER UPDATE AS RETURN;');
+EXEC(N'ALTER TRIGGER MES.tr_FVN_DeliverySession_ConfirmGuard
 ON MES.FVN_DeliverySession AFTER UPDATE AS
 BEGIN
  SET NOCOUNT ON;
@@ -56,7 +59,8 @@ BEGIN
    JOIN MES.vw_FVN_DeliveryLineLegacyShipped v WITH(HOLDLOCK) ON v.DeliverySessionId=n.Id AND v.ShippedQty>0)
   THROW 68433,N''Có dòng đã xuất ở luồng giao cũ, không được xác nhận phiên.'',1;
 END;');
-EXEC(N'CREATE OR ALTER TRIGGER dbo.tr_FVN_LUUPHIEUGIAOHANG_SessionShippedGuard
+IF OBJECT_ID(N'dbo.tr_FVN_LUUPHIEUGIAOHANG_SessionShippedGuard',N'TR') IS NULL EXEC(N'CREATE TRIGGER dbo.tr_FVN_LUUPHIEUGIAOHANG_SessionShippedGuard ON dbo.FVN_LUUPHIEUGIAOHANG AFTER INSERT AS RETURN;');
+EXEC(N'ALTER TRIGGER dbo.tr_FVN_LUUPHIEUGIAOHANG_SessionShippedGuard
 ON dbo.FVN_LUUPHIEUGIAOHANG AFTER INSERT AS
 BEGIN
  SET NOCOUNT ON;

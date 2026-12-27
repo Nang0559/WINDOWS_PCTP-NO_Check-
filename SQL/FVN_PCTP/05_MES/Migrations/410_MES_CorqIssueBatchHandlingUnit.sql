@@ -15,7 +15,8 @@ IF OBJECT_ID(N'MES.FVN_CustomerOrderPartHuIssue',N'U') IS NULL
      INDEX IX_FVN_CORQHuIssue_HU(HandlingUnitId,MaterialLotId));
 
 /* Còn lại của HU = đóng gói - đã sang WIP - đã xuất CORQ (trừ phần trả về PART). */
-EXEC(N'CREATE OR ALTER VIEW MES.vw_FVN_HandlingUnitCorqRemaining AS
+IF OBJECT_ID(N'MES.vw_FVN_HandlingUnitCorqRemaining',N'V') IS NULL EXEC(N'CREATE VIEW MES.vw_FVN_HandlingUnitCorqRemaining AS SELECT 1 AS Stub;');
+EXEC(N'ALTER VIEW MES.vw_FVN_HandlingUnitCorqRemaining AS
 SELECT c.HandlingUnitId,c.MaterialLotId,
        CASE WHEN c.MinUom=c.MaxUom THEN c.MinUom END AS Uom,
        CONVERT(decimal(19,6),c.PackedQty-ISNULL(w.Qty,0)-ISNULL(q.Qty,0)) AS RemainingQty
@@ -29,7 +30,8 @@ OUTER APPLY (SELECT SUM(l.Quantity-l.ReturnedQty) Qty FROM MES.FVN_CustomerOrder
   WHERE i.HandlingUnitId=c.HandlingUnitId AND i.MaterialLotId=c.MaterialLotId) q;');
 
 /* Luồng cấp WIP không được lấy lại phần CORQ đã xuất. */
-EXEC(N'CREATE OR ALTER TRIGGER MES.tr_FVN_HUMaterialEvent_CorqGuard
+IF OBJECT_ID(N'MES.tr_FVN_HUMaterialEvent_CorqGuard',N'TR') IS NULL EXEC(N'CREATE TRIGGER MES.tr_FVN_HUMaterialEvent_CorqGuard ON MES.FVN_HandlingUnitMaterialEvent AFTER INSERT AS RETURN;');
+EXEC(N'ALTER TRIGGER MES.tr_FVN_HUMaterialEvent_CorqGuard
 ON MES.FVN_HandlingUnitMaterialEvent AFTER INSERT AS
 BEGIN
  SET NOCOUNT ON;
@@ -40,7 +42,8 @@ BEGIN
   THROW 68412,N''HU không đủ số lượng: một phần đã xuất theo CORQ.'',1;
 END;');
 
-EXEC(N'CREATE OR ALTER PROCEDURE MES.usp_FVN_CustomerOrderPartRequest_IssueBatch
+IF OBJECT_ID(N'MES.usp_FVN_CustomerOrderPartRequest_IssueBatch',N'P') IS NULL EXEC(N'CREATE PROCEDURE MES.usp_FVN_CustomerOrderPartRequest_IssueBatch AS RETURN 0;');
+EXEC(N'ALTER PROCEDURE MES.usp_FVN_CustomerOrderPartRequest_IssueBatch
  @RequestId bigint,@LinesJson nvarchar(max),@ActorCode nvarchar(100)
 AS
 BEGIN
