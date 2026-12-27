@@ -22,8 +22,7 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
     /// sau khi tách. Thùng cần lấy một phần được TÁCH và in HU mới trước khi ghép. Kết quả là MỘT HU MỚI nhiều LOT (QR mới)
     /// qua chứng từ MERGE;
     /// các tem thùng nguồn bị khóa (RETIRED) khi chứng từ được ghi sổ, và chỉ ghi sổ sau khi tem mới đã in xong.
-    /// Cần MULTILOT_HU_MODE = ALLOW_FG (phạm vi thành phẩm, migration 313) hoặc ALLOW. Cả hai bị khóa tới khi Phase 1 ACTIVE và các reader trong phạm vi
-    /// đã MULTILOT_READY / NOT_USED (ALLOW_FG chỉ xét reader ReaderScope='FG'; ALLOW xét toàn bộ). Chưa bật thì DraftMerge từ chối rõ ràng.
+    /// Điều kiện ghép nhiều LOT và trạng thái sẵn sàng được kiểm tra tập trung bởi HandlingUnitOperationService/SQL; màn hình không tự bật/tắt theo cờ cấu hình legacy.
     /// </summary>
     public sealed class FormGhepLotThuCong : XtraForm
     {
