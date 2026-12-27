@@ -517,7 +517,11 @@ namespace PCTP.Presentation.Presenters
                 UiContext.Post(_ =>
                 {
                     View.ShowLoading(false);
-                    View.ShowError($"Lỗi tải phiếu: {ex.Message}");
+                    // Phiếu bị chặn (đã giao luồng cũ / đơn upload không có phiên MES) là cảnh báo nghiệp vụ, không phải lỗi kỹ thuật.
+                    if (ex is PCTP.Modules.GiaoHangKhach.Services.DeliveryLoadBlockedException)
+                        View.ShowWarning(ex.Message);
+                    else
+                        View.ShowError($"Lỗi tải phiếu: {ex.Message}");
                 }, null);
             }
         }
