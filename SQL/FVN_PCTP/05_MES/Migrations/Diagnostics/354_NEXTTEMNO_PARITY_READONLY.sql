@@ -19,9 +19,9 @@ BEGIN
     EXEC MES.usp_FVN_Tem_NextTemNo @SiteCode=@Site,@LotCode=@lot,@TemNo=@t OUTPUT;
     DECLARE @maxLot int=ISNULL((SELECT MAX(TemNo) FROM MES.FVN_ComponentLot WHERE LotNo=@lot),0);
     DECLARE @maxHu int=ISNULL((SELECT MAX(TRY_CONVERT(int,SUBSTRING(h.QrPayload,LEN(p.Prefix)+LEN(@lot)+2,20)))
-        FROM dbo.FVN_QrPrefix p JOIN MES.FVN_HandlingUnit h
-          ON LEFT(h.QrPayload,LEN(p.Prefix)+LEN(@lot)+1)=p.Prefix+@lot+N'|'
-        WHERE p.Kind<>'PALLET_PROCESS' AND p.Prefix LIKE N'%|'),0);
+        FROM (VALUES (N'FVN|'),(N'FVN1|'),(N'FVNFG|'),(N'FVNWIP|')) p(Prefix) /* khớp HOTFIX_354A; 380 đã xóa dbo.FVN_QrPrefix */
+        JOIN MES.FVN_HandlingUnit h
+          ON LEFT(h.QrPayload,LEN(p.Prefix)+LEN(@lot)+1)=p.Prefix+@lot+N'|'),0);
     INSERT @res VALUES(@lot,@t,CASE WHEN @maxLot>@maxHu THEN @maxLot ELSE @maxHu END+1);
     FETCH NEXT FROM c INTO @lot;
 END
