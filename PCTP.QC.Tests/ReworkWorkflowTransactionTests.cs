@@ -7,8 +7,13 @@ using Xunit;
 
 namespace PCTP.QC.Tests;
 
-public sealed class ReworkWorkflowTransactionTests
+[Collection("UserSession")]
+public sealed class ReworkWorkflowTransactionTests : IDisposable
 {
+    // ReworkWorkflowTransaction.Execute đòi quyền QUALITY.RETURN/CONFIRM trước mọi kiểm tra nghiệp vụ.
+    public ReworkWorkflowTransactionTests() => TestUserSession.SignIn("TEST");
+    public void Dispose() => PCTP.Security.UserSession.SignOut();
+
     [Fact]
     public void FinalQcSplit_MustReconcileApprovedRework()
     {
