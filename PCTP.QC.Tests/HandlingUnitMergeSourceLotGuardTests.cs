@@ -96,8 +96,10 @@ public sealed class HandlingUnitMergeSourceLotGuardTests
         string forms = Read("FormTachLotGiaoHang.source.cs");
         string merge = Read("FormGhepLotThuCong.source.cs");
         Assert.Contains("LoadLifecycle(string site)", service, StringComparison.Ordinal);
-        Assert.Contains("FVN_HandlingUnitLifecycleEvent", service, StringComparison.Ordinal);
-        Assert.Contains("FVN_HandlingUnitOperationLine", service, StringComparison.Ordinal);
+        Assert.Contains("HuLifecycleService.Load(site, PCTP.Shared.HuDomain.FinishedGood)", service, StringComparison.Ordinal);
+        string lifecycle = Read("HuLifecycleService.source.cs");
+        Assert.Contains("FVN_HandlingUnitLifecycleEvent", lifecycle, StringComparison.Ordinal);
+        Assert.Contains("FVN_HandlingUnitOperationLine", lifecycle, StringComparison.Ordinal);
         Assert.Contains("public sealed class FormFgHuLifecycle", forms, StringComparison.Ordinal);
         Assert.Contains("FilterEventsForSelectedHu", forms, StringComparison.Ordinal);
         Assert.Contains("OpenSelectedPrintHistory", forms, StringComparison.Ordinal);

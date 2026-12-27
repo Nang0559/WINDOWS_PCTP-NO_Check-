@@ -56,23 +56,24 @@ public sealed class FgDeliveryHuMergeContractTests
     }
 
     [Fact]
-    public void SameLotFullCartonCannotBeMergedWithAnotherCarton()
+    public void SameLotFullAndPartialSourceCartonsStayInSeparateOutputs()
     {
         DataTable t = Picks();
         Add(t, 9, "A-50,A-20", 1, "A", 1, "FVN-HU:a50", 50m, 50m, "WHOLE", 0m, 50m);
         Add(t, 9, "A-50,A-20", 1, "A", 2, "FVN-HU:a20", 20m, 20m, "WHOLE", 0m, 50m);
         var plan = FgDeliveryHuPlanner.Build(t, new[] { new KeyValuePair<string, string>("P1", "A-50,A-20") }).Single();
-        Assert.Contains("thùng lẻ", FgDeliveryHuPlanner.Problem(plan), StringComparison.OrdinalIgnoreCase);
+        Assert.Null(FgDeliveryHuPlanner.Problem(plan));
+        Assert.Equal(2, PCTP.Modules.MesPlanning.CartonLayout.Build(FgDeliveryHuPlanner.Pieces(plan), 50m).Count);
     }
 
     [Fact]
-    public void SameLotFullSourceCartonsAreAllowedOnlyAfterEachIsSplitToAPartialOutput()
+    public void SameLotFullSourceCartonsCannotBeCombinedEvenWhenOutputTakesArePartial()
     {
         DataTable t = Picks();
         Add(t, 9, "A-20,A-20", 1, "A", 1, "FVN-HU:a50-1", 50m, 20m, "SPLIT", 0m, 50m);
         Add(t, 9, "A-20,A-20", 1, "A", 2, "FVN-HU:a50-2", 50m, 20m, "SPLIT", 0m, 50m);
         var plan = FgDeliveryHuPlanner.Build(t, new[] { new KeyValuePair<string, string>("P1", "A-20,A-20") }).Single();
-        Assert.Null(FgDeliveryHuPlanner.Problem(plan));
+        Assert.Contains("Cùng LOT chỉ được ghép các thùng lẻ", FgDeliveryHuPlanner.Problem(plan), StringComparison.Ordinal);
         Assert.Equal(40m, plan.TotalQty);
         Assert.Equal(2, plan.Splits.Count());
     }
@@ -92,7 +93,7 @@ public sealed class FgDeliveryHuMergeContractTests
 
         t = Picks();
         Add(t, 7, "A-60,B-40", 1, "A", 1, "FVN-HU:a", 60m, 60m, "WHOLE");
-        Assert.Contains("một LOT", FgDeliveryHuPlanner.Problem(FgDeliveryHuPlanner.Build(t, Sel).Single()), StringComparison.Ordinal);
+        Assert.Contains("ít nhất hai thùng", FgDeliveryHuPlanner.Problem(FgDeliveryHuPlanner.Build(t, Sel).Single()), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -172,7 +173,7 @@ public sealed class FgDeliveryHuMergeContractTests
             Assert.DoesNotContain("usp_FVN_FgCombine", text, StringComparison.Ordinal);
         }
         string service = Read("FgDeliveryHuMergeService.source.cs");
-        Assert.Contains("DraftSplit(", service, StringComparison.Ordinal);
+        Assert.Contains("DraftSplitByLot(", service, StringComparison.Ordinal);
         Assert.Contains("DraftMerge(", service, StringComparison.Ordinal);
         Assert.Contains("usp_FVN_Delivery_RecordHuMerge", service, StringComparison.Ordinal);
         Assert.Contains("HuOperationPrintFlow.PrintAndPost", service, StringComparison.Ordinal);
@@ -181,9 +182,9 @@ public sealed class FgDeliveryHuMergeContractTests
     [Fact]
     public void ScopedAllowFg_IsRecognizedByCommonHuOperationService()
     {
-        string service = Read("HandlingUnitOperationService.source.cs");
+        string service = Read("FgDeliveryHuMergeService.source.cs");
         Assert.Contains("ALLOW_FG", service, StringComparison.Ordinal);
-        Assert.Contains("string.Equals(Text(t.Rows[0], \"FlagValue\"), \"ALLOW_FG\"", service, StringComparison.Ordinal);
+        Assert.Contains("string.Equals(value, \"ALLOW_FG\"", service, StringComparison.Ordinal);
     }
 
     [Fact]
