@@ -293,8 +293,12 @@ public sealed class DeliveryStockPartThreeLayerTests
         int yamahaEnd = scan.IndexOf("private ScanResult ScanFCC_TongTem(", yamahaStart, StringComparison.Ordinal);
         Assert.True(yamahaStart >= 0 && yamahaEnd > yamahaStart);
         Assert.DoesNotContain("KiemTraCustomerPartQuantity", scan.Substring(yamahaStart, yamahaEnd - yamahaStart));
-        Assert.Contains("GetDeliveryPartCheckStatus(part, last.MaHangFCC)", scan.Substring(yamahaStart, yamahaEnd - yamahaStart));
-        Assert.Contains("KiemTraCustomerPartInOrder(part, order, TmpTable)", scan.Substring(yamahaStart, yamahaEnd - yamahaStart));
+        string yamaha = scan.Substring(yamahaStart, yamahaEnd - yamahaStart);
+        Assert.Contains("GetDeliveryPartCheckStatus(partNo, pendingFcc.MaHangFCC)", yamaha);
+        Assert.Contains("KiemTraCustomerPartInOrder(partNo, orderNo, TmpTable)", yamaha);
+        Assert.Contains("KiemTraCustomerPartOrderQuantity(partNo, orderNo, slTem, TmpTable)", yamaha);
+        Assert.Contains("KiemTraCustomerPartFccQuantity(partNo, pendingFcc.SlTemFCC, _cfg.Delivery.DocQRTable, TmpTable)", yamaha);
+        Assert.Contains("MaHangHVN = partNo", yamaha);
         int legacyYmvStart = scan.IndexOf("private ScanResult ScanYMVN(", StringComparison.Ordinal);
         int legacyYmvEnd = scan.IndexOf("private ScanResult ScanFCC_TongTem(", legacyYmvStart, StringComparison.Ordinal);
         Assert.True(legacyYmvStart >= 0 && legacyYmvEnd > legacyYmvStart);
