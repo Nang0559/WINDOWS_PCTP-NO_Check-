@@ -48,6 +48,15 @@ jobs:
       - name: Run QC unit tests
         run: dotnet test .\PCTP.QC.Tests\PCTP.QC.Tests.csproj --no-restore --configuration Release --logger "trx;LogFileName=pctp-qc-tests.trx" --verbosity minimal
 
+      - name: Report repository status and diff stat
+        if: always()
+        shell: pwsh
+        run: |
+          Write-Host "git status --short"
+          git status --short
+          Write-Host "git diff --stat from baseline"
+          git diff --stat 1bd2bbd91c102b3e294c1237f2d304cc7f37899f HEAD
+
       - name: Verify patch whitespace
         if: always()
         shell: pwsh
