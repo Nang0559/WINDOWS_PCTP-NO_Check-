@@ -1,5 +1,5 @@
 ﻿/*
- Migration 218: don Giao DB (giao dac biet) luon thuoc MOT khach hang.
+ Migration 218A: don Giao DB (giao dac biet) luon thuoc MOT khach hang.
  Yeu cau: da ap dung 020 (FVN_Purchase_Order_DB_HD/CT), 142 (MES.FVN_CustomerMap).
 
  Van de: dbo.FVN_Purchase_Order_DB_HD khong co khach hang. Giao DB dung de giao bu NG / giao hang khong co don IFS hay bang rieng,
@@ -20,7 +20,7 @@ SET NOCOUNT ON;
 SET XACT_ABORT ON;
 SET QUOTED_IDENTIFIER ON;
 GO
-IF DB_NAME() <> N'FVN_PCTP' THROW 61350, 'Migration 218 may run only in FVN_PCTP.', 1;
+IF DB_NAME() <> N'FVN_PCTP' THROW 61350, 'Migration 218A may run only in FVN_PCTP.', 1;
 IF OBJECT_ID(N'dbo.FVN_Purchase_Order_DB_HD', N'U') IS NULL THROW 61351, 'Table dbo.FVN_Purchase_Order_DB_HD is missing (migration 020).', 1;
 IF OBJECT_ID(N'MES.FVN_CustomerMap', N'U') IS NULL THROW 61352, 'Table MES.FVN_CustomerMap is missing (migration 142).', 1;
 GO
@@ -81,9 +81,9 @@ BEGIN
     SELECT @SiteCode AS SiteCode, @IDP AS IDP, @CustomerNo AS CustomerNo, @Actor AS AssignedBy;
 END;
 GO
-IF NOT EXISTS (SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion = '218')
+IF NOT EXISTS (SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion = '218A')
     INSERT MES.FVN_SchemaMigration (MigrationVersion, MigrationName)
-    VALUES ('218', N'Giao DB headers belong to one customer: FVN_Purchase_Order_DB_HD.CustomerNo + assign proc');
+    VALUES ('218A', N'Giao DB headers belong to one customer: FVN_Purchase_Order_DB_HD.CustomerNo + assign proc');
 GO
-SELECT MigrationVersion, MigrationName FROM MES.FVN_SchemaMigration WHERE MigrationVersion = '218';
+SELECT MigrationVersion, MigrationName FROM MES.FVN_SchemaMigration WHERE MigrationVersion = '218A';
 GO

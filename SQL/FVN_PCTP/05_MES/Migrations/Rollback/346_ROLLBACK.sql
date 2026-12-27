@@ -1,4 +1,4 @@
-﻿-- Khôi phục thủ tục của migration 342. Nếu đã đổi job, chạy lại 339_MES_AiConsumptionForecast_Job.sql sau khi xóa job.
+﻿-- Khôi phục thủ tục của migration 342. Nếu đã đổi job, chạy lại Jobs/339_MES_AiConsumptionForecast_Job.sql sau khi xóa job.
 SET NOCOUNT ON;
 SET XACT_ABORT ON;
 SET ANSI_NULLS ON;

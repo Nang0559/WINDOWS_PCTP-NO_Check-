@@ -1,5 +1,5 @@
 /*
- Migration 337: connect PCTP-owned Manual Part/BOM to the existing MES production-plan FIRM workflow.
+ Migration 337A: connect PCTP-owned Manual Part/BOM to the existing MES production-plan FIRM workflow.
  IFS plans keep the existing demand generator and IFS inventory FK unchanged.
  MANUAL plans create a separate, traceable demand snapshot. They are deliberately blocked from
  production-order release / stock issue until the internal inventory and LOT adapters are implemented.
@@ -13,7 +13,15 @@ IF DB_NAME()<>N'FVN_PCTP' THROW 59700,N'Migration 337 chỉ chạy trong FVN_PCT
 IF OBJECT_ID(N'MES.FVN_SchemaMigration',N'U') IS NULL THROW 59701,N'Thiếu MES.FVN_SchemaMigration.',1;
 IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='336')
     THROW 59702,N'Cần migration 336 trước migration 337.',1;
-IF EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='337') RETURN;
+IF EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='337A') RETURN;
+/* File này từng mang số 337, trùng với 337_MES_ComponentPoTemListShowsPreIssuedTag nên ledger '337' không chứng minh được nó đã chạy.
+   Toàn bộ nội dung nằm trong một transaction: thủ tục dưới đây tồn tại nghĩa là đã áp dụng đủ, chỉ cần ghi sổ 337A. */
+IF OBJECT_ID(N'MES.usp_FVN_GenerateManualComponentDemand',N'P') IS NOT NULL
+BEGIN
+    INSERT MES.FVN_SchemaMigration(MigrationVersion,MigrationName)
+    VALUES('337A',N'MANUAL Part/BOM production-plan import and separate multi-level demand snapshot');
+    RETURN;
+END;
 IF OBJECT_ID(N'MES.FVN_ProductionPlanLine',N'U') IS NULL
  OR OBJECT_ID(N'MES.FVN_ComponentDemandHeader',N'U') IS NULL
  OR OBJECT_ID(N'MES.usp_FVN_GenerateComponentDemandV2',N'P') IS NULL
@@ -531,7 +539,7 @@ BEGIN
 END');
 
 INSERT MES.FVN_SchemaMigration(MigrationVersion,MigrationName)
-VALUES('337',N'MANUAL Part/BOM production-plan import and separate multi-level demand snapshot');
+VALUES('337A',N'MANUAL Part/BOM production-plan import and separate multi-level demand snapshot');
 
 COMMIT TRANSACTION;
 END TRY

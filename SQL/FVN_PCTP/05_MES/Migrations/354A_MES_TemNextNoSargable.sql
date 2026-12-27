@@ -2,7 +2,7 @@
    Bản 349 nối hàm LEFT(h.QrPayload,n)=... lên cột nên mỗi lần cấp số tem quét cả MES.FVN_HandlingUnit.
    Bản này thêm điều kiện LIKE <tiền tố><mã lô đã escape>|% (ESCAPE '\') để tối ưu chọn index seek, và GIỮ NGUYÊN phép so sánh chính xác cũ
    (LIKE chỉ lọc thô; kết quả không đổi). Chữ ký, khóa (usp_FVN_ComponentLot_LockTemNo) và công thức số tem không đổi.
-   Không đổi dữ liệu. Cần 349. SQL Server 2016 RTM. Rollback: Rollback/354_ROLLBACK.sql.
+   Không đổi dữ liệu. Cần 349. SQL Server 2016 RTM. Rollback: Rollback/354A_ROLLBACK.sql.
    Kiểm tra tương đương: Diagnostics/354_NEXTTEMNO_PARITY_READONLY.sql (chạy trước và sau, 0 dòng lệch). */
 SET NOCOUNT ON; SET XACT_ABORT ON; SET ANSI_NULLS ON; SET QUOTED_IDENTIFIER ON;
 GO
@@ -11,10 +11,15 @@ IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='349'
 IF OBJECT_ID(N'MES.usp_FVN_Tem_NextTemNo',N'P') IS NULL OR OBJECT_ID(N'MES.usp_FVN_ComponentLot_LockTemNo',N'P') IS NULL
     THROW 65502,N'Thiếu usp_FVN_Tem_NextTemNo hoặc usp_FVN_ComponentLot_LockTemNo.',1;
 GO
+/* File này từng mang số 354, trùng với 354_MES_RegisterMergedComponentQrPrefix. Nếu thủ tục đã được vá thì chỉ ghi sổ 354A. */
+IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='354A')
+   AND CHARINDEX(N'/* 354: lọc thô',ISNULL(OBJECT_DEFINITION(OBJECT_ID(N'MES.usp_FVN_Tem_NextTemNo',N'P')),N''))>0
+    INSERT MES.FVN_SchemaMigration(MigrationVersion,MigrationName) VALUES('354A',N'Tem_NextTemNo sargable pre-filter');
+GO
 IF OBJECT_ID(N'MES.FVN_QrWriter354Backup',N'U') IS NULL
     CREATE TABLE MES.FVN_QrWriter354Backup(ModuleName sysname NOT NULL PRIMARY KEY, DefinitionBefore nvarchar(max) NOT NULL, BackedUpAtUtc datetime2(3) NOT NULL DEFAULT SYSUTCDATETIME());
 GO
-IF EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='354')
+IF EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='354A')
     PRINT N'354 đã chạy, bỏ qua.';
 ELSE
 BEGIN
@@ -23,7 +28,7 @@ BEGIN
         SELECT N'MES.usp_FVN_Tem_NextTemNo',OBJECT_DEFINITION(OBJECT_ID(N'MES.usp_FVN_Tem_NextTemNo',N'P'));
 END
 GO
-IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='354')
+IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='354A')
 BEGIN
     EXEC(N'
 ALTER PROCEDURE MES.usp_FVN_Tem_NextTemNo
@@ -49,7 +54,7 @@ BEGIN
 END;');
     IF CHARINDEX(N'/* 354: lọc thô',ISNULL(OBJECT_DEFINITION(OBJECT_ID(N'MES.usp_FVN_Tem_NextTemNo',N'P')),N''))=0
         THROW 65503,N'354 chưa vá được usp_FVN_Tem_NextTemNo; KHÔNG ghi sổ migration.',1;
-    INSERT MES.FVN_SchemaMigration(MigrationVersion,MigrationName) VALUES('354',N'Tem_NextTemNo sargable pre-filter');
+    INSERT MES.FVN_SchemaMigration(MigrationVersion,MigrationName) VALUES('354A',N'Tem_NextTemNo sargable pre-filter');
     PRINT N'354 đã áp dụng.';
 END
 GO

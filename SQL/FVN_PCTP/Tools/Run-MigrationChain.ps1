@@ -44,9 +44,9 @@ param(
     # (264..269, 260/262/265...) re-create procedures/views without a ledger guard, so re-running them would overwrite
     # later in-place patches (270, 273, 274). -Reapply runs every file in the range again regardless of the ledger.
     [switch]$Reapply,
-    # Files that are manual worksheets, not migrations. 142_ProfileMapping_Worksheet.sql is an explicit
-    # initial-configuration worksheet (see its header) and must not run automatically.
-    [string[]]$Exclude = @('142_ProfileMapping_Worksheet.sql'),
+    # File names to leave out of the run. Manual worksheets, diagnostics and SQL Agent jobs live outside the
+    # migration folders (05_MES\Worksheets, Diagnostics, Jobs), so nothing is excluded by default.
+    [string[]]$Exclude = @(),
     [string]$LogDir
 )
 
@@ -81,7 +81,7 @@ if ($plan.Count -eq 0) { throw "No migration files found between $FromVersion an
 
 Write-Host ("Plan: {0} files, {1} .. {2}" -f $plan.Count, $plan[0].Name, $plan[-1].Name)
 
-if ($Exclude.Count -gt 0) { Write-Host ("Excluded (manual worksheets): {0}" -f ($Exclude -join ', ')) }
+if ($Exclude.Count -gt 0) { Write-Host ("Excluded: {0}" -f ($Exclude -join ', ')) }
 $dups = @($plan | Group-Object Key, Suffix | Where-Object { $_.Count -gt 1 })
 foreach ($g in $dups) {
     Write-Warning ("Duplicate number {0}: {1}. If both register the same MigrationVersion, the second file may return early and be skipped; the run flags files that add no ledger row." -f ($g.Group[0].Key + $g.Group[0].Suffix), (($g.Group | ForEach-Object { "$($_.Folder)\$($_.Name)" }) -join ' | '))
@@ -139,14 +139,16 @@ Write-Host "Log: $log"
 # ---------- run ----------
 $notRecorded = @()
 $skipped = @()
-# Versions shared by several files are never skipped here: each such file decides for itself whether to return early.
-$dupKeys = @($plan | Group-Object Key | Where-Object { $_.Count -gt 1 } | ForEach-Object { $_.Name })
+# Versions (number + suffix) shared by several files are never skipped here: each such file decides for itself.
+# Suffixed files (218A, 230A, 337A...) record their own version, so they are skipped like any other once applied.
+$dupKeys = @($plan | ForEach-Object { $_.Key + $_.Suffix } | Group-Object | Where-Object { $_.Count -gt 1 } | ForEach-Object { $_.Name })
 $i = 0
 foreach ($m in $plan) {
     $i++
     Write-Host ("[{0}/{1}] {2}\{3}" -f $i, $plan.Count, $m.Folder, $m.Name) -NoNewline
-    if (-not $Reapply -and $m.Suffix -eq '' -and ($dupKeys -notcontains $m.Key)) {
-        $done = [int](Invoke-Sql "IF OBJECT_ID(N'MES.FVN_SchemaMigration') IS NOT NULL SELECT COUNT(*) FROM MES.FVN_SchemaMigration WHERE MigrationVersion = N'$($m.Key)' ELSE SELECT 0;")
+    $version = $m.Key + $m.Suffix
+    if (-not $Reapply -and ($dupKeys -notcontains $version)) {
+        $done = [int](Invoke-Sql "IF OBJECT_ID(N'MES.FVN_SchemaMigration') IS NOT NULL SELECT COUNT(*) FROM MES.FVN_SchemaMigration WHERE MigrationVersion = N'$version' ELSE SELECT 0;")
         if ($done -gt 0) {
             Write-Host '  skipped (already in ledger; -Reapply to force)' -ForegroundColor DarkGray
             $skipped += $m.Name

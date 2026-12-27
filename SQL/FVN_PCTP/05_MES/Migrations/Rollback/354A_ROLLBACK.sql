@@ -2,9 +2,9 @@
 SET NOCOUNT ON; SET XACT_ABORT ON;
 GO
 IF DB_NAME()<>N'FVN_PCTP' THROW 65510,N'Chỉ chạy trong FVN_PCTP.',1;
-IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='354') THROW 65511,N'354 chưa được áp dụng.',1;
+IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='354A') THROW 65511,N'354A chưa được áp dụng.',1;
 GO
-IF EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='354')
+IF EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='354A')
 BEGIN
 EXEC(N'
 ALTER PROCEDURE MES.usp_FVN_Tem_NextTemNo
@@ -25,7 +25,7 @@ BEGIN
     WHERE p.Kind<>''PALLET_PROCESS'' AND p.Prefix LIKE N''%|'';
     SET @TemNo=CASE WHEN @MaxLot>@MaxHu THEN @MaxLot ELSE @MaxHu END+1;
 END;');
-DELETE MES.FVN_SchemaMigration WHERE MigrationVersion='354';
+DELETE MES.FVN_SchemaMigration WHERE MigrationVersion='354A';
 PRINT N'Đã rollback 354.';
 END
 GO

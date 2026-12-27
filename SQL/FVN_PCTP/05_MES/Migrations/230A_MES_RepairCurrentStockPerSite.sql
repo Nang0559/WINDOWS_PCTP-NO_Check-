@@ -1,5 +1,5 @@
 /*
- Migration 220: repair dbo.usp_FVN_Report_CurrentStock after MES FG LOT cutover.
+ Migration 230A: repair dbo.usp_FVN_Report_CurrentStock after MES FG LOT cutover.
  The legacy dbo.vFVN_STOCKTP was intentionally retired by migration 210.
  Source of FG LOT balances is MES.vw_FVN_FgLotRegister; this procedure is Site-scoped.
  Keeps the existing result-set contract consumed by CurrentStockRepository.
@@ -10,7 +10,7 @@ SET NOCOUNT ON;
 GO
 
 IF DB_NAME() <> N'FVN_PCTP'
-    THROW 59820, N'Migration 220 may run only in FVN_PCTP.', 1;
+    THROW 59820, N'Migration 230A may run only in FVN_PCTP.', 1;
 
 IF OBJECT_ID(N'MES.FVN_SchemaMigration', N'U') IS NULL
     THROW 59821, N'MES.FVN_SchemaMigration is missing.', 1;
@@ -23,11 +23,11 @@ IF OBJECT_ID(N'dbo.FVN_PCTPSite', N'U') IS NULL
    OR OBJECT_ID(N'dbo.FVN_Slot', N'U') IS NULL
    OR OBJECT_ID(N'dbo.FVN_Rack', N'U') IS NULL
    OR OBJECT_ID(N'dbo.FVN_Warehouse', N'U') IS NULL
-    THROW 59823, N'Migration 220 prerequisites (Site / SlotLot / Slot / Rack / Warehouse) are missing.', 1;
+    THROW 59823, N'Migration 230A prerequisites (Site / SlotLot / Slot / Rack / Warehouse) are missing.', 1;
 
 IF NOT EXISTS (SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion = '209B')
    OR NOT EXISTS (SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion = '210')
-    THROW 59824, N'Migrations 209B and 210 must be recorded before migration 220.', 1;
+    THROW 59824, N'Migrations 209B and 210 must be recorded before migration 230A.', 1;
 
 IF COL_LENGTH(N'MES.vw_FVN_FgLotRegister', N'SiteCode') IS NULL
    OR COL_LENGTH(N'MES.vw_FVN_FgLotRegister', N'LOT') IS NULL
@@ -215,12 +215,12 @@ IF NOT EXISTS
       AND TYPE_NAME(user_type_id) = N'nvarchar'
       AND max_length = 60
 )
-    THROW 59828, N'Migration 220 verification failed: @SiteCode nvarchar(30) was not deployed.', 1;
+    THROW 59828, N'Migration 230A verification failed: @SiteCode nvarchar(30) was not deployed.', 1;
 GO
 
-IF NOT EXISTS (SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion = '220')
+IF NOT EXISTS (SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion = '230A')
     INSERT MES.FVN_SchemaMigration (MigrationVersion, MigrationName)
-    VALUES ('220', N'Repair current stock report for canonical MES FG LOT register and Site scope');
+    VALUES ('230A', N'Repair current stock report for canonical MES FG LOT register and Site scope');
 GO
 
 SELECT

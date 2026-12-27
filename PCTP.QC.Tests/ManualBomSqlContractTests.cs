@@ -9,7 +9,7 @@ namespace PCTP.QC.Tests
         private static string Migration => File.ReadAllText(Path.Combine(
             AppContext.BaseDirectory, "336_MES_ManualPartAndBom.sql"));
         private static string PlanningMigration => File.ReadAllText(Path.Combine(
-            AppContext.BaseDirectory, "337_MES_ManualProductionPlanningDemand.sql"));
+            AppContext.BaseDirectory, "337A_MES_ManualProductionPlanningDemand.sql"));
 
         [Fact]
         public void ManualPartAndBomArePctpOwnedAndDoNotReferenceIfsTables()

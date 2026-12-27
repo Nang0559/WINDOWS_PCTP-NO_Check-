@@ -1,5 +1,11 @@
 ﻿# FVN_PCTP / MES SQL deployment package
 
+## Quy ước đặt tên
+
+- Tên file: `NNN_MES_TenNgan.sql`; không khoảng trắng. Mỗi số chỉ một file, file chen thêm dùng hậu tố chữ (`337A`).
+- `MigrationVersion` ghi vào ledger đúng bằng số trong tên file (kể cả hậu tố).
+- Thư mục này chỉ chứa migration và `Rollback/`. Script chẩn đoán để ở `../Diagnostics`, job SQL Agent ở `../Jobs` (chạy tay sau 339/346), worksheet ở `../Worksheets`.
+
 **Target:** the new FVN_PCTP database. Select the target database in SSMS before executing.
 **Compatibility:** SQL Server 2016 RTM or later, with database compatibility level 130 or later for JSON and `STRING_SPLIT` migrations. The migration source avoids `CREATE OR ALTER` (introduced in SQL Server 2016 SP1) and uses SQL Server RTM-compatible create-stub + `ALTER` patterns where an object must be upgraded without dropping it. Scripts do not use `STRING_AGG`, do not hardcode `USE`, and do not write to IFS9 or B7R2_FCC. Run migrations in order, one file at a time, with a batch-aware executor (SSMS `GO` processing or equivalent). `GO` is a client batch separator, not a SQL Server statement; a generic `SqlCommand` cannot execute a file containing `GO`. A runner must stop on any batch error (`sqlcmd -b` or equivalent) and verify the migration ledger after each file. Migration 142 repeats its database/prerequisite guards across batches so a continuing batch runner cannot reach later DDL after a failed guard; this protection is not a claim that all historical migrations have identical guards.
 
@@ -76,7 +82,7 @@ Run the existing supplemental MES migration files in the order below, after thei
 | 037 | 037_IFS_SelectiveEntitySync.sql |
 | 038 | 038_MES_FirmPlanAutoComponentDemand.sql |
 | 039 | 039_MES_DocumentMetadataRegistry.sql |
-| 045 | 045 MES ComponentPoLabelPrint.sql |
+| 045 | 045_MES_ComponentPoLabelPrint.sql |
 | 046 | 046_MES_ProductionOrderRequiresFirmPlan.sql |
 | 047 | 047_MES_ProductionFlowControlTower.sql |
 | 048 | 048_MES_ProductionOrderRequiresFulfilledComponents.sql |
@@ -87,7 +93,7 @@ Run the existing supplemental MES migration files in the order below, after thei
 | 053 | 053_MES_UiDesignerTrustedRegistryOnly.sql |
 | 054 | 054_MES_UiDesignerMenuConcurrency.sql |
 | 055 | 055_MES_UiMenuRuntimeList.sql |
-| 056 | 056 MES UiLayoutDesigner.sql |
+| 056 | 056_MES_UiLayoutDesigner.sql |
 | 057 | 057_MES_UiScreenCatalog.sql |
 | 058 | 058_MES_UiScreenAuditList.sql |
 | 059 | 059_MES_UiMenuProfiles.sql |
@@ -186,7 +192,7 @@ FROM MES.FVN_SchemaMigration ORDER BY MigrationVersion;
 
 Run migration 013 only after 000–012 have completed successfully. Run 014–030 after 013 in version order; migration 024 is optional for source-data preflight, but 025 and later still require their documented prerequisites. Migration 027 requires migration 026; migration 028 requires 027; migration 029 requires 028; migration 030 requires 029.
 
-Mapping worksheet: `142_ProfileMapping_Worksheet.sql` requires explicit CustomerNo + Site + MP/SP profile rows; it aborts while empty/placeholders remain and never falls back to ConfigKey.
+Mapping worksheet: `../Worksheets/142_ProfileMapping_Worksheet.sql` requires explicit CustomerNo + Site + MP/SP profile rows; it aborts while empty/placeholders remain and never falls back to ConfigKey.
 
 ## Migration 161 — operational notes
 
@@ -682,7 +688,7 @@ Run `055_MES_UiMenuRuntimeList.sql` after 054. It adds the read-only `MES.usp_FV
 
 | Version | File | Contents |
 |---|---|---|
-| 056 | 056 MES UiLayoutDesigner.sql | Approved data sources (`MES.FVN_UiDataSource`), structured layouts (`FVN_UiScreen`, `FVN_UiScreenColumn`, `FVN_UiScreenChild`, `FVN_UiScreenFilter`), audit, procedures (`usp_FVN_UiDataSource_*`, `usp_FVN_UiScreen_Create/Load/Save`), seed screen `COMPONENT_PO` (Phiếu đặt hàng linh kiện) |
+| 056 | 056_MES_UiLayoutDesigner.sql | Approved data sources (`MES.FVN_UiDataSource`), structured layouts (`FVN_UiScreen`, `FVN_UiScreenColumn`, `FVN_UiScreenChild`, `FVN_UiScreenFilter`), audit, procedures (`usp_FVN_UiDataSource_*`, `usp_FVN_UiScreen_Create/Load/Save`), seed screen `COMPONENT_PO` (Phiếu đặt hàng linh kiện) |
 | 057 | 057_MES_UiScreenCatalog.sql | `usp_FVN_UiScreen_List`: approved screens the actor may open (drives the shell menu only) |
 | 058 | 058_MES_UiScreenAuditList.sql | `usp_FVN_UiScreen_ListAudit`: read-only change history for the designer "LỊCH SỬ" button |
 

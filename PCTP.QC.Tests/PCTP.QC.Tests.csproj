@@ -21,7 +21,7 @@
       <Compile Include="../PCTP/Modules/MesPlanning/ProductionPlanImportRow.cs" Link="Sut/ProductionPlanImportRow.cs" />
     <Compile Include="../PCTP/Modules/BaoCao/Infrastructure/Repositories/ComponentLotLineagePolicy.cs" Link="Sut/ComponentLotLineagePolicy.cs" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/336_MES_ManualPartAndBom.sql" Link="336_MES_ManualPartAndBom.sql" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="../SQL/FVN_PCTP/05_MES/Migrations/337_MES_ManualProductionPlanningDemand.sql" Link="337_MES_ManualProductionPlanningDemand.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../SQL/FVN_PCTP/05_MES/Migrations/337A_MES_ManualProductionPlanningDemand.sql" Link="337A_MES_ManualProductionPlanningDemand.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/402_MES_ManualDemandRequestIssueGuards.sql" Link="402_MES_ManualDemandRequestIssueGuards.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/403_MES_RepairProductionPlanProductPartSourceDrift.sql" Link="403_MES_RepairProductionPlanProductPartSourceDrift.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/404_MES_ManualPlanSourceTransitionGuard.sql" Link="404_MES_ManualPlanSourceTransitionGuard.sql" CopyToOutputDirectory="PreserveNewest" />
@@ -302,7 +302,7 @@
     <None Include="../PCTP/Modules/IfsSync/FormIfsMapCenter.cs" Link="FormIfsMapCenter.lot-rule.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/MesPlanning/UI/FormDieuHanhSanXuat.cs" Link="FormDieuHanhSanXuat.lot-purpose.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/MesPlanning/ProductionExecutionRepository.cs" Link="ProductionExecutionRepository.lot-purpose.source.cs" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="../SQL/FVN_PCTP/05_MES/Migrations/142_ProfileMapping_Worksheet.sql" Link="142_ProfileMapping_Worksheet.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../SQL/FVN_PCTP/05_MES/Worksheets/142_ProfileMapping_Worksheet.sql" Link="142_ProfileMapping_Worksheet.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/IfsSync/FormCustomerIfsMap.cs" Link="FormCustomerIfsMap.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/IfsSync/FormDeliveryCustomerProfile.cs" Link="FormDeliveryCustomerProfile.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/IfsSync/IfsMapCenterRepository.cs" Link="IfsMapCenterRepository.source.cs" CopyToOutputDirectory="PreserveNewest" />
@@ -427,7 +427,7 @@
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/051_MES_DocumentDesignerMetadataWrite.sql" Link="051_MES_DocumentDesignerMetadataWrite.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/054_MES_UiDesignerMenuConcurrency.sql" Link="054_MES_UiDesignerMenuConcurrency.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/055_MES_UiMenuRuntimeList.sql" Link="055_MES_UiMenuRuntimeList.sql" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="../SQL/FVN_PCTP/05_MES/Migrations/056 MES UiLayoutDesigner.sql" Link="056_MES_UiLayoutDesigner.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../SQL/FVN_PCTP/05_MES/Migrations/056_MES_UiLayoutDesigner.sql" Link="056_MES_UiLayoutDesigner.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/057_MES_UiScreenCatalog.sql" Link="057_MES_UiScreenCatalog.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/058_MES_UiScreenAuditList.sql" Link="058_MES_UiScreenAuditList.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/059_MES_UiMenuProfiles.sql" Link="059_MES_UiMenuProfiles.sql" CopyToOutputDirectory="PreserveNewest" />
