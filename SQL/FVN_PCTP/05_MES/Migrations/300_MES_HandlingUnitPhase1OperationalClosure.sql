@@ -338,13 +338,15 @@ BEGIN
         VALUES(@SourceHuId,@MaterialLotId,@Part,@InternalLot,NULL,
                CASE WHEN @RemainingAfter>0 THEN @RemainingAfter ELSE @Quantity END,@Actor);
 
+        DECLARE @CrSourceKey nvarchar(200);
+        SET @CrSourceKey=CASE WHEN @RemainingAfter>0 THEN N'M300-CR-SOURCE-' ELSE N'M300-CR-FULL-' END+CONVERT(nvarchar(20),@ReceiptLineId);
         IF @RemainingAfter>0
             EXEC MES.usp_FVN_HandlingUnit_Transition @SourceHuId,'AWAITING_RECEIPT','PRODUCTION_RELEASED',
-                N'M300-CR-SOURCE-'+CONVERT(nvarchar(20),@ReceiptLineId),@Actor,
+                @CrSourceKey,@Actor,
                 NULL,NULL,N'COMPONENT_RECEIPT',@ReceiptLineId,0;
         ELSE
             EXEC MES.usp_FVN_HandlingUnit_Transition @SourceHuId,'IN_STOCK','RECEIVED_INTO_STOCK',
-                N'M300-CR-FULL-'+CONVERT(nvarchar(20),@ReceiptLineId),@Actor,
+                @CrSourceKey,@Actor,
                 NULL,NULL,N'COMPONENT_RECEIPT',@ReceiptLineId,0;
     END
     ELSE
@@ -366,9 +368,11 @@ BEGIN
                AddedBy=@Actor,AddedAtUtc=SYSUTCDATETIME()
         WHERE HandlingUnitId=@SourceHuId AND MaterialLotId=@MaterialLotId AND PartNo=@Part;
         IF @@ROWCOUNT<>1 THROW 60064,N'Không cập nhật được số lượng còn lại trên HU nguồn.',1;
+        DECLARE @CrFinalKey nvarchar(200);
+        SET @CrFinalKey=N'M300-CR-FINAL-'+CONVERT(nvarchar(20),@ReceiptLineId);
         IF @RemainingAfter=0
             EXEC MES.usp_FVN_HandlingUnit_Transition @SourceHuId,'IN_STOCK','RECEIVED_INTO_STOCK',
-                N'M300-CR-FINAL-'+CONVERT(nvarchar(20),@ReceiptLineId),@Actor,
+                @CrFinalKey,@Actor,
                 NULL,NULL,N'COMPONENT_RECEIPT',@ReceiptLineId,0;
     END;
 
@@ -390,8 +394,10 @@ BEGIN
         INSERT MES.FVN_HandlingUnitContent
             (HandlingUnitId,MaterialLotId,PartNo,InternalLotNo,ProductionLotCode,PackedQty,AddedBy)
         VALUES(@ReceivedHuId,@MaterialLotId,@Part,@InternalLot,NULL,@Quantity,@Actor);
+        DECLARE @CrOutputKey nvarchar(200);
+        SET @CrOutputKey=N'M300-CR-OUTPUT-'+CONVERT(nvarchar(20),@ReceiptLineId);
         EXEC MES.usp_FVN_HandlingUnit_Transition @ReceivedHuId,'IN_STOCK','RECEIVED_INTO_STOCK',
-            N'M300-CR-OUTPUT-'+CONVERT(nvarchar(20),@ReceiptLineId),@Actor,
+            @CrOutputKey,@Actor,
             NULL,NULL,N'COMPONENT_RECEIPT',@ReceiptLineId,0;
 
         SET @PrintKey=N'M300-CR-PRINT-'+CONVERT(nvarchar(20),@ReceiptLineId);
@@ -2037,9 +2043,11 @@ BEGIN
         (HandlingUnitId,MaterialLotId,PartNo,InternalLotNo,ProductionLotCode,PackedQty,AddedBy)
     VALUES(@HuId,@MaterialLotId,@Part,@InternalLot,NULL,@Qty,@Actor);
 
+    DECLARE @LegacyTemKey nvarchar(200);
+    SET @LegacyTemKey=N'M300-LEGACY-TEM-'+CONVERT(nvarchar(20),@ComponentLotId);
     EXEC MES.usp_FVN_HandlingUnit_Transition
         @HandlingUnitId=@HuId,@ToState='IN_STOCK',@EventType='RECEIVED_INTO_STOCK',
-        @IdempotencyKey=N'M300-LEGACY-TEM-'+CONVERT(nvarchar(20),@ComponentLotId),
+        @IdempotencyKey=@LegacyTemKey,
         @ActorCode=@Actor,@SourceDocumentType=N'LEGACY_COMPONENT_TEM',
         @SourceDocumentId=@ComponentLotId,@ReturnResult=0;
 END;

@@ -1,0 +1,716 @@
+﻿=== RackRepository.source.cs
+
+  PCTP.QC.Tests\bin\Debug\net10.0\RackRepository.source.cs:543:            return rackDict.Values.ToList();
+  PCTP.QC.Tests\bin\Debug\net10.0\RackRepository.source.cs:544:        }
+  PCTP.QC.Tests\bin\Debug\net10.0\RackRepository.source.cs:545:
+> PCTP.QC.Tests\bin\Debug\net10.0\RackRepository.source.cs:546:        public void DeleteCascade(int rackId)
+  PCTP.QC.Tests\bin\Debug\net10.0\RackRepository.source.cs:547:        {
+  PCTP.QC.Tests\bin\Debug\net10.0\RackRepository.source.cs:548:            if (rackId <= 0) throw new ArgumentException("RackId không hợp lệ.", nameof(rackId));
+  PCTP.QC.Tests\bin\Debug\net10.0\RackRepository.source.cs:549:
+  PCTP.QC.Tests\bin\Debug\net10.0\RackRepository.source.cs:550:            // Xoá Slot rồi Rack phải atomic: không để lại Rack mất Slot (hoặc ngược lại).
+  PCTP.QC.Tests\bin\Debug\net10.0\RackRepository.source.cs:551:            InTransaction(() =>
+  PCTP.QC.Tests\bin\Debug\net10.0\RackRepository.source.cs:552:            {
+  PCTP.QC.Tests\bin\Debug\net10.0\RackRepository.source.cs:553:                ExecuteNonQuery("DELETE FROM dbo.FVN_Slot WHERE SiteCode=@site AND RackId = @RackId",
+  PCTP.QC.Tests\bin\Debug\net10.0\RackRepository.source.cs:554:                    SiteParam(), new SqlParameter("@RackId", SqlDbType.Int) { Value = rackId });
+  PCTP.QC.Tests\bin\Debug\net10.0\RackRepository.source.cs:555:                ExecuteNonQuery("DELETE FROM dbo.FVN_Rack WHERE SiteCode=@site AND RackId = @RackId",
+  PCTP.QC.Tests\bin\Debug\net10.0\RackRepository.source.cs:556:                    SiteParam(), new SqlParameter("@RackId", SqlDbType.Int) { Value = rackId });
+  PCTP.QC.Tests\bin\Debug\net10.0\RackRepository.source.cs:557:            });
+  PCTP.QC.Tests\bin\Debug\net10.0\RackRepository.source.cs:558:        }
+  PCTP.QC.Tests\bin\Debug\net10.0\RackRepository.source.cs:559:        // ============================================================
+  PCTP.QC.Tests\bin\Debug\net10.0\RackRepository.source.cs:560:        // MAPPING
+  PCTP.QC.Tests\bin\Debug\net10.0\RackRepository.source.cs:561:        // ============================================================
+  PCTP.QC.Tests\bin\Debug\net10.0\RackRepository.source.cs:562:
+  PCTP.QC.Tests\bin\Debug\net10.0\RackRepository.source.cs:563:        private static Rack MapRack(DataRow row)
+  PCTP.QC.Tests\bin\Debug\net10.0\RackRepository.source.cs:564:        {
+  PCTP.QC.Tests\bin\Debug\net10.0\RackRepository.source.cs:565:            return new Rack
+  PCTP.QC.Tests\bin\Debug\net10.0\RackRepository.source.cs:566:            {
+  PCTP.QC.Tests\bin\Debug\net10.0\RackRepository.source.cs:567:                RackId = DbValueHelper.ToInt(row["RackId"]),
+  PCTP.QC.Tests\bin\Debug\net10.0\RackRepository.source.cs:568:
+  PCTP.QC.Tests\bin\Debug\net10.0\RackRepository.source.cs:569:                WarehouseId = DbValueHelper.ToInt(row["WarehouseId"]),
+  PCTP.QC.Tests\bin\Debug\net10.0\RackRepository.source.cs:570:
+  PCTP.QC.Tests\bin\Debug\net10.0\RackRepository.source.cs:571:                Name = row["RackName"] == DBNull.Value
+  PCTP.QC.Tests\bin\Debug\net10.0\RackRepository.source.cs:572:                    ? string.Empty
+  PCTP.QC.Tests\bin\Debug\net10.0\RackRepository.source.cs:573:                    : row["RackName"].ToString(),
+  PCTP.QC.Tests\bin\Debug\net10.0\RackRepository.source.cs:574:
+  PCTP.QC.Tests\bin\Debug\net10.0\RackRepository.source.cs:575:                RackRowCount = DbValueHelper.ToInt(row["RackRowCount"]),
+  PCTP.QC.Tests\bin\Debug\net10.0\RackRepository.source.cs:576:
+=== StockTPRepository.source.cs
+  PCTP.QC.Tests\bin\Debug\net10.0\StockTPRepository.source.cs:140:                new SqlParameter("@materialLotId", SqlDbType.BigInt) { Value = item.MaterialLotId.Value });
+  PCTP.QC.Tests\bin\Debug\net10.0\StockTPRepository.source.cs:141:        }
+  PCTP.QC.Tests\bin\Debug\net10.0\StockTPRepository.source.cs:142:
+> PCTP.QC.Tests\bin\Debug\net10.0\StockTPRepository.source.cs:143:        public void UpdateStockTp(string lot, int slSeNhap, int status)
+  PCTP.QC.Tests\bin\Debug\net10.0\StockTPRepository.source.cs:144:        {
+  PCTP.QC.Tests\bin\Debug\net10.0\StockTPRepository.source.cs:145:            if (string.IsNullOrWhiteSpace(lot))
+  PCTP.QC.Tests\bin\Debug\net10.0\StockTPRepository.source.cs:146:                throw new ArgumentException("LOT không được để trống.", nameof(lot));
+  PCTP.QC.Tests\bin\Debug\net10.0\StockTPRepository.source.cs:147:            if (slSeNhap <= 0)
+  PCTP.QC.Tests\bin\Debug\net10.0\StockTPRepository.source.cs:148:                throw new ArgumentOutOfRangeException(nameof(slSeNhap), "Số lượng nhập phải lớn hơn 0.");
+  PCTP.QC.Tests\bin\Debug\net10.0\StockTPRepository.source.cs:149:
+  PCTP.QC.Tests\bin\Debug\net10.0\StockTPRepository.source.cs:150:            // slSeNhap chỉ để validate: số nhập tích luỹ do sổ cái tính. Ở đây chỉ cập nhật trạng thái LOT.
+  PCTP.QC.Tests\bin\Debug\net10.0\StockTPRepository.source.cs:151:            DataTable res = LoadData(
+  PCTP.QC.Tests\bin\Debug\net10.0\StockTPRepository.source.cs:152:                "EXEC MES.usp_FVN_FgLotRegister_SetStatus @SiteCode=@site, @LotNo=@lot, @StatusCode=@status;",
+  PCTP.QC.Tests\bin\Debug\net10.0\StockTPRepository.source.cs:153:                SiteParam(),
+  PCTP.QC.Tests\bin\Debug\net10.0\StockTPRepository.source.cs:154:                new SqlParameter("@status", SqlDbType.SmallInt) { Value = (short)status },
+  PCTP.QC.Tests\bin\Debug\net10.0\StockTPRepository.source.cs:155:                new SqlParameter("@lot", lot));
+  PCTP.QC.Tests\bin\Debug\net10.0\StockTPRepository.source.cs:156:
+  PCTP.QC.Tests\bin\Debug\net10.0\StockTPRepository.source.cs:157:            if (res == null || res.Rows.Count != 1 || ToInt(res.Rows[0]["RowsAffected"]) != 1)
+  PCTP.QC.Tests\bin\Debug\net10.0\StockTPRepository.source.cs:158:                throw new InvalidOperationException($"Register yêu cầu đúng một dòng cho LOT '{lot}'. Transaction phải rollback.");
+  PCTP.QC.Tests\bin\Debug\net10.0\StockTPRepository.source.cs:159:        }
+  PCTP.QC.Tests\bin\Debug\net10.0\StockTPRepository.source.cs:160:
+  PCTP.QC.Tests\bin\Debug\net10.0\StockTPRepository.source.cs:161:        public List<(string Lot, int SlConLai)> GetDanhSachLotConTon()
+  PCTP.QC.Tests\bin\Debug\net10.0\StockTPRepository.source.cs:162:        {
+  PCTP.QC.Tests\bin\Debug\net10.0\StockTPRepository.source.cs:163:            string sql = $@"
+  PCTP.QC.Tests\bin\Debug\net10.0\StockTPRepository.source.cs:164:        SELECT LOT, ISNULL(SLCONLAI, 0) AS SLCONLAI
+  PCTP.QC.Tests\bin\Debug\net10.0\StockTPRepository.source.cs:165:        FROM {_tableName}
+  PCTP.QC.Tests\bin\Debug\net10.0\StockTPRepository.source.cs:166:        WHERE SiteCode = @site AND ISNULL(SLCONLAI, 0) > 0
+  PCTP.QC.Tests\bin\Debug\net10.0\StockTPRepository.source.cs:167:        ORDER BY LOT;";
+  PCTP.QC.Tests\bin\Debug\net10.0\StockTPRepository.source.cs:168:
+  PCTP.QC.Tests\bin\Debug\net10.0\StockTPRepository.source.cs:169:            DataTable dt = LoadData(sql, SiteParam());
+  PCTP.QC.Tests\bin\Debug\net10.0\StockTPRepository.source.cs:170:            var result = new List<(string Lot, int SlConLai)>();
+  PCTP.QC.Tests\bin\Debug\net10.0\StockTPRepository.source.cs:171:            if (dt == null) return result;
+  PCTP.QC.Tests\bin\Debug\net10.0\StockTPRepository.source.cs:172:
+  PCTP.QC.Tests\bin\Debug\net10.0\StockTPRepository.source.cs:173:            foreach (DataRow row in dt.Rows)
+  PCTP.QC.Tests\bin\Debug\net10.0\StockTPRepository.source.cs:174:            {
+  PCTP.QC.Tests\bin\Debug\net10.0\StockTPRepository.source.cs:175:                if (row["LOT"] == DBNull.Value) continue;
+  PCTP.QC.Tests\bin\Debug\net10.0\StockTPRepository.source.cs:176:                string lot = row["LOT"].ToString() ?? string.Empty;
+  PCTP.QC.Tests\bin\Debug\net10.0\StockTPRepository.source.cs:177:                if (string.IsNullOrWhiteSpace(lot)) continue;
+  PCTP.QC.Tests\bin\Debug\net10.0\StockTPRepository.source.cs:178:                if (result.Any(x => string.Equals(x.Lot, lot, StringComparison.OrdinalIgnoreCase)))
+=== src-ComponentDemandRepository.cs
+=== FormXuatLinhKienSanXuat.source.cs
+  PCTP.QC.Tests\bin\Debug\net10.0\FormXuatLinhKienSanXuat.source.cs:775:                        {
+  PCTP.QC.Tests\bin\Debug\net10.0\FormXuatLinhKienSanXuat.source.cs:776:                            if (QueuedSeqOfHandlingUnit(Txt(candidate, "QrPayload")) > 0) continue;
+  PCTP.QC.Tests\bin\Debug\net10.0\FormXuatLinhKienSanXuat.source.cs:777:                            // Thùng đã giữ hết cho tem ghép FVNG không quét lẻ được => không phải "thùng FIFO kế tiếp" của quét lẻ.
+> PCTP.QC.Tests\bin\Debug\net10.0\FormXuatLinhKienSanXuat.source.cs:778:                            if (candidate.Table.Columns.Contains("PartFreeQty") && candidate["PartFreeQty"] != DBNull.Value &&
+> PCTP.QC.Tests\bin\Debug\net10.0\FormXuatLinhKienSanXuat.source.cs:779:                                Dec(candidate, "PartFreeQty") <= 0M) continue;
+  PCTP.QC.Tests\bin\Debug\net10.0\FormXuatLinhKienSanXuat.source.cs:780:                            expected = candidate;
+  PCTP.QC.Tests\bin\Debug\net10.0\FormXuatLinhKienSanXuat.source.cs:781:                            break;
+  PCTP.QC.Tests\bin\Debug\net10.0\FormXuatLinhKienSanXuat.source.cs:782:                        }
+  PCTP.QC.Tests\bin\Debug\net10.0\FormXuatLinhKienSanXuat.source.cs:783:                    }
+  PCTP.QC.Tests\bin\Debug\net10.0\FormXuatLinhKienSanXuat.source.cs:784:                    if (expected == null)
+  PCTP.QC.Tests\bin\Debug\net10.0\FormXuatLinhKienSanXuat.source.cs:785:                        throw new InvalidOperationException("Không còn thùng PART khả dụng theo FIFO cho linh kiện " + partNo + ".");
+  PCTP.QC.Tests\bin\Debug\net10.0\FormXuatLinhKienSanXuat.source.cs:786:                    string nextQr = Txt(expected, "QrPayload");
+  PCTP.QC.Tests\bin\Debug\net10.0\FormXuatLinhKienSanXuat.source.cs:787:                    if (!string.Equals(nextQr, raw, StringComparison.OrdinalIgnoreCase))
+  PCTP.QC.Tests\bin\Debug\net10.0\FormXuatLinhKienSanXuat.source.cs:1026:                    SetStatus("Đang xuất " + index + "/" + pending.Count + "…", false);
+  PCTP.QC.Tests\bin\Debug\net10.0\FormXuatLinhKienSanXuat.source.cs:1027:                    try
+  PCTP.QC.Tests\bin\Debug\net10.0\FormXuatLinhKienSanXuat.source.cs:1028:                    {
+> PCTP.QC.Tests\bin\Debug\net10.0\FormXuatLinhKienSanXuat.source.cs:1029:                        DataTable result = await Task.Run(() => _service.PostIssueHandlingUnit(site, issueNo, line, qrPayload, from, toSlot, qty, user, key));
+  PCTP.QC.Tests\bin\Debug\net10.0\FormXuatLinhKienSanXuat.source.cs:1030:                        row["Status"] = "DONE";
+  PCTP.QC.Tests\bin\Debug\net10.0\FormXuatLinhKienSanXuat.source.cs:1031:                        row["Message"] = "Đã giao thùng. Giao dịch MES #" +
+  PCTP.QC.Tests\bin\Debug\net10.0\FormXuatLinhKienSanXuat.source.cs:1032:                            (result != null && result.Rows.Count > 0 && result.Columns.Contains("InventoryTransactionId") ? Convert.ToString(result.Rows[0]["InventoryTransactionId"]) : "?");
+  PCTP.QC.Tests\bin\Debug\net10.0\FormXuatLinhKienSanXuat.source.cs:1033:                        try
+  PCTP.QC.Tests\bin\Debug\net10.0\FormXuatLinhKienSanXuat.source.cs:1034:                        {
+  PCTP.QC.Tests\bin\Debug\net10.0\FormXuatLinhKienSanXuat.source.cs:1035:                            DataTable balance = await Task.Run(() => _service.GetHandlingUnitMaterialBalance(site, qrPayload));
+  PCTP.QC.Tests\bin\Debug\net10.0\FormXuatLinhKienSanXuat.source.cs:1036:                            if (balance != null && balance.Rows.Count > 0)
+  PCTP.QC.Tests\bin\Debug\net10.0\FormXuatLinhKienSanXuat.source.cs:1037:                            {
+  PCTP.QC.Tests\bin\Debug\net10.0\FormXuatLinhKienSanXuat.source.cs:1140:                            LotNo = Txt(c, "LotNo"),
+  PCTP.QC.Tests\bin\Debug\net10.0\FormXuatLinhKienSanXuat.source.cs:1141:                            MaterialLotId = Lng(c, "MaterialLotId"),
+  PCTP.QC.Tests\bin\Debug\net10.0\FormXuatLinhKienSanXuat.source.cs:1142:                            // 235: bỏ phần tem ghép FVNG đang giữ (CSDL chưa có cột => dùng PartNotIssuedQty như trước)
+> PCTP.QC.Tests\bin\Debug\net10.0\FormXuatLinhKienSanXuat.source.cs:1143:                            PartRemainingQty = c.Table.Columns.Contains("PartFreeQty") && c["PartFreeQty"] != DBNull.Value
+> PCTP.QC.Tests\bin\Debug\net10.0\FormXuatLinhKienSanXuat.source.cs:1144:                                ? Math.Max(0M, Dec(c, "PartFreeQty")) : Dec(c, "PartNotIssuedQty"),
+  PCTP.QC.Tests\bin\Debug\net10.0\FormXuatLinhKienSanXuat.source.cs:1145:                            LotHeldQty = c.Table.Columns.Contains("LotHeldQty") && c["LotHeldQty"] != DBNull.Value ? Dec(c, "LotHeldQty") : 0M,
+  PCTP.QC.Tests\bin\Debug\net10.0\FormXuatLinhKienSanXuat.source.cs:1146:                            LotAvailableQty = c.Table.Columns.Contains("LotAvailableQty") && c["LotAvailableQty"] != DBNull.Value
+  PCTP.QC.Tests\bin\Debug\net10.0\FormXuatLinhKienSanXuat.source.cs:1147:                                ? (decimal?)Convert.ToDecimal(c["LotAvailableQty"]) : null,
+  PCTP.QC.Tests\bin\Debug\net10.0\FormXuatLinhKienSanXuat.source.cs:1148:                            CanSplit = c.Table.Columns.Contains("CanSplit") && c["CanSplit"] != DBNull.Value && Convert.ToInt32(c["CanSplit"]) == 1,
+  PCTP.QC.Tests\bin\Debug\net10.0\FormXuatLinhKienSanXuat.source.cs:1149:                            EnforceFifo = enforceFifo
+  PCTP.QC.Tests\bin\Debug\net10.0\FormXuatLinhKienSanXuat.source.cs:1150:                        });
+  PCTP.QC.Tests\bin\Debug\net10.0\FormXuatLinhKienSanXuat.source.cs:1151:                }
+  PCTP.QC.Tests\bin\Debug\net10.0\FormXuatLinhKienSanXuat.source.cs:1152:
+=== 235_MES_ComponentCombineHoldGuard.sql
+  PCTP.QC.Tests\bin\Debug\net10.0\235_MES_ComponentCombineHoldGuard.sql:6:      and any other caller of usp_FVN_ComponentIssue_PostHandlingUnit. The issue made FROM a combine tem is the only exception:
+  PCTP.QC.Tests\bin\Debug\net10.0\235_MES_ComponentCombineHoldGuard.sql:7:      the caller sets SESSION_CONTEXT 'FVN_COMBINE_QR' = FVNG|<id> on the same connection, and the hold of THAT combine is ignored
+  PCTP.QC.Tests\bin\Debug\net10.0\235_MES_ComponentCombineHoldGuard.sql:8:      (holds of any other OPEN combine still apply). Free quantity (carton - held) can still be issued directly.
+> PCTP.QC.Tests\bin\Debug\net10.0\235_MES_ComponentCombineHoldGuard.sql:9:   2. usp_FVN_ComponentHU_ListIssueCandidates (232 body, same rows and order) adds HeldByOpenCombineQty, PartFreeQty, OpenCombineNo, LotHeldQty
+> PCTP.QC.Tests\bin\Debug\net10.0\235_MES_ComponentCombineHoldGuard.sql:10:      and CanSplit = 0 for a carton that is held, so the automatic FIFO plan stops counting quantity that an FVNG tem already holds.
+  PCTP.QC.Tests\bin\Debug\net10.0\235_MES_ComponentCombineHoldGuard.sql:11: No stock row is written. SQL Server 2016+ (SESSION_CONTEXT). Re-runnable.
+  PCTP.QC.Tests\bin\Debug\net10.0\235_MES_ComponentCombineHoldGuard.sql:12:*/
+  PCTP.QC.Tests\bin\Debug\net10.0\235_MES_ComponentCombineHoldGuard.sql:76:           CASE WHEN b.PartNotIssuedQty=b.EffectivePackedQty AND b.WipRemainingQty=0
+  PCTP.QC.Tests\bin\Debug\net10.0\235_MES_ComponentCombineHoldGuard.sql:77:                     AND b.IssuedToWipQty=0 AND b.OpeningWipQty=0 AND b.ConsumedQty=0
+  PCTP.QC.Tests\bin\Debug\net10.0\235_MES_ComponentCombineHoldGuard.sql:78:                     AND b.NgReturnedQty=0 AND b.DirectReturnedQty=0
+> PCTP.QC.Tests\bin\Debug\net10.0\235_MES_ComponentCombineHoldGuard.sql:79:                     AND ISNULL(hold.HeldQty,0)=0 THEN 1 ELSE 0 END AS CanSplit,
+  PCTP.QC.Tests\bin\Debug\net10.0\235_MES_ComponentCombineHoldGuard.sql:80:           lotFifo.FifoAtUtc AS FirstReceiptAtUtc,
+  PCTP.QC.Tests\bin\Debug\net10.0\235_MES_ComponentCombineHoldGuard.sql:81:           lotStock.LotAvailableQty,
+  PCTP.QC.Tests\bin\Debug\net10.0\235_MES_ComponentCombineHoldGuard.sql:82:           ISNULL(fc.EnforceFifo,1) AS EnforceFifo,
+> PCTP.QC.Tests\bin\Debug\net10.0\235_MES_ComponentCombineHoldGuard.sql:83:           ISNULL(hold.HeldQty,0) AS HeldByOpenCombineQty,
+> PCTP.QC.Tests\bin\Debug\net10.0\235_MES_ComponentCombineHoldGuard.sql:84:           b.PartNotIssuedQty-ISNULL(hold.HeldQty,0) AS PartFreeQty,
+> PCTP.QC.Tests\bin\Debug\net10.0\235_MES_ComponentCombineHoldGuard.sql:85:           hold.OpenCombineNo,
+> PCTP.QC.Tests\bin\Debug\net10.0\235_MES_ComponentCombineHoldGuard.sql:86:           ISNULL(lotHold.LotHeldQty,0) AS LotHeldQty
+  PCTP.QC.Tests\bin\Debug\net10.0\235_MES_ComponentCombineHoldGuard.sql:87:    FROM MES.vw_FVN_HandlingUnitWipBalance b
+  PCTP.QC.Tests\bin\Debug\net10.0\235_MES_ComponentCombineHoldGuard.sql:88:    OUTER APPLY
+  PCTP.QC.Tests\bin\Debug\net10.0\235_MES_ComponentCombineHoldGuard.sql:114:                        JOIN MES.FVN_ComponentLotCombine g2 ON g2.ComponentLotCombineId=y2.ComponentLotCombineId AND g2.Status='OPEN'
+  PCTP.QC.Tests\bin\Debug\net10.0\235_MES_ComponentCombineHoldGuard.sql:115:                       WHERE y2.HandlingUnitId=b.HandlingUnitId
+  PCTP.QC.Tests\bin\Debug\net10.0\235_MES_ComponentCombineHoldGuard.sql:116:                       ORDER BY g2.ComponentLotCombineId
+> PCTP.QC.Tests\bin\Debug\net10.0\235_MES_ComponentCombineHoldGuard.sql:117:                         FOR XML PATH(N''),TYPE).value('.','nvarchar(400)'),1,2,N'') AS OpenCombineNo
+  PCTP.QC.Tests\bin\Debug\net10.0\235_MES_ComponentCombineHoldGuard.sql:118:        FROM MES.FVN_ComponentLotCombineLine y
+  PCTP.QC.Tests\bin\Debug\net10.0\235_MES_ComponentCombineHoldGuard.sql:119:        JOIN MES.FVN_ComponentLotCombine g ON g.ComponentLotCombineId=y.ComponentLotCombineId AND g.Status='OPEN'
+  PCTP.QC.Tests\bin\Debug\net10.0\235_MES_ComponentCombineHoldGuard.sql:121:    ) hold
+  PCTP.QC.Tests\bin\Debug\net10.0\235_MES_ComponentCombineHoldGuard.sql:122:    OUTER APPLY
+  PCTP.QC.Tests\bin\Debug\net10.0\235_MES_ComponentCombineHoldGuard.sql:123:    (
+> PCTP.QC.Tests\bin\Debug\net10.0\235_MES_ComponentCombineHoldGuard.sql:124:        SELECT SUM(y.Quantity) AS LotHeldQty
+  PCTP.QC.Tests\bin\Debug\net10.0\235_MES_ComponentCombineHoldGuard.sql:125:        FROM MES.FVN_ComponentLotCombineLine y
+  PCTP.QC.Tests\bin\Debug\net10.0\235_MES_ComponentCombineHoldGuard.sql:126:        JOIN MES.FVN_ComponentLotCombine g ON g.ComponentLotCombineId=y.ComponentLotCombineId AND g.Status='OPEN'
+=== PhieuPresenter.session-view.source.cs
+  PCTP.QC.Tests\bin\Debug\net10.0\PhieuPresenter.session-view.source.cs:44:        internal PhieuPresenter(HVNPresenterContext context)
+  PCTP.QC.Tests\bin\Debug\net10.0\PhieuPresenter.session-view.source.cs:45:        {
+  PCTP.QC.Tests\bin\Debug\net10.0\PhieuPresenter.session-view.source.cs:46:            _c = context; _v = _c.PhieuView; var v = _v;
+> PCTP.QC.Tests\bin\Debug\net10.0\PhieuPresenter.session-view.source.cs:47:            v.FormLoaded += OnFormLoaded; v.DateChanged += OnDateChanged; v.GioXuatChanged += OnGioXuatChanged; v.TabChanged += OnTabChanged; v.CapNhapKhoClicked += OnCapNhapKho; v.InPhieuClicked += OnInPhieu; 
+v.InGhepLotClicked += OnInGhepLot; v.InTachLotClicked += OnInTachLot; v.GhepLotThuCongClicked += OnGhepLotThuCong; v.SoVongDoiHUClicked += OnSoVongDoiHU; v.KiemTraGhepLotClicked += OnKiemTraGhepLot; v.KiemTraMaNGClicked += OnKiemTraMaNG; v.HoanThanhClicked += OnHoanThanh; v.LoaiPhieuChanged += 
+OnLoaiPhieuChanged; v.ChonLotThuCongClicked += OnChonLotThuCong; v.XemHangThieuCaNgayClicked += OnXemHangThieuCaNgay; v.LayLaiLotNoClicked += OnLayLaiLotNo; v.CapNhapTTPHIEUClicked += OnCapNhapTTPHIEU; v.NoteEdited += OnNoteEdited; v.DeliverySessionViewRequested += OnDeliverySessionViewRequested;
+  PCTP.QC.Tests\bin\Debug\net10.0\PhieuPresenter.session-view.source.cs:48:            _c.Bus.Subscribe<PhieuLoadedEvent>(OnPhieuLoaded); _c.Bus.Subscribe<KhoUpdatedEvent>(OnKhoUpdated); _c.Bus.Subscribe<TinhTongCompletedEvent>(OnTinhTongCompleted);
+  PCTP.QC.Tests\bin\Debug\net10.0\PhieuPresenter.session-view.source.cs:49:            _c.OpenDeliverySessionExecution = () => OnDeliverySessionViewRequested(this, EventArgs.Empty);
+  PCTP.QC.Tests\bin\Debug\net10.0\PhieuPresenter.session-view.source.cs:50:            _c.ResolveDeliveryExecutionSession = ResolveExecutionSession;
+  PCTP.QC.Tests\bin\Debug\net10.0\PhieuPresenter.session-view.source.cs:51:        }
+  PCTP.QC.Tests\bin\Debug\net10.0\PhieuPresenter.session-view.source.cs:52:        /// <summary>
+  PCTP.QC.Tests\bin\Debug\net10.0\PhieuPresenter.session-view.source.cs:53:        /// Session to scan into: the active execution session, or one the user picks for the current date + MP/SP.
+  PCTP.QC.Tests\bin\Debug\net10.0\PhieuPresenter.session-view.source.cs:54:        /// Shared by the modal execution form and the old DOC QRCODE screen. Null when cancelled / mismatched.
+  PCTP.QC.Tests\bin\Debug\net10.0\PhieuPresenter.session-view.source.cs:55:        /// </summary>
+  PCTP.QC.Tests\bin\Debug\net10.0\PhieuPresenter.session-view.source.cs:56:        private DeliverySessionContext ResolveExecutionSession()
+  PCTP.QC.Tests\bin\Debug\net10.0\PhieuPresenter.session-view.source.cs:57:        {
+  PCTP.QC.Tests\bin\Debug\net10.0\PhieuPresenter.session-view.source.cs:58:            bool isSp = _c.Cfg.Delivery.CoConfigSP && _v.IsLoaiSP;
+  PCTP.QC.Tests\bin\Debug\net10.0\PhieuPresenter.session-view.source.cs:59:            string mode = isSp ? "SP" : "MP";
+  PCTP.QC.Tests\bin\Debug\net10.0\PhieuPresenter.session-view.source.cs:429:            }, "Đang khởi tạo biểu mẫu in...");
+  PCTP.QC.Tests\bin\Debug\net10.0\PhieuPresenter.session-view.source.cs:430:            if (showReport != null) showReport();
+  PCTP.QC.Tests\bin\Debug\net10.0\PhieuPresenter.session-view.source.cs:431:        }
+> PCTP.QC.Tests\bin\Debug\net10.0\PhieuPresenter.session-view.source.cs:432:        private void OnInGhepLot(object sender, EventArgs e)
+  PCTP.QC.Tests\bin\Debug\net10.0\PhieuPresenter.session-view.source.cs:433:        {
+  PCTP.QC.Tests\bin\Debug\net10.0\PhieuPresenter.session-view.source.cs:434:            var selectedRows = _v.GetSelectedGhepLotRows().ToList();
+  PCTP.QC.Tests\bin\Debug\net10.0\PhieuPresenter.session-view.source.cs:435:            DeliverySessionContext session = _c.IsDeliverySessionBound
+  PCTP.QC.Tests\bin\Debug\net10.0\PhieuPresenter.session-view.source.cs:436:                ? (_c.ActiveDeliveryExecutionSession ?? _c.ActiveDeliverySessionView) : null;
+  PCTP.QC.Tests\bin\Debug\net10.0\PhieuPresenter.session-view.source.cs:437:            if (session == null)
+  PCTP.QC.Tests\bin\Debug\net10.0\PhieuPresenter.session-view.source.cs:438:            {
+  PCTP.QC.Tests\bin\Debug\net10.0\PhieuPresenter.session-view.source.cs:439:                _v.ShowWarning("In tem ghép LOT đã chuyển sang DeliverySession MES. Luồng TMPLOTGHEP cũ không được phép in vì không có định danh và lịch sử in dùng chung. Hãy mở hoặc khôi phục phiên giao hàng MES rồi thực 
+hiện lại.");
+  PCTP.QC.Tests\bin\Debug\net10.0\PhieuPresenter.session-view.source.cs:440:                return;
+  PCTP.QC.Tests\bin\Debug\net10.0\PhieuPresenter.session-view.source.cs:441:            }
+  PCTP.QC.Tests\bin\Debug\net10.0\PhieuPresenter.session-view.source.cs:442:            // Chỉ còn đường chứng từ HU chung (tách thật -> HU mới, thùng gốc RETIRED sau POST).
+> PCTP.QC.Tests\bin\Debug\net10.0\PhieuPresenter.session-view.source.cs:443:            InGhepLotThroughHuOperations(session, selectedRows);
+  PCTP.QC.Tests\bin\Debug\net10.0\PhieuPresenter.session-view.source.cs:444:        }
+  PCTP.QC.Tests\bin\Debug\net10.0\PhieuPresenter.session-view.source.cs:445:
+  PCTP.QC.Tests\bin\Debug\net10.0\PhieuPresenter.session-view.source.cs:446:        /// <summary>
+  PCTP.QC.Tests\bin\Debug\net10.0\PhieuPresenter.session-view.source.cs:447:        /// WP5: IN tem ghép ở phiếu giao qua chứng từ HU chung. Mỗi thùng chỉ lấy một phần được TÁCH THẬT (HU mới, thùng gốc khóa), rồi các thùng
+  PCTP.QC.Tests\bin\Debug\net10.0\PhieuPresenter.session-view.source.cs:448:        /// nguyên được GHÉP thành một HU nhiều LOT mới có tem riêng. Kiểm toàn bộ điều kiện TRƯỚC khi tách / ghép bất kỳ thùng nào.
+  PCTP.QC.Tests\bin\Debug\net10.0\PhieuPresenter.session-view.source.cs:449:        /// </summary>
+> PCTP.QC.Tests\bin\Debug\net10.0\PhieuPresenter.session-view.source.cs:450:        private void InGhepLotThroughHuOperations(DeliverySessionContext session, List<GhepLotItem> selectedRows)
+  PCTP.QC.Tests\bin\Debug\net10.0\PhieuPresenter.session-view.source.cs:451:        {
+  PCTP.QC.Tests\bin\Debug\net10.0\PhieuPresenter.session-view.source.cs:452:            if (selectedRows.Count == 0)
+  PCTP.QC.Tests\bin\Debug\net10.0\PhieuPresenter.session-view.source.cs:453:            {
+  PCTP.QC.Tests\bin\Debug\net10.0\PhieuPresenter.session-view.source.cs:454:                _v.ShowInfo("Chọn (tích) các dòng LOT ghép cần in trong bảng THÔNG TIN LOT CẦN GHÉP trước.");
+  PCTP.QC.Tests\bin\Debug\net10.0\PhieuPresenter.session-view.source.cs:455:                return;
+  PCTP.QC.Tests\bin\Debug\net10.0\PhieuPresenter.session-view.source.cs:456:            }
+  PCTP.QC.Tests\bin\Debug\net10.0\PhieuPresenter.session-view.source.cs:457:            DataTable picks = null;
+  PCTP.QC.Tests\bin\Debug\net10.0\PhieuPresenter.session-view.source.cs:458:            bool loaded;
+  PCTP.QC.Tests\bin\Debug\net10.0\PhieuPresenter.session-view.source.cs:459:            try
+  PCTP.QC.Tests\bin\Debug\net10.0\PhieuPresenter.session-view.source.cs:460:            {
+  PCTP.QC.Tests\bin\Debug\net10.0\PhieuPresenter.session-view.source.cs:461:                loaded = _c.RunWithLoadingSync(
+  PCTP.QC.Tests\bin\Debug\net10.0\PhieuPresenter.session-view.source.cs:462:                    () => picks = PCTP.Modules.GiaoHangKhach.Services.FgDeliveryHuMergeService.LoadPicks(session.DeliverySessionId),
+  PCTP.QC.Tests\bin\Debug\net10.0\PhieuPresenter.session-view.source.cs:549:        {
+  PCTP.QC.Tests\bin\Debug\net10.0\PhieuPresenter.session-view.source.cs:550:            // Ghép LOT chỉ lấy từ DeliverySession MES (phân bổ LOT + số thùng HU thực có). Không còn fallback sang
+  PCTP.QC.Tests\bin\Debug\net10.0\PhieuPresenter.session-view.source.cs:551:            // hàm LoadGhepLot cũ của PhieuService: đường TMP/IFS đó gọi Usp_Qrcode_gheplot, đã nằm trong danh sách thủ tục cũ bị gỡ (118 / 209).
+> PCTP.QC.Tests\bin\Debug\net10.0\PhieuPresenter.session-view.source.cs:552:            // Cùng nguyên tắc với OnInGhepLot.
+  PCTP.QC.Tests\bin\Debug\net10.0\PhieuPresenter.session-view.source.cs:553:            DeliverySessionContext session = _c.IsDeliverySessionBound
+  PCTP.QC.Tests\bin\Debug\net10.0\PhieuPresenter.session-view.source.cs:554:                ? (_c.ActiveDeliveryExecutionSession ?? _c.ActiveDeliverySessionView) : null;
+  PCTP.QC.Tests\bin\Debug\net10.0\PhieuPresenter.session-view.source.cs:555:            if (session == null)
+  PCTP.QC.Tests\bin\Debug\net10.0\PhieuPresenter.session-view.source.cs:556:            {
+  PCTP.QC.Tests\bin\Debug\net10.0\PhieuPresenter.session-view.source.cs:557:                _v.ShowWarning(NoSessionGhepLotMessage);
+  PCTP.QC.Tests\bin\Debug\net10.0\PhieuPresenter.session-view.source.cs:558:                return;
+  PCTP.QC.Tests\bin\Debug\net10.0\PhieuPresenter.session-view.source.cs:559:            }
+  PCTP.QC.Tests\bin\Debug\net10.0\PhieuPresenter.session-view.source.cs:560:            _c.RunWithLoading(() =>
+  PCTP.QC.Tests\bin\Debug\net10.0\PhieuPresenter.session-view.source.cs:561:            {
+  PCTP.QC.Tests\bin\Debug\net10.0\PhieuPresenter.session-view.source.cs:562:                DataTable dt = _c.PhieuSvc.LoadDeliverySessionGhepLot(session);
+  PCTP.QC.Tests\bin\Debug\net10.0\PhieuPresenter.session-view.source.cs:563:                bool empty = dt == null || dt.Rows.Count == 0;
+  PCTP.QC.Tests\bin\Debug\net10.0\PhieuPresenter.session-view.source.cs:564:                _c.UiContext.Post(_ =>
+  PCTP.QC.Tests\bin\Debug\net10.0\PhieuPresenter.session-view.source.cs:1077:                // the legacy button/status setup (GetTenBan -> ValidateViewTable)
+  PCTP.QC.Tests\bin\Debug\net10.0\PhieuPresenter.session-view.source.cs:1078:                // against TMPPHIEUGIAOHANG before the MES session is recognized.
+  PCTP.QC.Tests\bin\Debug\net10.0\PhieuPresenter.session-view.source.cs:1079:                if (!_c.IsBanQR && _c.ActiveDeliverySessionView == null
+> PCTP.QC.Tests\bin\Debug\net10.0\PhieuPresenter.session-view.source.cs:1080:                    && _c.PhieuSvc.LatestLoadedDeliverySession != null)
+  PCTP.QC.Tests\bin\Debug\net10.0\PhieuPresenter.session-view.source.cs:1081:                {
+  PCTP.QC.Tests\bin\Debug\net10.0\PhieuPresenter.session-view.source.cs:1082:                    _c.ActiveDeliverySessionView = _c.PhieuSvc.LatestLoadedDeliverySession;
+  PCTP.QC.Tests\bin\Debug\net10.0\PhieuPresenter.session-view.source.cs:1083:                    _c.CaptureSessionViewScope();
+  PCTP.QC.Tests\bin\Debug\net10.0\PhieuPresenter.session-view.source.cs:1084:                }
+  PCTP.QC.Tests\bin\Debug\net10.0\PhieuPresenter.session-view.source.cs:1085:
+  PCTP.QC.Tests\bin\Debug\net10.0\PhieuPresenter.session-view.source.cs:1086:                bool sessionView = _c.ActiveDeliverySessionView != null;
+  PCTP.QC.Tests\bin\Debug\net10.0\PhieuPresenter.session-view.source.cs:1087:                if (sessionView)
+  PCTP.QC.Tests\bin\Debug\net10.0\PhieuPresenter.session-view.source.cs:1088:                {
+  PCTP.QC.Tests\bin\Debug\net10.0\PhieuPresenter.session-view.source.cs:1089:                    data = PCTP.Modules.GiaoHangKhach.Services.SessionViewGridMapper.Map(data);
+  PCTP.QC.Tests\bin\Debug\net10.0\PhieuPresenter.session-view.source.cs:1090:                    _v.SetDeliverySessionViewReadOnly(true);
+  PCTP.QC.Tests\bin\Debug\net10.0\PhieuPresenter.session-view.source.cs:1091:                    _v.SetGridCaption(e.Caption ?? string.Empty);
+  PCTP.QC.Tests\bin\Debug\net10.0\PhieuPresenter.session-view.source.cs:1092:                    _v.SetDeliverySessionInfo(DescribeSession(_c.ActiveDeliverySessionView));
+  PCTP.QC.Tests\bin\Debug\net10.0\PhieuPresenter.session-view.source.cs:1199:            }
+  PCTP.QC.Tests\bin\Debug\net10.0\PhieuPresenter.session-view.source.cs:1200:        }
+  PCTP.QC.Tests\bin\Debug\net10.0\PhieuPresenter.session-view.source.cs:1201:
+> PCTP.QC.Tests\bin\Debug\net10.0\PhieuPresenter.session-view.source.cs:1202:        public void Dispose() { var v = _v; v.FormLoaded -= OnFormLoaded; v.DateChanged -= OnDateChanged; v.GioXuatChanged -= OnGioXuatChanged; v.TabChanged -= OnTabChanged; v.CapNhapKhoClicked -= OnCapNhapKho; 
+v.InPhieuClicked -= OnInPhieu; v.InGhepLotClicked -= OnInGhepLot; v.InTachLotClicked -= OnInTachLot; v.GhepLotThuCongClicked -= OnGhepLotThuCong; v.SoVongDoiHUClicked -= OnSoVongDoiHU; v.KiemTraGhepLotClicked -= OnKiemTraGhepLot; v.KiemTraMaNGClicked -= OnKiemTraMaNG; v.HoanThanhClicked -= 
+OnHoanThanh; v.LoaiPhieuChanged -= OnLoaiPhieuChanged; v.ChonLotThuCongClicked -= OnChonLotThuCong; v.XemHangThieuCaNgayClicked -= OnXemHangThieuCaNgay; v.LayLaiLotNoClicked -= OnLayLaiLotNo; v.CapNhapTTPHIEUClicked -= OnCapNhapTTPHIEU; v.NoteEdited -= OnNoteEdited; v.DeliverySessionViewRequested 
+-= OnDeliverySessionViewRequested; _c.Bus.Unsubscribe<PhieuLoadedEvent>(OnPhieuLoaded); _c.Bus.Unsubscribe<KhoUpdatedEvent>(OnKhoUpdated); _c.Bus.Unsubscribe<TinhTongCompletedEvent>(OnTinhTongCompleted); }
+  PCTP.QC.Tests\bin\Debug\net10.0\PhieuPresenter.session-view.source.cs:1203:    }
+  PCTP.QC.Tests\bin\Debug\net10.0\PhieuPresenter.session-view.source.cs:1204:}
+=== PhieuKhoService.giaodb.source.cs
+  PCTP.QC.Tests\bin\Debug\net10.0\PhieuKhoService.giaodb.source.cs:57:            if (_stockMovement == null)
+  PCTP.QC.Tests\bin\Debug\net10.0\PhieuKhoService.giaodb.source.cs:58:                throw new InvalidOperationException("Thiếu IStockMovementService để xác định SiteCode và kiểm tra phạm vi giao hàng.");
+  PCTP.QC.Tests\bin\Debug\net10.0\PhieuKhoService.giaodb.source.cs:59:
+> PCTP.QC.Tests\bin\Debug\net10.0\PhieuKhoService.giaodb.source.cs:60:            bool useGiaoDbTables = isGiaoDb && _cfg.Delivery.CoConfigGiaoDB;
+> PCTP.QC.Tests\bin\Debug\net10.0\PhieuKhoService.giaodb.source.cs:61:            if (useGiaoDbTables) isSP = false;
+  PCTP.QC.Tests\bin\Debug\net10.0\PhieuKhoService.giaodb.source.cs:62:
+> PCTP.QC.Tests\bin\Debug\net10.0\PhieuKhoService.giaodb.source.cs:63:            string deliveryKind = useGiaoDbTables ? "DB" : (isSP ? "SP" : "NORMAL");
+> PCTP.QC.Tests\bin\Debug\net10.0\PhieuKhoService.giaodb.source.cs:64:            string qrStream = useGiaoDbTables ? "DB" : "MAIN";
+  PCTP.QC.Tests\bin\Debug\net10.0\PhieuKhoService.giaodb.source.cs:65:            var session = AuthorizationGuard.DemandActionAndScope(
+  PCTP.QC.Tests\bin\Debug\net10.0\PhieuKhoService.giaodb.source.cs:66:                "SHIPPING.DISPATCH", "CONFIRM", "SITE", _stockMovement.SiteCode, _stockMovement.SiteCode);
+  PCTP.QC.Tests\bin\Debug\net10.0\PhieuKhoService.giaodb.source.cs:67:
+  PCTP.QC.Tests\bin\Debug\net10.0\PhieuKhoService.giaodb.source.cs:68:            // The production delivery path is MES-only. Legacy Usp_Qrcode_Update_Stock*,
+  PCTP.QC.Tests\bin\Debug\net10.0\PhieuKhoService.giaodb.source.cs:69:            // CapNhapKhoHTN and old STOCKTP deduction procedures are not fallback engines.
+  PCTP.QC.Tests\bin\Debug\net10.0\PhieuKhoService.giaodb.source.cs:70:            string engine = (System.Configuration.ConfigurationManager.AppSettings["PctpDeliveryConfirmEngine"] ?? "SP").Trim();
+  PCTP.QC.Tests\bin\Debug\net10.0\PhieuKhoService.giaodb.source.cs:71:            if (string.IsNullOrWhiteSpace(engine)) engine = "SP";
+  PCTP.QC.Tests\bin\Debug\net10.0\PhieuKhoService.giaodb.source.cs:72:            if (!string.Equals(engine, "SP", StringComparison.OrdinalIgnoreCase))
+  PCTP.QC.Tests\bin\Debug\net10.0\PhieuKhoService.giaodb.source.cs:79:                    ? "MES delivery confirmation returned no result."
+  PCTP.QC.Tests\bin\Debug\net10.0\PhieuKhoService.giaodb.source.cs:80:                    : (result.Message ?? "MES delivery confirmation was rejected."));
+  PCTP.QC.Tests\bin\Debug\net10.0\PhieuKhoService.giaodb.source.cs:81:
+> PCTP.QC.Tests\bin\Debug\net10.0\PhieuKhoService.giaodb.source.cs:82:            _bus.Publish(new KhoUpdatedEvent(result.CommittedQuantity, new DataTable()));
+  PCTP.QC.Tests\bin\Debug\net10.0\PhieuKhoService.giaodb.source.cs:83:        }
+  PCTP.QC.Tests\bin\Debug\net10.0\PhieuKhoService.giaodb.source.cs:84:
+  PCTP.QC.Tests\bin\Debug\net10.0\PhieuKhoService.giaodb.source.cs:85:    }
+  PCTP.QC.Tests\bin\Debug\net10.0\PhieuKhoService.giaodb.source.cs:86:}
+=== 300_MES_HandlingUnitPhase1OperationalClosure.sql
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:136:    WHILE @@FETCH_STATUS=0
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:137:    BEGIN
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:138:        SET @BackfillKey=N'M300-BACKFILL-'+CONVERT(nvarchar(20),@BackfillHu);
+> PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:139:        EXEC MES.usp_FVN_HandlingUnit_Transition
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:140:            @HandlingUnitId=@BackfillHu,@ToState='LEGACY_UNCLASSIFIED',@EventType='STATUS_CORRECTED',
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:141:            @IdempotencyKey=@BackfillKey,@ActorCode=N'M300-BACKFILL',
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:142:            @SourceDocumentType=N'M300_BACKFILL',@SourceDocumentId=@BackfillHu;
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:143:        FETCH NEXT FROM b INTO @BackfillHu;
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:213:                THROW 59743,N'Chuyển trạng thái HU không hợp lệ theo ma trận vòng đời.',1;
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:214:            DECLARE @before decimal(19,6)=(SELECT SUM(PackedQty) FROM MES.FVN_HandlingUnitContent WHERE HandlingUnitId=@HandlingUnitId);
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:215:            DECLARE @after decimal(19,6)=CASE WHEN @ToState IN('RETIRED','CONSUMED','SHIPPED','VOID') THEN 0 ELSE @before END;
+> PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:216:            EXEC sys.sp_set_session_context @key=N'FVN_HU_TRANSITION',@value=1;
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:217:            IF @from IS NULL
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:218:                INSERT MES.FVN_HandlingUnitLifecycle(HandlingUnitId,LifecycleState,StateChangedAtUtc,StateChangedBy)
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:219:                VALUES(@HandlingUnitId,@ToState,SYSUTCDATETIME(),@ActorCode);
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:220:            ELSE
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:221:                UPDATE MES.FVN_HandlingUnitLifecycle
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:222:                   SET LifecycleState=@ToState,StateChangedAtUtc=SYSUTCDATETIME(),StateChangedBy=@ActorCode
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:223:                WHERE HandlingUnitId=@HandlingUnitId;
+> PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:224:            EXEC sys.sp_set_session_context @key=N'FVN_HU_TRANSITION',@value=0;
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:225:            INSERT MES.FVN_HandlingUnitLifecycleEvent
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:226:                (HandlingUnitId,EventType,FromState,ToState,QuantityBefore,QuantityAfter,
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:227:                 OperationId,OperationLineId,SourceDocumentType,SourceDocumentId,IdempotencyKey,ActorCode)
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:228:            VALUES(@HandlingUnitId,@EventType,@from,@ToState,@before,@after,
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:234:            FROM MES.FVN_HandlingUnitLifecycle WHERE HandlingUnitId=@HandlingUnitId;
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:235:    END TRY
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:236:    BEGIN CATCH
+> PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:237:        EXEC sys.sp_set_session_context @key=N'FVN_HU_TRANSITION',@value=0;
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:238:        IF @own=1 AND XACT_STATE()<>0 ROLLBACK;
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:239:        THROW;
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:240:    END CATCH;
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:241:END;
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:245:IF OBJECT_ID(N'MES.tr_FVN_HandlingUnit_LifecycleBaseline',N'TR') IS NOT NULL
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:246:    DROP TRIGGER MES.tr_FVN_HandlingUnit_LifecycleBaseline;
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:247:GO
+> PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:248:EXEC(N'
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:249:CREATE TRIGGER MES.tr_FVN_HandlingUnit_LifecycleBaseline
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:250:ON MES.FVN_HandlingUnit
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:251:AFTER INSERT
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:252:AS
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:273:
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:274:/* Component receipt helper: bind the already-posted receipt line after the HU content is updated. */
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:275:IF OBJECT_ID(N'MES.usp_FVN_ComponentLot_SyncTemHandlingUnit',N'P') IS NULL
+> PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:276:    EXEC(N'CREATE PROCEDURE MES.usp_FVN_ComponentLot_SyncTemHandlingUnit AS RETURN 0;');
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:277:GO
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:278:ALTER PROCEDURE MES.usp_FVN_ComponentLot_SyncTemHandlingUnit
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:279:    @ComponentLotId bigint,@Quantity decimal(19,6),@Actor nvarchar(128),
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:280:    @ReceiptLineId bigint,@LabelTemplateCode nvarchar(80)=NULL,@LabelTemplateVersion nvarchar(40)=NULL
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:318:        THROW 60059,N'Số lượng nhận vượt phần còn lại của component LOT.',1;
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:319:
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:320:    DECLARE @Resource nvarchar(255)=N'FVN_TemHandlingUnit:'+@Qr;
+> PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:321:    EXEC @Lock=sys.sp_getapplock @Resource=@Resource,@LockMode='Exclusive',@LockOwner='Transaction',@LockTimeout=15000;
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:322:    IF @Lock<0 THROW 60060,N'Không khóa được component tem.',1;
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:323:
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:324:    SELECT @SourceHuId=HandlingUnitId,@SourceSite=SiteCode,@SourceStatus=HandlingUnitStatus
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:325:    FROM MES.FVN_HandlingUnit WITH(UPDLOCK,HOLDLOCK) WHERE QrPayload=@Qr;
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:339:               CASE WHEN @RemainingAfter>0 THEN @RemainingAfter ELSE @Quantity END,@Actor);
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:340:
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:341:        IF @RemainingAfter>0
+> PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:342:            EXEC MES.usp_FVN_HandlingUnit_Transition @SourceHuId,'AWAITING_RECEIPT','PRODUCTION_RELEASED',
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:343:                N'M300-CR-SOURCE-'+CONVERT(nvarchar(20),@ReceiptLineId),@Actor,
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:344:                NULL,NULL,N'COMPONENT_RECEIPT',@ReceiptLineId,0;
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:345:        ELSE
+> PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:346:            EXEC MES.usp_FVN_HandlingUnit_Transition @SourceHuId,'IN_STOCK','RECEIVED_INTO_STOCK',
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:347:                N'M300-CR-FULL-'+CONVERT(nvarchar(20),@ReceiptLineId),@Actor,
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:348:                NULL,NULL,N'COMPONENT_RECEIPT',@ReceiptLineId,0;
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:349:    END
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:350:    ELSE
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:367:        WHERE HandlingUnitId=@SourceHuId AND MaterialLotId=@MaterialLotId AND PartNo=@Part;
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:368:        IF @@ROWCOUNT<>1 THROW 60064,N'Không cập nhật được số lượng còn lại trên HU nguồn.',1;
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:369:        IF @RemainingAfter=0
+> PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:370:            EXEC MES.usp_FVN_HandlingUnit_Transition @SourceHuId,'IN_STOCK','RECEIVED_INTO_STOCK',
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:371:                N'M300-CR-FINAL-'+CONVERT(nvarchar(20),@ReceiptLineId),@Actor,
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:372:                NULL,NULL,N'COMPONENT_RECEIPT',@ReceiptLineId,0;
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:373:    END;
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:374:
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:390:        INSERT MES.FVN_HandlingUnitContent
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:391:            (HandlingUnitId,MaterialLotId,PartNo,InternalLotNo,ProductionLotCode,PackedQty,AddedBy)
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:392:        VALUES(@ReceivedHuId,@MaterialLotId,@Part,@InternalLot,NULL,@Quantity,@Actor);
+> PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:393:        EXEC MES.usp_FVN_HandlingUnit_Transition @ReceivedHuId,'IN_STOCK','RECEIVED_INTO_STOCK',
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:394:            N'M300-CR-OUTPUT-'+CONVERT(nvarchar(20),@ReceiptLineId),@Actor,
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:395:            NULL,NULL,N'COMPONENT_RECEIPT',@ReceiptLineId,0;
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:396:
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:397:        SET @PrintKey=N'M300-CR-PRINT-'+CONVERT(nvarchar(20),@ReceiptLineId);
+> PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:398:        EXEC MES.usp_FVN_HandlingUnit_LabelPrintRequest
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:399:            @QrPayload=@ReceivedQr,@PrintPurpose='ORIGINAL',@ReprintReason=NULL,
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:400:            @PreviousLabelDisposition=NULL,@ReplacesLabelPrintId=NULL,
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:401:            @LabelTemplateCode=@LabelTemplateCode,@LabelTemplateVersion=@LabelTemplateVersion,
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:402:            @CopyCount=1,@RequestedBy=@Actor,@IdempotencyKey=@PrintKey;
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:460:
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:461:    BEGIN TRY
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:462:        BEGIN TRANSACTION;
+> PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:463:        EXEC sys.sp_set_session_context @key=N'FVN_COMPONENT_RECEIPT_POST',@value=1;
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:464:
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:465:        DECLARE @ComponentLotId bigint,@MaterialLotId bigint,@PartNo nvarchar(100),
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:466:            @LotSite nvarchar(30),@IssuedQty decimal(18,3),@ReceivedQty decimal(18,3),
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:467:            @ReceiptId bigint,@ReceiptLineId bigint,@TxnId bigint,@SlotId int,@POId bigint;
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:477:                        AND QrPayload=@QrPayload AND ReceivedQty=@Quantity)
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:478:            BEGIN
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:479:                COMMIT TRANSACTION;
+> PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:480:                EXEC sys.sp_set_session_context @key=N'FVN_COMPONENT_RECEIPT_POST',@value=0;
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:481:                SELECT TOP(1) ComponentReceiptId,ComponentReceiptLineId,InventoryTransactionId,
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:482:                       ComponentLotId,MaterialLotId,ReceivedQty
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:483:                FROM MES.FVN_ComponentReceiptLine WHERE IdempotencyKey=@IdempotencyKey;
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:484:                RETURN;
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:516:               @TargetSlotId,@IdempotencyKey,@QrPayload,@ReceivedAtUtc);
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:517:        SET @ReceiptLineId=SCOPE_IDENTITY();
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:518:
+> PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:519:        EXEC dbo.usp_FVN_PCTP_PostStockMovement
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:520:            @SiteCode=@SiteCode,@PartNo=@PartNo,@MaterialLotId=@MaterialLotId,
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:521:            @MovementType='RECEIPT',@Quantity=@Quantity,@ReferenceType='COMPONENT_PO_RECEIPT',
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:522:            @IdempotencyKey=@IdempotencyKey,@ActorCode=@ReceivedBy,
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:523:            @InventoryTransactionId=@TxnId OUTPUT,@ToSlotId=@TargetSlotId,
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:541:        JOIN MES.FVN_ComponentLot c ON c.PurchaseOrderLineId=l.PurchaseOrderLineId
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:542:        WHERE c.ComponentLotId=@ComponentLotId;
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:543:
+> PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:544:        EXEC MES.usp_FVN_ComponentPo_RefreshStatus @PurchaseOrderId=@POId,@ActorCode=@ReceivedBy;
+> PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:545:        EXEC MES.usp_FVN_ComponentLot_SyncTemHandlingUnit
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:546:            @ComponentLotId=@ComponentLotId,@Quantity=@Quantity,@Actor=@ReceivedBy,
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:547:            @ReceiptLineId=@ReceiptLineId,@LabelTemplateCode=@LabelTemplateCode,
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:548:            @LabelTemplateVersion=@LabelTemplateVersion;
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:549:
+> PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:550:        EXEC sys.sp_set_session_context @key=N'FVN_COMPONENT_RECEIPT_POST',@value=0;
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:551:        COMMIT TRANSACTION;
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:552:
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:553:        SELECT @ReceiptId AS ComponentReceiptId,@ReceiptLineId AS ComponentReceiptLineId,
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:554:               @TxnId AS InventoryTransactionId,@ComponentLotId AS ComponentLotId,
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:555:               @MaterialLotId AS MaterialLotId,@Quantity AS ReceivedQty;
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:556:    END TRY
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:557:    BEGIN CATCH
+> PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:558:        EXEC sys.sp_set_session_context @key=N'FVN_COMPONENT_RECEIPT_POST',@value=0;
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:559:        IF XACT_STATE()<>0 ROLLBACK TRANSACTION;
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:560:        THROW;
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:561:    END CATCH;
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:562:END;
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:563:GO
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:564:
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:565:IF OBJECT_ID(N'MES.usp_FVN_HandlingUnitOperation_Create',N'P') IS NULL
+> PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:566:    EXEC(N'CREATE PROCEDURE MES.usp_FVN_HandlingUnitOperation_Create AS RETURN 0;');
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:567:GO
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:568:ALTER PROCEDURE MES.usp_FVN_HandlingUnitOperation_Create
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:569:    @SiteCode nvarchar(30),
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:570:    @OperationType varchar(12),
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:616:GO
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:617:
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:618:IF OBJECT_ID(N'MES.usp_FVN_HandlingUnitOperation_AddLine',N'P') IS NULL
+> PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:619:    EXEC(N'CREATE PROCEDURE MES.usp_FVN_HandlingUnitOperation_AddLine AS RETURN 0;');
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:620:GO
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:621:ALTER PROCEDURE MES.usp_FVN_HandlingUnitOperation_AddLine
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:622:    @OperationId bigint,@LineNo int,@LineRole varchar(8),@HandlingUnitId bigint,
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:623:    @MaterialLotId bigint,@PartNo nvarchar(100),@Quantity decimal(19,6),@ActorCode nvarchar(128)
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:681:GO
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:682:
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:683:IF OBJECT_ID(N'MES.usp_FVN_HandlingUnitOperation_CreateOutput',N'P') IS NULL
+> PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:684:    EXEC(N'CREATE PROCEDURE MES.usp_FVN_HandlingUnitOperation_CreateOutput AS RETURN 0;');
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:685:GO
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:686:ALTER PROCEDURE MES.usp_FVN_HandlingUnitOperation_CreateOutput
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:687:    @OperationId bigint,@LineNo int,@MaterialLotId bigint,@Quantity decimal(19,6),
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:688:    @ActorCode nvarchar(128),@LabelTemplateCode nvarchar(80),@LabelTemplateVersion nvarchar(40),
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:769:            (OperationId,[LineNo],LineRole,HandlingUnitId,MaterialLotId,PartNo,Quantity,AddedBy)
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:770:        VALUES(@OperationId,@LineNo,'OUTPUT',@HandlingUnitId,@MaterialLotId,@Part,@Quantity,@ActorCode);
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:771:        SET @PrintKey=N'M300-HU-ORIGINAL-'+CONVERT(nvarchar(20),@OperationId)+N'-'+CONVERT(nvarchar(12),@LineNo);
+> PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:772:        EXEC MES.usp_FVN_HandlingUnit_LabelPrintRequest
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:773:            @QrPayload=@QrPayload,@PrintPurpose='ORIGINAL',
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:774:            @LabelTemplateCode=@LabelTemplateCode,@LabelTemplateVersion=@LabelTemplateVersion,
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:775:            @CopyCount=1,@RequestedBy=@ActorCode,@IdempotencyKey=@PrintKey;
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:776:        COMMIT;
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:785:GO
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:786:
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:787:IF OBJECT_ID(N'MES.usp_FVN_HandlingUnitOperation_Cancel',N'P') IS NULL
+> PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:788:    EXEC(N'CREATE PROCEDURE MES.usp_FVN_HandlingUnitOperation_Cancel AS RETURN 0;');
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:789:GO
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:790:ALTER PROCEDURE MES.usp_FVN_HandlingUnitOperation_Cancel
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:791:    @OperationId bigint,@ActorCode nvarchar(128),@CancelReason nvarchar(400)
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:792:AS
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:822:            IF @Life='CREATED'
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:823:            BEGIN
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:824:                SET @Key=N'M300-HU-CANCEL-'+CONVERT(nvarchar(20),@OperationId)+N'-'+CONVERT(nvarchar(20),@Hu);
+> PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:825:                EXEC MES.usp_FVN_HandlingUnit_Transition
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:826:                    @HandlingUnitId=@Hu,@ToState='VOID',@EventType='VOIDED',
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:827:                    @IdempotencyKey=@Key,@ActorCode=@ActorCode,@OperationId=@OperationId,
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:828:                    @SourceDocumentType=N'HU_OPERATION_CANCEL',@SourceDocumentId=@OperationId,@ReturnResult=0;
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:829:            END
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:843:        FETCH NEXT FROM pc INTO @PrintId;
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:844:        WHILE @@FETCH_STATUS=0
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:845:        BEGIN
+> PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:846:            EXEC MES.usp_FVN_HandlingUnit_LabelPrintComplete
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:847:                @LabelPrintId=@PrintId,@PrintStatus='CANCELLED';
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:848:            FETCH NEXT FROM pc INTO @PrintId;
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:849:        END;
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:850:        CLOSE pc; DEALLOCATE pc;
+> PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:851:        EXEC sys.sp_set_session_context @key=N'FVN_HU_OPERATION_CANCEL',@value=1;
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:852:        UPDATE MES.FVN_HandlingUnitOperation
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:853:           SET OperationStatus='CANCELLED',CancelledBy=@ActorCode,CancelledAtUtc=SYSUTCDATETIME(),CancelReason=@CancelReason
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:854:        WHERE OperationId=@OperationId AND OperationStatus='DRAFT';
+> PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:855:        EXEC sys.sp_set_session_context @key=N'FVN_HU_OPERATION_CANCEL',@value=0;
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:856:        IF @@ROWCOUNT<>1 THROW 60044,N'Chứng từ đã thay đổi đồng thời; không thể hủy.',1;
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:857:        COMMIT;
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:858:        SELECT OperationId,OperationStatus,CancelledBy,CancelledAtUtc,CancelReason
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:859:        FROM MES.FVN_HandlingUnitOperation WHERE OperationId=@OperationId;
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:860:    END TRY
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:861:    BEGIN CATCH
+> PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:862:        EXEC sys.sp_set_session_context @key=N'FVN_HU_OPERATION_CANCEL',@value=0;
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:863:        IF CURSOR_STATUS('local','c')>=0 CLOSE c;
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:864:        IF CURSOR_STATUS('local','c')>-3 DEALLOCATE c;
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:865:        IF CURSOR_STATUS('local','pc')>=0 CLOSE pc;
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:866:        IF CURSOR_STATUS('local','pc')>-3 DEALLOCATE pc;
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:874:IF OBJECT_ID(N'MES.tr_FVN_HUOperation_CommandGuard',N'TR') IS NOT NULL
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:875:    DROP TRIGGER MES.tr_FVN_HUOperation_CommandGuard;
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:876:GO
+> PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:877:EXEC(N'
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:878:CREATE TRIGGER MES.tr_FVN_HUOperation_CommandGuard
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:879:ON MES.FVN_HandlingUnitOperation
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:880:AFTER UPDATE,DELETE
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:881:AS
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:942:IF OBJECT_ID(N'MES.tr_FVN_ComponentReceiptLine_HULifecycle',N'TR') IS NOT NULL
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:943:    DROP TRIGGER MES.tr_FVN_ComponentReceiptLine_HULifecycle;
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:944:GO
+> PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:945:EXEC(N'
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:946:CREATE TRIGGER MES.tr_FVN_ComponentReceiptLine_HULifecycle
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:947:ON MES.FVN_ComponentReceiptLine
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:948:AFTER INSERT,UPDATE
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:949:AS
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:988:GO
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:989:
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:990:IF OBJECT_ID(N'MES.tr_FVN_ComponentReceiptHUAllocation_AppendOnly',N'TR') IS NULL
+> PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:991:    EXEC(N'CREATE TRIGGER MES.tr_FVN_ComponentReceiptHUAllocation_AppendOnly
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:992:    ON MES.FVN_ComponentReceiptHandlingUnitAllocation
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:993:    AFTER UPDATE,DELETE
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:994:    AS
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:995:    BEGIN
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1004:IF OBJECT_ID(N'MES.tr_FVN_HandlingUnitMaterialEvent_Lifecycle',N'TR') IS NOT NULL
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1005:    DROP TRIGGER MES.tr_FVN_HandlingUnitMaterialEvent_Lifecycle;
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1006:GO
+> PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1007:EXEC(N'
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1008:CREATE TRIGGER MES.tr_FVN_HandlingUnitMaterialEvent_Lifecycle
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1009:ON MES.FVN_HandlingUnitMaterialEvent
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1010:AFTER INSERT
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1011:AS
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1081:            IF @Life=''IN_STOCK''
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1082:            BEGIN
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1083:                SET @Key=N''M300-ISSUE-''+CONVERT(nvarchar(20),@Event);
+> PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1084:                EXEC MES.usp_FVN_HandlingUnit_Transition @Hu,''RESERVED'',''RESERVED'',@Key,@Actor,
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1085:                    NULL,NULL,N''HU_MATERIAL_EVENT'',@Event,0;
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1086:            END
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1087:            ELSE IF @Life=''LEGACY_UNCLASSIFIED''
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1088:            BEGIN
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1089:                SET @Key=N''M300-ISSUE-''+CONVERT(nvarchar(20),@Event);
+> PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1090:                EXEC MES.usp_FVN_HandlingUnit_Transition @Hu,''RESERVED'',''STATUS_CORRECTED'',@Key,@Actor,
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1091:                    NULL,NULL,N''HU_MATERIAL_EVENT'',@Event,0;
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1092:            END
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1093:            ELSE IF ISNULL(@Life,'''')<>''RESERVED''
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1094:                THROW 60062,N''Chỉ HU IN_STOCK hoặc RESERVED mới được xuất vào WIP.'',1;
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1098:            IF @Life=''RESERVED''
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1099:            BEGIN
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1100:                SET @Key=N''M300-NG-''+CONVERT(nvarchar(20),@Event);
+> PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1101:                EXEC MES.usp_FVN_HandlingUnit_Transition @Hu,''HOLD'',''HOLD'',@Key,@Actor,
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1102:                    NULL,NULL,N''HU_MATERIAL_EVENT'',@Event,0;
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1103:            END
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1104:            ELSE IF @Life=''LEGACY_UNCLASSIFIED''
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1105:            BEGIN
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1106:                SET @Key=N''M300-NG-''+CONVERT(nvarchar(20),@Event);
+> PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1107:                EXEC MES.usp_FVN_HandlingUnit_Transition @Hu,''HOLD'',''STATUS_CORRECTED'',@Key,@Actor,
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1108:                    NULL,NULL,N''HU_MATERIAL_EVENT'',@Event,0;
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1109:            END
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1110:            ELSE IF ISNULL(@Life,'''')<>''HOLD''
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1111:                THROW 60066,N''HU phải RESERVED trước khi chuyển trả NG vào HOLD.'',1;
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1115:            IF @Life=''RESERVED''
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1116:            BEGIN
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1117:                SET @Key=N''M300-CONSUME-''+CONVERT(nvarchar(20),@Event);
+> PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1118:                EXEC MES.usp_FVN_HandlingUnit_Transition @Hu,''CONSUMED'',''ISSUED_TO_PRODUCTION'',@Key,@Actor,
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1119:                    NULL,NULL,N''HU_MATERIAL_EVENT'',@Event,0;
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1120:            END
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1121:            ELSE IF @Life=''LEGACY_UNCLASSIFIED''
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1122:            BEGIN
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1123:                SET @Key=N''M300-CONSUME-''+CONVERT(nvarchar(20),@Event);
+> PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1124:                EXEC MES.usp_FVN_HandlingUnit_Transition @Hu,''CONSUMED'',''STATUS_CORRECTED'',@Key,@Actor,
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1125:                    NULL,NULL,N''HU_MATERIAL_EVENT'',@Event,0;
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1126:            END
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1127:            ELSE IF ISNULL(@Life,'''')<>''CONSUMED''
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1128:                THROW 60063,N''HU phải RESERVED trước khi tiêu hao; cần phân loại WIP lịch sử trước.'',1;
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1137:IF OBJECT_ID(N'MES.tr_FVN_DeliveryAllocation_HULifecycle',N'TR') IS NOT NULL
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1138:    DROP TRIGGER MES.tr_FVN_DeliveryAllocation_HULifecycle;
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1139:GO
+> PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1140:EXEC(N'
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1141:CREATE TRIGGER MES.tr_FVN_DeliveryAllocation_HULifecycle
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1142:ON MES.FVN_DeliveryAllocation
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1143:AFTER INSERT,UPDATE
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1144:AS
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1207:        WHERE HandlingUnitId=@Hu;
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1208:        SET @Key=N''M300-SHIP-''+CONVERT(nvarchar(20),@Scan)+N''-''+CONVERT(nvarchar(20),@Hu);
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1209:        IF @Life IN(''IN_STOCK'',''RESERVED'')
+> PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1210:            EXEC MES.usp_FVN_HandlingUnit_Transition @Hu,''SHIPPED'',''SHIPPED'',@Key,@Actor,
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1211:                NULL,NULL,N''DELIVERY_SCAN'',@Scan,0;
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1212:        ELSE IF @Life=''LEGACY_UNCLASSIFIED''
+> PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1213:            EXEC MES.usp_FVN_HandlingUnit_Transition @Hu,''SHIPPED'',''STATUS_CORRECTED'',@Key,@Actor,
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1214:                NULL,NULL,N''DELIVERY_SCAN'',@Scan,0;
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1215:        ELSE IF ISNULL(@Life,'''')<>''SHIPPED''
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1216:            THROW 60070,N''Chỉ HU IN_STOCK/RESERVED mới được xuất hàng; HU chưa phân loại phải được đối soát.'',1;
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1217:        FETCH NEXT FROM c INTO @Scan,@Hu,@Actor;
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1265:            RETURN;
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1266:        END;
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1267:
+> PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1268:        EXEC MES.usp_FVN_Delivery_Preflight
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1269:            @DeliverySessionId=@DeliverySessionId,
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1270:            @CanConfirm=@CanConfirm OUTPUT,
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1271:            @EmitDetails=0,
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1272:            @AllowPartial=@AllowPartial;
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1273:        IF ISNULL(@CanConfirm,0)=0
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1274:            THROW 58442,N'Delivery preflight failed. Read preflight issues before confirming.',1;
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1275:
+> PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1276:        EXEC sys.sp_set_session_context @key=N'FVN_HU_DELIVERY_CONFIRM',@value=1;
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1277:        DECLARE AllocationCursor CURSOR LOCAL FAST_FORWARD FOR
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1278:            SELECT DeliveryAllocationId,DeliverySessionLineId,SiteCode,PartNo,
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1279:                   MaterialLotId,LocationNo,StockState,AllocatedQty
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1280:            FROM MES.FVN_DeliveryAllocation WITH(UPDLOCK,HOLDLOCK)
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1296:            SET @IdempotencyKey=N'DELIVERY:'+CONVERT(nvarchar(36),@DeliverySessionId)
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1297:                                +N':ALLOC:'+CONVERT(nvarchar(20),@AllocationId);
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1298:            SET @TxnId=NULL;
+> PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1299:            EXEC dbo.usp_FVN_PCTP_PostStockMovementByLocation
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1300:                @SiteCode=@SiteCode,@PartNo=@PartNo,@MaterialLotId=@LotId,
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1301:                @MovementType='ISSUE',@Quantity=@Qty,@ReferenceType='DELIVERY',
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1302:                @IdempotencyKey=@IdempotencyKey,@ActorCode=@ConfirmedBy,
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1303:                @InventoryTransactionId=@TxnId OUTPUT,@FromLocationNo=@LocationNo,
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1338:                                  WHERE a.DeliveryScanId=s.DeliveryScanId AND a.AllocationStatus='CANCELLED')))
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1339:        )
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1340:            THROW 60074,N'Xác nhận giao hàng chưa phân bổ đủ toàn bộ số lượng của HU.',1;
+> PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1341:        EXEC sys.sp_set_session_context @key=N'FVN_HU_DELIVERY_CONFIRM',@value=0;
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1342:
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1343:        UPDATE s
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1344:           SET ShippedQty=s.ShippedQty+x.PostedQty,
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1345:               LineStatus=CASE WHEN s.ShippedQty+x.PostedQty>=s.RequiredQty THEN 'SHIPPED' ELSE 'PARTIAL' END
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1379:        ORDER BY DeliveryAllocationId;
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1380:    END TRY
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1381:    BEGIN CATCH
+> PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1382:        EXEC sys.sp_set_session_context @key=N'FVN_HU_DELIVERY_CONFIRM',@value=0;
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1383:        IF CURSOR_STATUS('local','AllocationCursor')>=0 CLOSE AllocationCursor;
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1384:        IF CURSOR_STATUS('local','AllocationCursor')>-3 DEALLOCATE AllocationCursor;
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1385:        IF XACT_STATE()<>0 ROLLBACK TRANSACTION;
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1386:        THROW;
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1473:IF OBJECT_ID(N'MES.tr_FVN_ProductionOutputReceipt_HULifecycle',N'TR') IS NOT NULL
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1474:    DROP TRIGGER MES.tr_FVN_ProductionOutputReceipt_HULifecycle;
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1475:GO
+> PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1476:EXEC(N'
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1477:CREATE TRIGGER MES.tr_FVN_ProductionOutputReceipt_HULifecycle
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1478:ON MES.FVN_ProductionOutputReceipt
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1479:AFTER INSERT,UPDATE
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1480:AS
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1525:        IF @Life IS NULL
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1526:        BEGIN
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1527:            SET @Key=N''M300-FG-''+CONVERT(nvarchar(20),@Receipt)+N''-BASE'';
+> PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1528:            EXEC MES.usp_FVN_HandlingUnit_Transition @Hu,''AWAITING_RECEIPT'',''HU_CREATED'',@Key,@Actor,
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1529:                NULL,NULL,N''FG_RECEIPT'',@Receipt,0;
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1530:            SET @Life=''AWAITING_RECEIPT'';
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1531:        END
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1532:        IF @Life=''LEGACY_UNCLASSIFIED''
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1533:        BEGIN
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1534:            SET @Key=N''M300-FG-''+CONVERT(nvarchar(20),@Receipt)+N''-CLASSIFY'';
+> PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1535:            EXEC MES.usp_FVN_HandlingUnit_Transition @Hu,''IN_STOCK'',''STATUS_CORRECTED'',@Key,@Actor,
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1536:                NULL,NULL,N''FG_RECEIPT'',@Receipt,0;
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1537:        END
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1538:        ELSE IF @Life IN(''AWAITING_RECEIPT'',''CREATED'',''IN_STOCK'')
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1539:        BEGIN
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1540:            SET @Key=N''M300-FG-''+CONVERT(nvarchar(20),@Receipt)+N''-POSTED'';
+> PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1541:            EXEC MES.usp_FVN_HandlingUnit_Transition @Hu,''IN_STOCK'',''RECEIVED_INTO_STOCK'',@Key,@Actor,
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1542:                NULL,NULL,N''FG_RECEIPT'',@Receipt,0;
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1543:        END
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1544:        ELSE IF ISNULL(@Life,'''')<>''LEGACY_UNCLASSIFIED''
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1545:            THROW 60056,N''Không thể nhập FG vào HU đã RESERVED/CONSUMED/SHIPPED/VOID/RETIRED/HOLD.'',1;
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1553:IF OBJECT_ID(N'MES.tr_FVN_ComponentNgReturnLine_HULifecycle',N'TR') IS NOT NULL
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1554:    DROP TRIGGER MES.tr_FVN_ComponentNgReturnLine_HULifecycle;
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1555:GO
+> PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1556:EXEC(N'
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1557:CREATE TRIGGER MES.tr_FVN_ComponentNgReturnLine_HULifecycle
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1558:ON MES.FVN_ComponentNgReturnLine
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1559:AFTER UPDATE
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1560:AS
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1576:        WHERE HandlingUnitId=@Hu;
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1577:        SET @Key=N''M300-NG-DISP-''+CONVERT(nvarchar(20),@Line)+N''-''+@Disposition;
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1578:        IF @Disposition=''RELEASE'' AND @Life=''HOLD''
+> PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1579:            EXEC MES.usp_FVN_HandlingUnit_Transition @Hu,''IN_STOCK'',''RELEASED_FROM_HOLD'',@Key,@Actor,
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1580:                NULL,NULL,N''COMPONENT_NG_RETURN_LINE'',@Line,0;
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1581:        ELSE IF @Disposition IN(''SCRAP'',''RETURN_SUPPLIER'') AND @Life=''HOLD''
+> PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1582:            EXEC MES.usp_FVN_HandlingUnit_Transition @Hu,''VOID'',''VOIDED'',@Key,@Actor,
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1583:                NULL,NULL,N''COMPONENT_NG_RETURN_LINE'',@Line,0;
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1584:        ELSE IF ISNULL(@Life,'''') NOT IN(''IN_STOCK'',''VOID'')
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1585:            THROW 60065,N''HU NG phải ở HOLD trước khi xử lý disposition; cần đối soát lifecycle.'',1;
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1586:        FETCH NEXT FROM c INTO @Line,@Hu,@Disposition,@Actor;
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1630:
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1631:/* Common reconciliation: component and FG cartons are both grouped by canonical Site+Part+MaterialLot. */
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1632:IF OBJECT_ID(N'MES.vw_FVN_HandlingUnitInventoryReconciliation',N'V') IS NULL
+> PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1633:    EXEC(N'CREATE VIEW MES.vw_FVN_HandlingUnitInventoryReconciliation AS SELECT 1 AS X;');
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1634:GO
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1635:ALTER VIEW MES.vw_FVN_HandlingUnitInventoryReconciliation
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1636:AS
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1637:WITH hu AS
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1671:GO
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1672:
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1673:IF OBJECT_ID(N'MES.vw_FVN_HandlingUnitPhase1Readiness',N'V') IS NULL
+> PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1674:    EXEC(N'CREATE VIEW MES.vw_FVN_HandlingUnitPhase1Readiness AS SELECT 1 AS X;');
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1675:GO
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1676:ALTER VIEW MES.vw_FVN_HandlingUnitPhase1Readiness
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1677:AS
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1678:SELECT c.PhaseStatus,c.CutoverAtUtc,c.CutoverBy,c.Notes,
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1783:GO
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1784:
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1785:IF OBJECT_ID(N'MES.usp_FVN_HandlingUnit_Phase1Activate',N'P') IS NULL
+> PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1786:    EXEC(N'CREATE PROCEDURE MES.usp_FVN_HandlingUnit_Phase1Activate AS RETURN 0;');
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1787:GO
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1788:ALTER PROCEDURE MES.usp_FVN_HandlingUnit_Phase1Activate
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1789:    @ActorCode nvarchar(128),@Notes nvarchar(400)=NULL
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1790:AS
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1935:                  JOIN MES.FVN_DeliveryScan s ON s.DeliveryScanId=a.DeliveryScanId
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1936:                  WHERE s.HandlingUnitId IS NOT NULL AND a.AllocationStatus='ALLOCATED')
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1937:            THROW 60089,N'Còn dòng phân bổ giao hàng HU ở trạng thái ALLOCATED; hoàn tất hoặc hủy phiên giao trước cutover.',1;
+> PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1938:        EXEC MES.usp_FVN_HandlingUnit_SetLegacyTransformMode @Mode='BLOCK',@ActorCode=@ActorCode;
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1939:        IF NOT EXISTS(SELECT 1 FROM MES.FVN_HandlingUnitFeatureFlag WHERE FlagCode='LEGACY_HU_TRANSFORM_MODE' AND FlagValue='BLOCK')
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1940:            THROW 60095,N'Không khóa được legacy transform mode ở BLOCK; không kích hoạt Phase 1.',1;
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1941:        UPDATE MES.FVN_HandlingUnitPhase1Control
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1942:           SET PhaseStatus='ACTIVE',CutoverAtUtc=SYSUTCDATETIME(),CutoverBy=@ActorCode,
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1956:   It deliberately does not fabricate a receipt-line/allocation row. New receipts must use
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1957:   usp_FVN_ComponentLot_SyncTemHandlingUnit with the real ComponentReceiptLineId. */
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1958:IF OBJECT_ID(N'MES.usp_FVN_ComponentLot_BackfillLegacyTemHandlingUnit',N'P') IS NULL
+> PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1959:    EXEC(N'CREATE PROCEDURE MES.usp_FVN_ComponentLot_BackfillLegacyTemHandlingUnit AS RETURN 0;');
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1960:GO
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1961:ALTER PROCEDURE MES.usp_FVN_ComponentLot_BackfillLegacyTemHandlingUnit
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1962:    @ComponentLotId bigint,
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:1963:    @Actor nvarchar(128)
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:2004:        THROW 60079,N'Tồn LOT hiện tại thấp hơn tổng số lượng tem đã nhận; cần đối soát thủ công trước backfill.',1;
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:2005:
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:2006:    DECLARE @Resource nvarchar(255)=N'FVN_LegacyTemBackfill:'+@Qr;
+> PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:2007:    EXEC @Lock=sys.sp_getapplock @Resource=@Resource,@LockMode='Exclusive',@LockOwner='Transaction',@LockTimeout=15000;
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:2008:    IF @Lock<0 THROW 60076,N'Không khóa được QR tem cũ để backfill.',1;
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:2009:
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:2010:    SELECT @HuId=HandlingUnitId,@HuSite=SiteCode,@HuStatus=HandlingUnitStatus
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:2011:    FROM MES.FVN_HandlingUnit WITH(UPDLOCK,HOLDLOCK) WHERE QrPayload=@Qr;
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:2037:        (HandlingUnitId,MaterialLotId,PartNo,InternalLotNo,ProductionLotCode,PackedQty,AddedBy)
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:2038:    VALUES(@HuId,@MaterialLotId,@Part,@InternalLot,NULL,@Qty,@Actor);
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:2039:
+> PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:2040:    EXEC MES.usp_FVN_HandlingUnit_Transition
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:2041:        @HandlingUnitId=@HuId,@ToState='IN_STOCK',@EventType='RECEIVED_INTO_STOCK',
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:2042:        @IdempotencyKey=N'M300-LEGACY-TEM-'+CONVERT(nvarchar(20),@ComponentLotId),
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:2043:        @ActorCode=@Actor,@SourceDocumentType=N'LEGACY_COMPONENT_TEM',
+  PCTP.QC.Tests\bin\Debug\net10.0\300_MES_HandlingUnitPhase1OperationalClosure.sql:2044:        @SourceDocumentId=@ComponentLotId,@ReturnResult=0;
+
+

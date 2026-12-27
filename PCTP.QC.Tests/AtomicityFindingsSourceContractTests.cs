@@ -128,8 +128,8 @@ public sealed class AtomicityFindingsSourceContractTests
         var body = Method(source, "public void DeleteCascade(int rackId)");
 
         var scope = body.IndexOf("InTransaction(", StringComparison.Ordinal);
-        var slot = body.IndexOf("DELETE FROM Slot", StringComparison.Ordinal);
-        var rack = body.IndexOf("DELETE FROM Rack", StringComparison.Ordinal);
+        var slot = body.IndexOf("DELETE FROM dbo.FVN_Slot", StringComparison.Ordinal);
+        var rack = body.IndexOf("DELETE FROM dbo.FVN_Rack", StringComparison.Ordinal);
         Assert.True(scope >= 0, "DeleteCascade must use InTransaction.");
         Assert.True(slot > scope && rack > slot, "Both DELETEs must be inside the scope, Slot before Rack.");
     }
@@ -183,7 +183,10 @@ public sealed class AtomicityFindingsSourceContractTests
         Assert.Contains("dt.Rows.Count != 1", Method(stock, "public StockItem GetByLot("), StringComparison.Ordinal);
         Assert.Contains("dt.Rows.Count != 1", Method(stock, "public int GetSlConLai("), StringComparison.Ordinal);
         Assert.Contains("dt.Rows.Count != 1", Method(stock, "public int GetSlDaNhap("), StringComparison.Ordinal);
-        Assert.Contains("affected != 1", Method(stock, "public void UpdateStockTp("), StringComparison.Ordinal);
+        var update = Method(stock, "public void UpdateStockTp(");
+        Assert.Contains("res.Rows.Count != 1", update, StringComparison.Ordinal);
+        Assert.Contains("ToInt(res.Rows[0][\"RowsAffected\"]) != 1", update, StringComparison.Ordinal);
+        Assert.Contains("throw new InvalidOperationException", update, StringComparison.Ordinal);
         Assert.Contains("result.ContainsKey(lot)", Method(stock, "public Dictionary<string, int> GetSlConLaiBatch("), StringComparison.Ordinal);
 
         var export = ReadSource("StockExportRepository.source.cs");
