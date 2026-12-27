@@ -66,7 +66,7 @@ public sealed class TachLotPrintContractTests
 
         Assert.Contains("\"menuTachLot\"", menu, StringComparison.Ordinal);
         Assert.Contains("[\"menuTachLot\"] = \"HU.FG.SPLIT\"", menu, StringComparison.Ordinal);
-        Assert.Contains("new FormTachLotGiaoHang()", menu, StringComparison.Ordinal);
+        Assert.Contains("new FormTachLotGiaoHang(true)", menu, StringComparison.Ordinal);
         Assert.Contains("new FormTachLotGiaoHang()", dialog, StringComparison.Ordinal);
         Assert.Contains("PhieuActionBarAction.InTachLot", actionBar, StringComparison.Ordinal);
         Assert.DoesNotContain("UF_TACHLOT()", menu + dialog, StringComparison.Ordinal);

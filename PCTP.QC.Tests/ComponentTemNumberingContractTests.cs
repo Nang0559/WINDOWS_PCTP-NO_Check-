@@ -88,7 +88,8 @@ namespace PCTP.QC.Tests
             Assert.Contains("g.Status='OPEN'", Source("235_MES_ComponentCombineHoldGuard.sql"));
 
             string form = Source("FormXuatLinhKienSanXuat.source.cs");
-            Assert.Contains("Txt(carton, \"OpenCombineNo\").Length > 0", form);
+            Assert.Contains("candidate.Table.Columns.Contains(\"PartFreeQty\")", form);
+            Assert.Contains("Dec(candidate, \"PartFreeQty\") <= 0M", form);
         }
     }
 }

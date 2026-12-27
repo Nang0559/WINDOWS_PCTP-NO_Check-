@@ -60,7 +60,8 @@ public sealed class IfsMapCenterContractTests
         Assert.Contains("public static string Current", cs);
         Assert.Contains("public static string Resolve", cs);
         // still fail-closed when neither config nor session gives a Site
-        Assert.Contains("throw new InvalidOperationException", cs);
+        Assert.Contains("throw new SiteNotSelectedException", cs);
+        Assert.Contains("ActiveSiteStore.Resolve(\"SITE_CONTEXT\")", cs);
     }
 
     [Fact]

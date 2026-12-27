@@ -281,7 +281,7 @@ public sealed class DeliveryStockPartThreeLayerTests
         Assert.Contains("KiemTraCustomerPartOrderQuantity(string customerPartNo", repository);
         Assert.Contains("KiemTraCustomerPartFccQuantity(string customerPartNo", repository);
         Assert.Contains("SUM(ISNULL(SLTEMFCC, 0)) AS Qty", repository);
-        Assert.Contains("KiemTraCustomerPartFccQuantity(partNo, pendingFcc.SlTemFCC, DocQRTable, TmpTable)", scan);
+        Assert.Contains("_repo.KiemTraCustomerPartFccQuantity(partNo, pendingFcc.SlTemFCC, _cfg.Delivery.DocQRTable, TmpTable)", scan);
         Assert.Contains("KiemTraCustomerPartFccQuantity(partNo, pendingFcc.SlTemFCC", scan);
         Assert.Contains("NO_SALES_PART", repository);
         Assert.Contains("CATALOG_AMBIGUOUS", repository);
@@ -320,7 +320,7 @@ public sealed class DeliveryStockPartThreeLayerTests
 
         string repo = Read("DocQRRepository.source.cs");
         string scan = Read("DocQRScanEngine.source.cs");
-        Assert.Contains("if (!string.Equals(ifsStatus, \"MATCH\", StringComparison.OrdinalIgnoreCase))", scan);
+        Assert.Contains("if (!string.Equals(partCheckStatus, \"MATCH\", StringComparison.OrdinalIgnoreCase))", scan);
         Assert.Contains("case \"MATCH_CONVERSION\":", scan);
     }
 

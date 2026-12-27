@@ -71,7 +71,8 @@ namespace PCTP.QC.Tests
             Assert.Contains("_handoverButton.Text = handedOver ?", form);
             Assert.Contains("ApplyDistributionState", execution);
             Assert.Contains("GoToFinalOutputStep", execution);
-            Assert.Contains("GetLatestFinalOutputExecution", execution);
+            Assert.Contains("GetContext(_operationExecutionId)", form);
+            Assert.Contains("LoadExistingDistribution();", form);
             Assert.Contains("LoadExistingDistribution", form);
             Assert.Contains("THỬ LẠI / IN LẠI PHIẾU", form);
         }

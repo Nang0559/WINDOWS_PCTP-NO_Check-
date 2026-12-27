@@ -88,7 +88,10 @@ public sealed class ComponentPoTemListMigration324Tests
         Assert.Contains("bool allowLegacyUnknown = rows.Where(x => x.Item3).All(x => x.Item4)", hu, StringComparison.Ordinal);
         Assert.Contains("disposition = SelectPreviousLabelDisposition(owner, allowLegacyUnknown)", hu, StringComparison.Ordinal);
         string po = Read("ComponentPoStatus.source.cs");
-        Assert.Contains("'LEGACY_PRINTED'", po, StringComparison.Ordinal);
-        Assert.Contains("FVN_ComponentLotLabelHistory x", po, StringComparison.Ordinal);
+        // A missing journal row is not proof that an old label was printed; keep it in the unprinted/unknown bucket.
+        Assert.Contains("SUM(CASE WHEN p.PrintStatus='PRINTED' THEN 0 ELSE 1 END) AS UnprintedHuCount", po, StringComparison.Ordinal);
+        Assert.Contains("LEFT JOIN MES.FVN_HandlingUnitLabelPrint hp", po, StringComparison.Ordinal);
+        Assert.DoesNotContain("'LEGACY_PRINTED'", po, StringComparison.Ordinal);
+        Assert.DoesNotContain("FVN_ComponentLotLabelHistory", po, StringComparison.Ordinal);
     }
 }
