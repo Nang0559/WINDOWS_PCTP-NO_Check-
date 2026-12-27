@@ -399,7 +399,7 @@ namespace PCTP.Modules.KhoCore.Application.Services
                             + request.Quantity + " thành phẩm. Công đoạn cuối phải ghi nhận thành phẩm vào 30-WIP trước.");
                 }
 
-                if (isNormalReceive && _receiving != null)
+                if (isNormalReceive && !isQuarantineReceive && _receiving != null)
                 {
                     if (string.IsNullOrWhiteSpace(request.LotNo))
                         return StockMovementResult.Fail("LotNo không được rỗng khi nhập thành phẩm.");
