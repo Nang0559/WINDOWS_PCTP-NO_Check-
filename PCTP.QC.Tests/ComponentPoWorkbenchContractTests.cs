@@ -96,7 +96,9 @@ public sealed class ComponentPoWorkbenchContractTests
         Assert.Contains("TargetSlotDisplay|Kho / Khu vực / Slot nhận|300", form, StringComparison.Ordinal);
         Assert.Contains("new FormComponentHuLabelReprint(new[]{_site},qr.Trim())", form, StringComparison.Ordinal);
         Assert.Contains("new FormTachTemLinhKien(service,_site,qr)", form, StringComparison.Ordinal);
-        Assert.Contains("MES.usp_FVN_ComponentHU_Merge", form, StringComparison.Ordinal);
+        Assert.Contains("HandlingUnitOperationService.ValidateComponentMergeSelection", form, StringComparison.Ordinal);
+        Assert.Contains("HandlingUnitOperationService.DraftMerge(", form, StringComparison.Ordinal);
+        Assert.Contains("ComponentTemLabelPrinter.PrintAndPostDraft", form, StringComparison.Ordinal);
         Assert.Contains("GHÉP THÙNG VỚI LOT KHÁC (FIFO)", form, StringComparison.Ordinal);
         Assert.Contains("IN BỘ TEM HU GỬI NHÀ CUNG CẤP (16 TEM/A4)", form, StringComparison.Ordinal);
         Assert.Contains("PlannedHuQr", form, StringComparison.Ordinal);
@@ -205,7 +207,8 @@ public sealed class ComponentPoWorkbenchContractTests
         Assert.Contains("HuOrigins", service, StringComparison.Ordinal);
         Assert.Contains("DataSet ListHuLifecycle(long purchaseOrderId)", service, StringComparison.Ordinal);
         Assert.Contains("SupplierOriginalQr", lifecycleForm, StringComparison.Ordinal);
-        Assert.Contains("SupplierOriginalQrList", lifecycleForm, StringComparison.Ordinal);
+        Assert.Contains("SupplierOriginalQr", lifecycleForm, StringComparison.Ordinal);
+        Assert.Contains("CurrentQrPayload", lifecycleForm, StringComparison.Ordinal);
         Assert.Contains("_huOrigins = data.Tables[2]", lifecycleForm, StringComparison.Ordinal);
         Assert.Contains("rootQrs", lifecycleForm, StringComparison.Ordinal);
         Assert.Contains("ParentQr", lifecycleForm, StringComparison.Ordinal);
@@ -349,7 +352,7 @@ public sealed class ComponentPoWorkbenchContractTests
     {
         string form = Read("FormKiemKeHangVeScan.source.cs");
         Assert.Contains("Chọn đúng đợt giao cho dòng PO của QR đang quét", form, StringComparison.Ordinal);
-        Assert.Contains("không chọn lịch khác mã hàng", form, StringComparison.Ordinal);
+        Assert.Contains("Không chọn lịch khác mã hàng", form, StringComparison.Ordinal);
         Assert.Contains("DeliveryScheduleId = _pendingDeliveryScheduleId", form, StringComparison.Ordinal);
         Assert.Contains("PO chưa có lịch giao nhiều đợt", form, StringComparison.Ordinal);
 
