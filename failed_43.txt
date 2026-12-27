@@ -1,0 +1,49 @@
+﻿PCTP.QC.Tests.AiForecastMigration342Tests.Firm_plan_bom_demand_is_separate_from_historical_consumption :: Assert.Contains() Failure: Sub-string not found
+PCTP.QC.Tests.AtomicityFindingsSourceContractTests.F5_DeleteCascade_DeletesSlotThenRackInsideOneScope :: Both DELETEs must be inside the scope, Slot before Rack.
+PCTP.QC.Tests.AtomicityFindingsSourceContractTests.StockTpRepository_EnforcesSingleAggregateRowPerLot :: Assert.Contains() Failure: Sub-string not found
+PCTP.QC.Tests.ComponentCombineHoldGuardContractTests.Candidates_expose_the_held_quantity_and_the_app_uses_the_same_context_key :: Assert.Contains() Failure: Sub-string not found
+PCTP.QC.Tests.ComponentPoTemListMigration324Tests.HuReprintFallsBackToReprintForLegacyPrintedLabelsAndListShowsLegacyStatus :: Assert.Contains() Failure: Sub-string not found
+PCTP.QC.Tests.ComponentPoWorkbenchContractTests.ComponentHuReprintUsesVietnameseLookupCodesAndNeverFreeTextReason :: Assert.Contains() Failure: Sub-string not found
+PCTP.QC.Tests.ComponentPoWorkbenchContractTests.DedicatedPoDetailExposesAllEightBusinessAreasAndHuQrPrintActions :: Assert.Contains() Failure: Sub-string not found
+PCTP.QC.Tests.ComponentPoWorkbenchContractTests.PoHistoryOpensReadOnlyPerHuLifecycleAndPrintHistory :: Assert.Contains() Failure: Sub-string not found
+PCTP.QC.Tests.ComponentPoWorkbenchContractTests.ReceivingScanRequiresCorrectDeliveryWaveAndPostsItsIdWithTheHu :: Assert.Contains() Failure: Sub-string not found
+PCTP.QC.Tests.ComponentReceiptPackQuantityTests.PoAndReceiptQueueShowTheConfiguredPackQuantity :: Assert.Contains() Failure: Sub-string not found
+PCTP.QC.Tests.ComponentReceiptPackQuantityTests.ReceiptReadModelResolvesSiteSupplierPartPackRule :: Assert.Contains() Failure: Sub-string not found
+PCTP.QC.Tests.ComponentTemNumberingContractTests.WarehouseScreenReadsTemsByCartonAndScanBlocksOpenCombineMembers :: Assert.Contains() Failure: Sub-string not found
+PCTP.QC.Tests.DeliveryMesQrCutoverSourceContractTests.Scanner_mirrors_MAIN_QR_to_FVN_and_keeps_legacy_grid_row_transactional :: Assert.Contains() Failure: Sub-string not found
+PCTP.QC.Tests.DeliveryQrAllocationSourceContractTests.ScanEngine_RoutesByFieldCountCustomerCapabilitiesAndMpSpMode :: Assert.Contains() Failure: Sub-string not found
+PCTP.QC.Tests.DeliveryStockPartThreeLayerTests.Customer_part_order_quantity_is_enforced_across_factory_variants :: Assert.Contains() Failure: Sub-string not found
+PCTP.QC.Tests.DeliveryStockPartThreeLayerTests.FifoValidationAndShortageByDay_ResolveTheCustomerCodeBeforeReadingStockOrFifoConfig :: Assert.Contains() Failure: Sub-string not found
+PCTP.QC.Tests.DeliveryStockPartThreeLayerTests.Migration103_TemCheckRefusesAVariantWhoseConversionIsNotConfirmed :: Assert.Contains() Failure: Sub-string not found
+PCTP.QC.Tests.DeliveryStockPartThreeLayerTests.Required_unit_conversion_stops_even_when_the_factory_part_is_unique :: Assert.Contains() Failure: Sub-string not found
+PCTP.QC.Tests.DeliveryStockPartThreeLayerTests.ShortagePreview_ShowsUnusableConversionCandidatesAndUsesLotLevelFifoPool :: Assert.Contains() Failure: Sub-string not found
+PCTP.QC.Tests.FgCartonSplitAndCombineContractTests.PrintRecordsTheMergeBeforeShowingTheLabelAndOnlyForSessionMode :: Chứng từ ghép phải được ghi nhận trước khi dựng dữ liệu in.
+PCTP.QC.Tests.FgManualMergeScreenContractTests.Legacy_open_documents_button_is_hidden_until_there_are_documents :: Assert.Contains() Failure: Sub-string not found
+PCTP.QC.Tests.FgManualMergeScreenContractTests.Screen_no_longer_depends_on_a_multi_lot_flag :: Assert.DoesNotContain() Failure: Sub-string found
+PCTP.QC.Tests.GiaoDbCustomerOwnershipContractTests.Repository_EveryReadAndWriteIsScopedToTheCustomer :: ThongKeDonChoXuLy must filter by the customer of the open delivery form.
+PCTP.QC.Tests.GiaoDbDeliveredWriteBackContractTests.CapNhapKho_GiaoDb_WritesDeliveredLinesBackToDetailTable :: Write-back to DB_CT must run before KhoUpdatedEvent is published.
+PCTP.QC.Tests.GiaoDbOnePhieuPerDayContractTests.Repository_OnlyEditsOrDeletesLinesThatAreNotDeliveredYet :: Assert.Contains() Failure: Sub-string not found
+PCTP.QC.Tests.GiaoDbQrTableSourceContractTests.HvnConfig_DeclaresGiaoDbTablePair_AndKeepsDefaultMpTables :: Assert.Contains() Failure: Sub-string not found
+PCTP.QC.Tests.GiaoDbQrTableSourceContractTests.ScanEngine_HvnTemChecks_UseSessionDocQrTable :: Assert.Contains() Failure: Sub-string not found
+PCTP.QC.Tests.HandlingUnitPhase1ContractTests.ExecArgumentsAreNeverExpressions(file: "300_MES_HandlingUnitPhase1OperationalClosure.sql") :: 300_MES_HandlingUnitPhase1OperationalClosure.sql: EXEC MES.usp_FVN_HandlingUnit_Transition has an expression argument.
+PCTP.QC.Tests.IfsMapCenterContractTests.Site_context_falls_back_to_the_session_site_instead_of_failing_on_empty_config :: Assert.Contains() Failure: Sub-string not found
+PCTP.QC.Tests.IfsSyncProgressAndDuplicateContractTests.SalesLookupEntities_MergeKeysThatSqlServerTreatsAsEqual_InsteadOfStoppingTheSync :: Assert.Contains() Failure: Sub-string not found
+PCTP.QC.Tests.LotCodeRuleVersionContractTests.Screen_registers_rules_for_site_part_department_and_line_with_a_separate_code_and_label_preview :: Assert.Contains() Failure: Sub-string not found
+PCTP.QC.Tests.LotNoLayoutReaderTests.MaterialLotContext_rejects_label_suffix_when_candidate_does_not_match_material_lot :: Assert.False() Failure
+PCTP.QC.Tests.MergeLotChainRulesTests.InGhepLot_ValidatesBeforeRecordingAndPrintsThroughTheYmvnAwareBuilder :: Assert.Contains() Failure: Sub-string not found
+PCTP.QC.Tests.OrderTableSourceContractTests.CustomerTableConfig_TenNhaMay_IsPlainValueNotSqlLiteral :: Assert.Contains() Failure: Sub-string not found
+PCTP.QC.Tests.ProductionOutputDistributionContractTests.FinalOperationOpensDistributionDialogAndKeepsUnallocatedGoodQtyInWip :: Assert.Contains() Failure: Sub-string not found
+PCTP.QC.Tests.RackRepositoryColumnContractTests.EveryRackInsert_WritesRackRowCount_NotRowCount :: Assert.NotEmpty() Failure: Collection was empty
+PCTP.QC.Tests.RemainingQcCaseContractTests.ReworkNgMovement_CreatesStatusThreeAndNeverIncreasesAvailableBalance :: Assert.Contains() Failure: Sub-string not found
+PCTP.QC.Tests.SharedLabelPrintIdentityContractTests.ComponentCombineAndHuCartonPrintsUseTheSameJournal :: Assert.Contains() Failure: Sub-string not found
+PCTP.QC.Tests.SharedLabelPrintIdentityContractTests.ComponentPalletAndProductionOrderPrintsUseTheSameJournal :: Assert.Contains() Failure: Sub-string not found
+PCTP.QC.Tests.SharedLabelPrintIdentityContractTests.FgLotCombineUsesItsExistingPrintedQrAsAnImmutableAlias :: Assert.Contains() Failure: Sub-string not found
+PCTP.QC.Tests.ShellModuleMenuContractTests.Every_flow_step_points_at_a_menu_item_that_exists :: Flow step has no matching menu item: menuTachLot
+PCTP.QC.Tests.StockHistoryAndQrProcedureMigrationTests.StockHistoryRepository_is_site_scoped_and_has_no_bravo_sp_fallback :: Assert.Contains() Failure: Sub-string not found
+PCTP.QC.Tests.TachLotPrintContractTests.EntryPoints_AreWired_ToTheNewForm :: Assert.Contains() Failure: Sub-string not found
+PCTP.QC.Tests.TachLotPrintContractTests.ServiceAndForm_UseFvnProceduresOnly :: Assert.Contains() Failure: Sub-string not found
+PCTP.QC.Tests.YmvnDeliverySpecContractTests.StockTpWriters_AreLimitedToTheThreeKnownLegacyPaths :: Assert.Equal() Failure: Values differ
+PCTP.QC.Tests.YmvnDeliverySpecContractTests.Ymvn_ParsesLotQuantityWithTheLastSeparatorAndRejectsNonPositiveQuantities :: Assert.Contains() Failure: Sub-string not found
+PCTP.QC.Tests.YmvnDeliverySpecContractTests.Ymvn_PersistsQrReadStatusIntoDeliveryHistoryForReload :: Expected text not found (after position 0): INSERT INTO LUUPHIEUGIAOHANG
+PCTP.QC.Tests.YmvnDeliverySpecContractTests.Ymvn_ScanRowsAreArchivedAndDeletedByOwningTmpStt :: Assert.Equal() Failure: Values differ
+PCTP.QC.Tests.YmvnDeliverySpecContractTests.Ymvn_StepOrderIsFrozen :: Expected text not found (after position 4798): INSERT INTO LUUPHIEUGIAOHANG

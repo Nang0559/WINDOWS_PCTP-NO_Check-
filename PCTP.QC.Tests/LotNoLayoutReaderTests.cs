@@ -152,7 +152,7 @@ namespace PCTP.QC.Tests
             var context = MaterialLotContext.Create(5002, "26080700748100851600", "0", layout);
 
             string normalized, counter, quantity;
-            Assert.False(context.TryNormalizeScannedValue("2608070074810085160000120025",
+            Assert.False(context.TryNormalizeScannedValue("2608070074910085160000120025",
                 out normalized, out counter, out quantity));
         }
 

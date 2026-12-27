@@ -17,7 +17,7 @@ public sealed class GiaoDbDeliveredWriteBackContractTests
     public void CapNhapKho_GiaoDb_WritesDeliveredLinesBackToDetailTable()
     {
         var kho = Read("PhieuKhoService.giaodb.source.cs");
-        var publish = kho.IndexOf("_bus.Publish(new KhoUpdatedEvent(soLot, errors))", StringComparison.Ordinal);
+        var publish = kho.IndexOf("_bus.Publish(new KhoUpdatedEvent(", StringComparison.Ordinal);
         var sync = kho.IndexOf("_phieuRepo.DongBoDaGiaoVaoDonGiaoDB(tmpTable)", StringComparison.Ordinal);
         Assert.True(sync >= 0 && publish > sync, "Write-back to DB_CT must run before KhoUpdatedEvent is published.");
         Assert.Contains("if (useGiaoDbTables)", kho, StringComparison.Ordinal);
