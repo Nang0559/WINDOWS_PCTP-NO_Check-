@@ -51,7 +51,7 @@ jobs:
       - name: Verify patch whitespace
         if: always()
         shell: pwsh
-        run: git diff --check HEAD^ HEAD
+        run: git diff --check 1bd2bbd91c102b3e294c1237f2d304cc7f37899f HEAD
 
       - name: Upload QC test results
         if: always()
