@@ -17,7 +17,7 @@ public sealed class ComponentReceiptPackQuantityTests
         Assert.Contains("MES.FVN_PackagingSpec", query, StringComparison.Ordinal);
         Assert.Contains("s.SiteCode=p.SiteCode", query, StringComparison.Ordinal);
         Assert.Contains("s.PartNo=p.PartNo", query, StringComparison.Ordinal);
-        Assert.Contains("s.SupplierCode IN (h.SupplierCode,N'')", query, StringComparison.Ordinal);
+        Assert.Contains("s.SupplierCode IN (ISNULL(h.SupplierCode,N''),N'')", query, StringComparison.Ordinal);
         Assert.Contains("s.PackagingSpecId DESC", query, StringComparison.Ordinal);
     }
 
