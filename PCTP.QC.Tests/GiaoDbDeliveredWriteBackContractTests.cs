@@ -17,10 +17,12 @@ public sealed class GiaoDbDeliveredWriteBackContractTests
     public void CapNhapKho_GiaoDb_WritesDeliveredLinesBackToDetailTable()
     {
         var kho = Read("PhieuKhoService.giaodb.source.cs");
+        var confirm = kho.IndexOf("_phieuRepo.ConfirmStockMes(", StringComparison.Ordinal);
         var publish = kho.IndexOf("_bus.Publish(new KhoUpdatedEvent(", StringComparison.Ordinal);
-        var sync = kho.IndexOf("_phieuRepo.DongBoDaGiaoVaoDonGiaoDB(tmpTable)", StringComparison.Ordinal);
-        Assert.True(sync >= 0 && publish > sync, "Write-back to DB_CT must run before KhoUpdatedEvent is published.");
-        Assert.Contains("if (useGiaoDbTables)", kho, StringComparison.Ordinal);
+        Assert.True(confirm >= 0 && publish > confirm, "MES delivery confirmation must commit before KhoUpdatedEvent is published.");
+        Assert.Contains("deliveryKind = useGiaoDbTables ? \"DB\"", kho, StringComparison.Ordinal);
+        Assert.Contains("qrStream = useGiaoDbTables ? \"DB\"", kho, StringComparison.Ordinal);
+        Assert.DoesNotContain("_phieuRepo.DongBoDaGiaoVaoDonGiaoDB(tmpTable)", kho, StringComparison.Ordinal);
     }
 
     [Fact]
