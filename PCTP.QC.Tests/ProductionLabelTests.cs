@@ -151,12 +151,8 @@ public sealed class ProductionLabelQrRoundTripTests
     {
         // The report QR control binds its encoded text to QrPayload; this test follows
         // that exact payload through the parser used by the receiving/delivery workflows.
-        string root = FindRepositoryRoot();
-        string reportSource = File.ReadAllText(Path.Combine(root,
-            "PCTP/Modules/MesPlanning/ProductionLabels/ProductionLabelReports.cs"));
-        Assert.Equal(2, Count(reportSource, "ProductionLabelLayout.Qr(d, \"qrLabel\""));
-        Assert.Contains("ExpressionBinding(\"BeforePrint\", \"Text\", \"[\" + column + \"]\")", reportSource);
-        Assert.Contains("\"QrPayload\"", reportSource);
+        string reportSource = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "FvnLabelReport.source.cs"));
+        Assert.Contains("ExpressionBinding(\"BeforePrint\", \"Text\", \"[\" + FvnLabelPrintTable.ColQrPayload + \"]\")", reportSource);
 
         using (LotNoLayoutAmbient.Push(null))
         {
@@ -216,28 +212,5 @@ public sealed class ProductionLabelQrRoundTripTests
             LayoutMode = "GENERATED", Status = "PUBLISHED", EffectiveFrom = effectiveFrom,
             MaxLotLength = 60, Segments = segments
         };
-    }
-
-    private static int Count(string value, string needle)
-    {
-        int count = 0, at = 0;
-        while ((at = value.IndexOf(needle, at, System.StringComparison.Ordinal)) >= 0)
-        {
-            count++;
-            at += needle.Length;
-        }
-        return count;
-    }
-
-    private static string FindRepositoryRoot()
-    {
-        var dir = new DirectoryInfo(AppContext.BaseDirectory);
-        while (dir != null)
-        {
-            if (File.Exists(Path.Combine(dir.FullName, "PCTP/Modules/MesPlanning/ProductionLabels/ProductionLabelReports.cs")))
-                return dir.FullName;
-            dir = dir.Parent;
-        }
-        throw new DirectoryNotFoundException("ProductionLabelReports.cs not found above test output directory.");
     }
 }

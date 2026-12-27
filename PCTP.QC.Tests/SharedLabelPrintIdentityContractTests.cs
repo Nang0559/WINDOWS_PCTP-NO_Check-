@@ -144,18 +144,17 @@ public sealed class SharedLabelPrintIdentityContractTests
     [Fact]
     public void FgOutputCartonUsesTheSharedEditableReportCatalogAndAuditedLayoutVersion()
     {
-        string catalog = Read("ProductionLabelCatalog.source.cs");
-        Assert.Contains("FG_OUTPUT_CARTON", catalog, StringComparison.Ordinal);
-        Assert.Contains("FG_HU_CARTON", catalog, StringComparison.Ordinal);
-        Assert.Contains("HandlingUnitLabelReport", Read("HandlingUnitLabelReport.source.cs"), StringComparison.Ordinal);
-        Assert.Contains("ProductionOutputCartonLabelReport", catalog, StringComparison.Ordinal);
+        string catalog = Read("FvnLabelCatalog.source.cs");
+        Assert.Contains("FVN_CARTON", catalog, StringComparison.Ordinal);
+        Assert.Contains("FVN_PALLET", catalog, StringComparison.Ordinal);
+        Assert.Contains("new FvnLabelReport()", catalog, StringComparison.Ordinal);
 
         string form = Read("FormProductionOutputDistribution.labels.source.cs");
-        Assert.Contains("LabelReportService.CreateReport(\"FG_OUTPUT_CARTON\", labels)", form, StringComparison.Ordinal);
-        Assert.Contains("LabelLayoutStore.GetVersion(\"FG_OUTPUT_CARTON\")", form, StringComparison.Ordinal);
+        Assert.Contains("LabelReportService.CreateReport(FvnLabelCatalog.CartonCode, labels)", form, StringComparison.Ordinal);
+        Assert.Contains("LabelLayoutStore.GetVersion(FvnLabelCatalog.CartonCode)", form, StringComparison.Ordinal);
         Assert.Contains("RequestLabelPrint(", form, StringComparison.Ordinal);
         Assert.Contains("CompleteLabelPrint", form, StringComparison.Ordinal);
-        Assert.Contains("LabelReportService.CreateReport(\"FG_HU_CARTON\", table)", Read("FormHandlingUnitPacking.source.cs"), StringComparison.Ordinal);
+        Assert.Contains("LabelReportService.CreateReport(FvnLabelCatalog.Carton, table)", Read("FormHandlingUnitPacking.source.cs"), StringComparison.Ordinal);
         Assert.Contains("PreviewAndAuditPalletVouchers", form, StringComparison.Ordinal);
         Assert.Contains("FG_OUTPUT_PALLET", form, StringComparison.Ordinal);
     }
