@@ -24,7 +24,7 @@ public sealed class FgManualMergeScreenContractTests
         string f = Form;
         Assert.Contains("_openButton.Visible = false;", f);
         Assert.Contains("_openButton.Visible = FgManualCombineService.ListOpen(Site).Rows.Count > 0;", f);
-        Assert.Contains("Phiếu ghép kiểu cũ còn mở", f);
+        Assert.Contains("PHIẾU KIỂU CŨ CÒN MỞ", f);
         Assert.Contains("LocalizeOpenGrid(grid);", f);
         Assert.DoesNotContain("PHIẾU ĐANG MỞ", f);
     }
