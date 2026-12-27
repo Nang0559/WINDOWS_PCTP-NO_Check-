@@ -260,6 +260,8 @@ WHERE DeliverySessionId=@DeliverySessionId
                 throw new ArgumentException("DeliverySessionId không hợp lệ.", nameof(session));
             if (sessionLineId <= 0) throw new ArgumentOutOfRangeException(nameof(sessionLineId));
             if (string.IsNullOrWhiteSpace(qrPayload)) throw new ArgumentException("QR payload không được rỗng.", nameof(qrPayload));
+            string labelError = PCTP.Modules.GiaoHangKhach.Services.DeliveryScanLabelPolicy.SessionError(qrPayload);
+            if (labelError != null) throw new ArgumentException(labelError, nameof(qrPayload));
             if (qrPayload.Length > 1000) throw new ArgumentException("QR payload vượt 1000 ký tự.", nameof(qrPayload));
             if (quantity <= 0) throw new ArgumentOutOfRangeException(nameof(quantity));
             if (string.IsNullOrWhiteSpace(actor)) throw new ArgumentException("Actor không được rỗng.", nameof(actor));

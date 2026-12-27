@@ -61,6 +61,8 @@ namespace PCTP.Modules.GiaoHangKhach.Services
 
         public ScanResult ProcessScan(string rawQr, Func<string, bool> kiemTraMaTrongPhieu, Func<string, int, bool> kiemTraSlDaBan)
         {
+            string labelError = DeliveryScanLabelPolicy.LegacyDocQrError(rawQr);   // trước ToUpper: không làm hỏng payload FVN v3
+            if (labelError != null) return ScanResult.Fail(labelError);
             rawQr = rawQr.Trim().ToUpper();
             if (HasConfiguredLabels)
                 return ProcessConfiguredScan(rawQr, null, kiemTraMaTrongPhieu, kiemTraSlDaBan);
@@ -209,6 +211,8 @@ namespace PCTP.Modules.GiaoHangKhach.Services
 
         public ScanResult ProcessScanYMVN(string rawQr, ParsedLabel parsedLabel, Func<string, bool> kiemTraMaTrongPhieu, Func<string, int, bool> kiemTraSlDaBan)
         {
+            string labelError = DeliveryScanLabelPolicy.LegacyDocQrError(rawQr);
+            if (labelError != null) return ScanResult.Fail(labelError);
             if (string.IsNullOrWhiteSpace(rawQr)) return ScanResult.Fail("Mã QR rỗng!");
             string normalized = rawQr.Trim().ToUpperInvariant();
             if (HasConfiguredLabels)
