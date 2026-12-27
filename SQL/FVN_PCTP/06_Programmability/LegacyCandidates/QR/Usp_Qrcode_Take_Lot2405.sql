@@ -104,7 +104,7 @@ BEGIN
   SELECT TOP 0 LOTFCC,SLTEMFCC,SLTEMHVN INTO #CtTmp FROM dbo.DOCQRCODE;
   -- FIX: @token nvarchar(56) -> (1000), @lotPart nvarchar(30) -> (100): tranh cat ngam
   DECLARE @lot nvarchar(1000),@fcc int,@hvn int,@pos int,@next int,@token nvarchar(1000),
-          @hyphen int,@lotPart nvarchar(100),@qtyPart int;
+          @hyphen int,@lotPart nvarchar(100),@qtyPart int,@tagSum bigint;
   DECLARE ChosenCursor CURSOR LOCAL FAST_FORWARD FOR
    SELECT q.LOTFCC,q.SLTEMFCC,q.SLTEMHVN FROM #QRData q JOIN #Chosen c ON c.STT=q.STT ORDER BY q.STT;
   OPEN ChosenCursor;
@@ -113,18 +113,23 @@ BEGIN
   BEGIN
    IF CHARINDEX(N',',ISNULL(@lot,N''))>0
    BEGIN
-    SET @pos=1;
+    SET @pos=1; SET @tagSum=0;
     WHILE @pos<=LEN(ISNULL(@lot,N''))
     BEGIN
      SET @next=CHARINDEX(N',',@lot,@pos); IF @next=0 SET @next=LEN(@lot)+1;
      SET @token=LTRIM(RTRIM(SUBSTRING(@lot,@pos,@next-@pos)));
      SET @hyphen=CHARINDEX(N'-',@token);
+     -- Không bỏ qua âm thầm token hỏng hoặc số lẻ.
+     IF @token<>N'' AND (@hyphen<=1 OR @hyphen>=LEN(@token)
+         OR ISNULL(TRY_CONVERT(int,SUBSTRING(@token,@hyphen+1,20)),0)<=0)
+       THROW 51110,N'QTY_MISMATCH: thành phần LOT trong QR không đúng dạng LOT-SL (số nguyên dương).',1;
      IF @hyphen>1 AND @hyphen<LEN(@token)
      BEGIN
       SET @lotPart=LEFT(@token,@hyphen-1);
       SET @qtyPart=TRY_CONVERT(int,SUBSTRING(@token,@hyphen+1,20));
       IF @qtyPart>0
       BEGIN
+       SET @tagSum+=@qtyPart;
        IF EXISTS(SELECT 1 FROM #CtTmp WHERE LOTFCC=@lotPart)
         UPDATE #CtTmp SET SLTEMFCC=SLTEMFCC+@qtyPart,SLTEMHVN=SLTEMHVN+@qtyPart WHERE LOTFCC=@lotPart;
        ELSE INSERT #CtTmp(LOTFCC,SLTEMFCC,SLTEMHVN) VALUES(@lotPart,@qtyPart,@qtyPart);
@@ -132,6 +137,8 @@ BEGIN
      END;
      SET @pos=@next+1;
     END;
+    IF @tagSum<>ISNULL(@fcc,0)
+      THROW 51111,N'QTY_MISMATCH: tổng LOT trong QR khác số lượng của chính tem đó.',1;
    END
    ELSE
    BEGIN
