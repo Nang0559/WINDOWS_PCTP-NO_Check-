@@ -18,7 +18,8 @@ public sealed class DeliveryMesQrCutoverSourceContractTests
         Assert.Contains("GetCanonicalQrStream(docQrTable) == \"MAIN\"", source);
         Assert.Contains("tx.Commit()", source);
         Assert.Contains("GetCanonicalQrStream(docQrTable)", source);
-        Assert.Contains("Db.ValidateTableName(docQrTable)", source);
+        Assert.Contains("QValidated(docQrTable)", source);
+        Assert.Contains("table.Any(ch => !(char.IsLetterOrDigit(ch) || ch == '_'))", source);
     }
 
     [Fact]

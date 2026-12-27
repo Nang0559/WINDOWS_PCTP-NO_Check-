@@ -42,7 +42,8 @@ namespace PCTP.QC.Tests
             Assert.Contains("vw_FVN_AiShortageRisk7d", sql, StringComparison.OrdinalIgnoreCase);
             Assert.Contains("HistoricalConsumptionBaseline7d", sql, StringComparison.OrdinalIgnoreCase);
             Assert.Contains("PlannedBomDemand7d", sql, StringComparison.OrdinalIgnoreCase);
-            Assert.Contains("MOVE cấp phát PART", sql, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("p.PlannedBomDemand7d", sql, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("HistoricalConsumptionBaseline7d", sql, StringComparison.OrdinalIgnoreCase);
         }
 
         [Fact]

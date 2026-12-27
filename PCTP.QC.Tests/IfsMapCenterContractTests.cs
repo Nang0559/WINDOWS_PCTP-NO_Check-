@@ -57,7 +57,8 @@ public sealed class IfsMapCenterContractTests
     {
         var cs = Read("src/ISiteContext.cs");
         Assert.Contains("class ActiveSiteStore", cs);
-        Assert.Contains("ActiveSiteStore.Current", cs);
+        Assert.Contains("public static string Current", cs);
+        Assert.Contains("public static string Resolve", cs);
         // still fail-closed when neither config nor session gives a Site
         Assert.Contains("throw new InvalidOperationException", cs);
     }

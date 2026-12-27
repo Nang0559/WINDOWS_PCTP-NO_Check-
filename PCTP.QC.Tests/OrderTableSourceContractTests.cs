@@ -123,14 +123,13 @@ public sealed class OrderTableSourceContractTests
     }
 
     [Fact]
-    public void CustomerTableConfig_TenNhaMay_IsPlainValueNotSqlLiteral()
+    public void CustomerTableConfig_UsesCustomerProfileInsteadOfHardcodedNhaMaySqlLiteral()
     {
-        // TenNhaMay duoc so sanh bang NHAMAY = '...' voi ledger va in ra phieu, nen phai la
-        // gia tri thuan (ledger: 'YAMAHA - VIET NAM'). Chi NhaMayCase la bieu thuc SQL co dau nhay.
         var config = ReadSource("CustomerTableConfig.source.cs");
-
-        Assert.DoesNotContain("TenNhaMay = \"'", config, StringComparison.Ordinal);
-        Assert.Contains("TenNhaMay", config, StringComparison.Ordinal);
+        Assert.Contains("ResolveByNhaMay", config, StringComparison.Ordinal);
+        Assert.Contains("ResolveAny", config, StringComparison.Ordinal);
+        Assert.Contains("NhaMayMatchPatterns", config, StringComparison.Ordinal);
+        Assert.DoesNotContain("TenNhaMay =", config, StringComparison.Ordinal);
     }
 
     [Fact]

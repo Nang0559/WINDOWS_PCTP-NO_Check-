@@ -85,7 +85,8 @@ public sealed class ComponentPoTemListMigration324Tests
         Assert.Contains("bool forceReprint = false", hu, StringComparison.Ordinal);
         Assert.Contains("catch (SqlException ex) when (!forceReprint && ex.Number == 59629)", hu, StringComparison.Ordinal);
         Assert.Contains("PrintHandlingUnitLabels(owner, labels, title, true)", hu, StringComparison.Ordinal);
-        Assert.Contains("forceReprint ? \"LEGACY_UNKNOWN\" : \"REMOVED\"", hu, StringComparison.Ordinal);
+        Assert.Contains("bool allowLegacyUnknown = rows.Where(x => x.Item3).All(x => x.Item4)", hu, StringComparison.Ordinal);
+        Assert.Contains("disposition = SelectPreviousLabelDisposition(owner, allowLegacyUnknown)", hu, StringComparison.Ordinal);
         string po = Read("ComponentPoStatus.source.cs");
         Assert.Contains("'LEGACY_PRINTED'", po, StringComparison.Ordinal);
         Assert.Contains("FVN_ComponentLotLabelHistory x", po, StringComparison.Ordinal);

@@ -76,7 +76,7 @@ public sealed class SharedLabelPrintIdentityContractTests
     {
         string component = Read("ComponentPoLabelPrint.source.cs");
         Assert.Contains("HandlingUnitLabelService.RequestLabelPrint(", component, StringComparison.Ordinal);
-        Assert.Contains("ComponentLabelCatalog.CartonCode", component, StringComparison.Ordinal);
+        Assert.Contains("FvnLabelCatalog.CartonCode", component, StringComparison.Ordinal);
         Assert.Contains("HandlingUnitLabelService.CompleteLabelPrint(", component, StringComparison.Ordinal);
         Assert.DoesNotContain("service.LogPrinted(id, reprint", component, StringComparison.Ordinal);
 
@@ -101,11 +101,13 @@ public sealed class SharedLabelPrintIdentityContractTests
     public void ComponentCombineAndHuCartonPrintsUseTheSameJournal()
     {
         string printer = Read("ComponentTemLabelPrinter.source.cs");
-        Assert.Contains("COMPONENT_LOT_COMBINE", printer, StringComparison.Ordinal);
-        Assert.Contains("RequestLabelPrintForSubject", printer, StringComparison.Ordinal);
+        Assert.Contains("[Obsolete", printer, StringComparison.Ordinal);
+        Assert.Contains("PrintCombines", printer, StringComparison.Ordinal);
+        Assert.Contains("NotSupportedException", printer, StringComparison.Ordinal);
+        Assert.Contains("HandlingUnitLabelService.RequestLabelPrint(", printer, StringComparison.Ordinal);
         Assert.Contains("RequestLabelPrint(", printer, StringComparison.Ordinal);
         Assert.Contains("CompleteLabelPrint", printer, StringComparison.Ordinal);
-        Assert.Contains("RegisterLegacyPrintedComponentCombine", printer, StringComparison.Ordinal);
+        Assert.DoesNotContain("RegisterLegacyPrintedComponentCombine", printer, StringComparison.Ordinal);
         Assert.Contains("forceReprint", printer, StringComparison.Ordinal);
     }
 
@@ -131,14 +133,16 @@ public sealed class SharedLabelPrintIdentityContractTests
     public void FgLotCombineUsesItsExistingPrintedQrAsAnImmutableAlias()
     {
         string presenter = Read("PhieuPresenter.labels.source.cs");
-        Assert.Contains("SetLotCombinePrintQr", presenter, StringComparison.Ordinal);
-        Assert.Contains("RequestLabelPrintForSubject", presenter, StringComparison.Ordinal);
-        Assert.Contains("FG_LOT_COMBINE", presenter, StringComparison.Ordinal);
-        Assert.DoesNotContain("matches[0][\"QRCODE\"] = qr", presenter, StringComparison.Ordinal);
+        string merge = Read("FgDeliveryHuMergeService.source.cs");
+        Assert.Contains("FgDeliveryHuMergeService.ExecuteLine", presenter, StringComparison.Ordinal);
+        Assert.DoesNotContain("SetLotCombinePrintQr", presenter, StringComparison.Ordinal);
+        Assert.DoesNotContain("FG_LOT_COMBINE", presenter, StringComparison.Ordinal);
 
-        string printService = Read("TachLotPrintService.source.cs");
-        Assert.Contains("GetMergeLabelTemplateCode", printService, StringComparison.Ordinal);
-        Assert.Contains("LabelReportService.CreateReport(templateCode, data)", printService, StringComparison.Ordinal);
+        int draft = merge.IndexOf("HandlingUnitOperationService.DraftMerge(", StringComparison.Ordinal);
+        int labelData = merge.IndexOf("HuLabelData.ForCartons(site, merge.OutputQrs)", draft, StringComparison.Ordinal);
+        int print = merge.IndexOf("HuOperationPrintFlow.PrintAndPost(site, merge, template, labelData", labelData, StringComparison.Ordinal);
+        int record = merge.IndexOf("MES.usp_FVN_Delivery_RecordHuMerge", print, StringComparison.Ordinal);
+        Assert.True(draft >= 0 && labelData > draft && print > labelData && record > print);
     }
 
     [Fact]

@@ -262,7 +262,8 @@ namespace PCTP.QC.Tests
             Assert.Contains("MachineFor(", form);
             Assert.DoesNotContain("_previewSequence", form);
             Assert.Contains("XEM TEM", form);
-            Assert.Contains("HandlingUnitLabelReport", form);
+            Assert.Contains("LabelReportService.CreateReport(PCTP.Shared.Labels.FvnLabelCatalog.CartonCode, table)", form);
+            Assert.DoesNotContain("HandlingUnitLabelReport", form);
             Assert.Contains("MẪU XEM TRƯỚC", form);
             Assert.Contains("string partNo = null", repo);
         }

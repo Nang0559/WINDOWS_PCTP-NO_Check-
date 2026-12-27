@@ -91,12 +91,19 @@ public sealed class MergeLotChainRulesTests
 
         int check = body.IndexOf("FgDeliveryHuPlanner.Problem", StringComparison.Ordinal);
         int execute = body.IndexOf("FgDeliveryHuMergeService.ExecuteLine", StringComparison.Ordinal);
-        Assert.True(check > 0 && execute > check, "HU plan validation must complete before any split/merge operation is executed.");
-        Assert.Contains("HuOperationPrintFlow.PrintAndPost", Read("FgDeliveryHuMergeService.source.cs"), StringComparison.Ordinal);
-        Assert.DoesNotContain("FgCartonService.RecordLotCombine", body, StringComparison.Ordinal);
+        Assert.True(check > 0 && execute > check,
+            "HU plan validation must complete before the merge operation is executed.");
 
         string service = Read("FgDeliveryHuMergeService.source.cs");
-        Assert.Contains("MergeLotChainRules.CommonGear", presenter, StringComparison.Ordinal);
-        Assert.Contains("HuOperationPrintFlow.PrintAndPost", service, StringComparison.Ordinal);
+        int draft = service.IndexOf("HandlingUnitOperationService.DraftMerge(", StringComparison.Ordinal);
+        int labelData = service.IndexOf("HuLabelData.ForCartons(site, merge.OutputQrs)", draft, StringComparison.Ordinal);
+        int print = service.IndexOf("HuOperationPrintFlow.PrintAndPost(site, merge, template, labelData", labelData, StringComparison.Ordinal);
+        int record = service.IndexOf("MES.usp_FVN_Delivery_RecordHuMerge", print, StringComparison.Ordinal);
+        Assert.True(draft >= 0 && labelData > draft && print > labelData && record > print);
+
+        string huLabelData = Read("HuLabelData.source.cs");
+        Assert.Contains("c2.LotNo", huLabelData, StringComparison.Ordinal);
+        Assert.Contains("c2.Quantity", huLabelData, StringComparison.Ordinal);
+        Assert.Contains("ORDER BY c2.MaterialLotId", huLabelData, StringComparison.Ordinal);
     }
 }

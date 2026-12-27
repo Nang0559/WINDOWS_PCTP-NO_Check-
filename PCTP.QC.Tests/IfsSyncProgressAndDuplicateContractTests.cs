@@ -69,7 +69,8 @@ namespace PCTP.QC.Tests
             Assert.Contains("partNo = partNo.Trim();", svc);
             // Hash so trùng bỏ khoảng trắng đệm; dòng cùng khóa khác nội dung được gộp và cảnh báo (kèm CUSTOMER_PART_NO, OBJKEY), không ném lỗi.
             Assert.Contains("dedupHashText", svc);
-            Assert.Contains("warnings.Add(", svc);
+            Assert.Contains("if (previous.Hash == hashText)", svc);
+            Assert.Contains("collapsed++;", svc);
             Assert.Contains("CUSTOMER_PART_NO=", svc);
             // Thứ tự Oracle ổn định để "giữ dòng đầu" luôn là cùng một dòng giữa các lần chạy.
             Assert.Contains("ORDER BY CONTRACT, CUSTOMER_NO, CATALOG_NO, OBJKEY", svc);

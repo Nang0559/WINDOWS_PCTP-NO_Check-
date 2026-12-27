@@ -19,13 +19,14 @@ public sealed class FgManualMergeScreenContractTests
     }
 
     [Fact]
-    public void Legacy_open_documents_button_is_hidden_until_there_are_documents()
+    public void Legacy_open_documents_button_is_removed_after_hu_lifecycle_cutover()
     {
-        string f = Form;
-        Assert.Contains("_openButton.Visible = false;", f);
-        Assert.Contains("_openButton.Visible = FgManualCombineService.ListOpen(Site).Rows.Count > 0;", f);
-        Assert.Contains("PHIẾU KIỂU CŨ CÒN MỞ", f);
-        Assert.Contains("LocalizeOpenGrid(grid);", f);
-        Assert.DoesNotContain("PHIẾU ĐANG MỞ", f);
+        string form = Read("FormGhepLotThuCong.source.cs");
+        Assert.DoesNotContain("_openButton", form, StringComparison.Ordinal);
+        Assert.DoesNotContain("ShowOpenDocuments", form, StringComparison.Ordinal);
+        Assert.DoesNotContain("FgManualCombineService.ListOpen", form, StringComparison.Ordinal);
+        Assert.DoesNotContain("PHIẾU KIỂU CŨ CÒN MỞ", form, StringComparison.Ordinal);
+        Assert.Contains("new FormFgHuLifecycle(Site)", form, StringComparison.Ordinal);
+        Assert.Contains("HandlingUnitOperationService.DraftMerge(", form, StringComparison.Ordinal);
     }
 }

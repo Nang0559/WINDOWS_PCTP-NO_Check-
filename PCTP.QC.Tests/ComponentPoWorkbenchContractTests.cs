@@ -99,7 +99,7 @@ public sealed class ComponentPoWorkbenchContractTests
         Assert.Contains("HandlingUnitOperationService.ValidateComponentMergeSelection", form, StringComparison.Ordinal);
         Assert.Contains("HandlingUnitOperationService.DraftMerge(", form, StringComparison.Ordinal);
         Assert.Contains("ComponentTemLabelPrinter.PrintAndPostDraft", form, StringComparison.Ordinal);
-        Assert.Contains("GHÉP THÙNG VỚI LOT KHÁC (FIFO)", form, StringComparison.Ordinal);
+        Assert.Contains("GHÉP CÁC HU ĐÃ CHỌN", form, StringComparison.Ordinal);
         Assert.Contains("IN BỘ TEM HU GỬI NHÀ CUNG CẤP (16 TEM/A4)", form, StringComparison.Ordinal);
         Assert.Contains("PlannedHuQr", form, StringComparison.Ordinal);
         Assert.Contains("ComponentPoLabelFlow.PrintSupplierSet", form, StringComparison.Ordinal);
@@ -211,7 +211,7 @@ public sealed class ComponentPoWorkbenchContractTests
         Assert.Contains("CurrentQrPayload", lifecycleForm, StringComparison.Ordinal);
         Assert.Contains("_huOrigins = data.Tables[2]", lifecycleForm, StringComparison.Ordinal);
         Assert.Contains("rootQrs", lifecycleForm, StringComparison.Ordinal);
-        Assert.Contains("ParentQr", lifecycleForm, StringComparison.Ordinal);
+        Assert.Contains("HandlingUnitId", lifecycleForm, StringComparison.Ordinal);
         Assert.Contains("FilterEventsForSelectedSupplierLabel()", lifecycleForm, StringComparison.Ordinal);
         Assert.Contains("[RelatedQrPayload] IN (", lifecycleForm, StringComparison.Ordinal);
         Assert.Contains("LastReceiptRemainingAfterQty", lifecycleForm, StringComparison.Ordinal);

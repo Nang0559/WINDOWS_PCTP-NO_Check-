@@ -41,11 +41,13 @@ public sealed class TachLotPrintContractTests
         string service = Read("TachLotPrintService.source.cs");
         string form = Read("FormTachLotGiaoHang.source.cs");
 
-        Assert.Contains("dbo.usp_FVN_Delivery_StageTachLotPrint", service, StringComparison.Ordinal);
-        Assert.Contains("dbo.usp_FVN_Report_SplitLotLabel", service, StringComparison.Ordinal);
-        Assert.Contains("dbo.FVN_TachLotPrintLineType", service, StringComparison.Ordinal);
-        Assert.Contains("dbo.FVN_PartCustomerRule", service, StringComparison.Ordinal);
-        Assert.Contains("dbo.FVN_Gear", service, StringComparison.Ordinal);
+        Assert.Contains("[Obsolete(", service, StringComparison.Ordinal);
+        Assert.Contains("throw new NotSupportedException", service, StringComparison.Ordinal);
+        Assert.Contains("migration 380", service, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("HandlingUnitOperationService.DraftSplitByLot", form, StringComparison.Ordinal);
+        Assert.Contains("HandlingUnitLabelService.RequestLabelPrint(", form, StringComparison.Ordinal);
+        Assert.Contains("HandlingUnitLabelService.CompleteLabelPrint(", form, StringComparison.Ordinal);
+        Assert.DoesNotContain("TachLotPrintService.StageAndLoad", form, StringComparison.Ordinal);
         foreach (string source in new[] { service, form })
         {
             Assert.DoesNotContain("B7R2_FCCdb", source, StringComparison.Ordinal);
@@ -53,10 +55,6 @@ public sealed class TachLotPrintContractTests
             Assert.DoesNotContain("insert into TMPLOTTACH", source, StringComparison.OrdinalIgnoreCase);
             Assert.DoesNotContain("B20ItemQuyCach", source, StringComparison.OrdinalIgnoreCase);
         }
-        Assert.Contains("QRCodeParser.ParseTachLotQr", form, StringComparison.Ordinal);
-        Assert.Contains("TachLotPrintService.StageAndLoad", form, StringComparison.Ordinal);
-        Assert.Contains("\"GHEPLOT_YMVN\"", form, StringComparison.Ordinal);
-        Assert.Contains("\"GHEPLOT\"", form, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -67,7 +65,7 @@ public sealed class TachLotPrintContractTests
         string actionBar = Read("PhieuActionBarControl.upload.source.cs");
 
         Assert.Contains("\"menuTachLot\"", menu, StringComparison.Ordinal);
-        Assert.Contains("[\"menuTachLot\"] = \"LOT.SPLIT\"", menu, StringComparison.Ordinal);
+        Assert.Contains("[\"menuTachLot\"] = \"HU.FG.SPLIT\"", menu, StringComparison.Ordinal);
         Assert.Contains("new FormTachLotGiaoHang()", menu, StringComparison.Ordinal);
         Assert.Contains("new FormTachLotGiaoHang()", dialog, StringComparison.Ordinal);
         Assert.Contains("PhieuActionBarAction.InTachLot", actionBar, StringComparison.Ordinal);
