@@ -90,6 +90,8 @@ namespace PCTP.QC.Tests
             string form = Source("FormXuatLinhKienSanXuat.source.cs");
             Assert.Contains("candidate.Table.Columns.Contains(\"PartFreeQty\")", form);
             Assert.Contains("Dec(candidate, \"PartFreeQty\") <= 0M", form);
+            Assert.Contains("Txt(candidate, \"OpenCombineNo\")", form);
+            Assert.Contains("Dec(candidate, \"HeldByOpenCombineQty\")", form);
         }
     }
 }
