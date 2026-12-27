@@ -769,20 +769,42 @@ namespace PCTP.Modules.MesPlanning.UI
                 if (planRow == null && EnforcesFifo(fifo, new[] { raw }))
                 {
                     DataRow expected = null;
+                    string heldCombineNo = string.Empty;
+                    string heldQr = string.Empty;
+                    decimal heldByOpenCombineQty = 0M;
                     if (fifo != null)
                     {
                         foreach (DataRow candidate in fifo.Rows)
                         {
                             if (QueuedSeqOfHandlingUnit(Txt(candidate, "QrPayload")) > 0) continue;
-                            // Thùng đã giữ hết cho tem ghép FVNG không quét lẻ được => không phải "thùng FIFO kế tiếp" của quét lẻ.
+                            // Chỉ phần đã được phiếu ghép giữ mới bị loại khỏi FIFO; phần PartFreeQty còn lại vẫn được phép xuất.
                             if (candidate.Table.Columns.Contains("PartFreeQty") && candidate["PartFreeQty"] != DBNull.Value &&
-                                Dec(candidate, "PartFreeQty") <= 0M) continue;
+                                Dec(candidate, "PartFreeQty") <= 0M)
+                            {
+                                decimal candidateHeldQty = candidate.Table.Columns.Contains("HeldByOpenCombineQty")
+                                    ? Dec(candidate, "HeldByOpenCombineQty") : 0M;
+                                if (candidateHeldQty > heldByOpenCombineQty)
+                                {
+                                    heldByOpenCombineQty = candidateHeldQty;
+                                    heldCombineNo = candidate.Table.Columns.Contains("OpenCombineNo")
+                                        ? Txt(candidate, "OpenCombineNo") : string.Empty;
+                                    heldQr = Txt(candidate, "QrPayload");
+                                }
+                                continue;
+                            }
                             expected = candidate;
                             break;
                         }
                     }
                     if (expected == null)
+                    {
+                        if (heldByOpenCombineQty > 0M)
+                            throw new InvalidOperationException("Thùng PART " + heldQr + " đang được giữ " +
+                                heldByOpenCombineQty.ToString("N0", CultureInfo.InvariantCulture) +
+                                " cho phiếu ghép " + (string.IsNullOrWhiteSpace(heldCombineNo) ? "(không rõ mã)" : heldCombineNo) +
+                                ". Không thể xuất phần số lượng đã giữ.");
                         throw new InvalidOperationException("Không còn thùng PART khả dụng theo FIFO cho linh kiện " + partNo + ".");
+                    }
                     string nextQr = Txt(expected, "QrPayload");
                     if (!string.Equals(nextQr, raw, StringComparison.OrdinalIgnoreCase))
                         throw new InvalidOperationException("Sai thứ tự FIFO. Hãy quét thùng " + Txt(expected, "ContainerCode") +
