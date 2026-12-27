@@ -54,9 +54,11 @@ public sealed class StockHistoryAndQrProcedureMigrationTests
     {
         string source = Read("StockHistoryRepository.source.cs");
         Assert.Contains("SH.SiteCode = @SiteCode", source);
-        Assert.Contains("sl.SiteCode = SH.SiteCode", source);
-        Assert.Contains("r.SiteCode = s.SiteCode", source);
+        Assert.Contains("FROM dbo.FVN_StockHistory AS SH", source);
+        Assert.Contains("WHERE SH.SiteCode = @SiteCode", source);
         Assert.Contains("usp_FVN_Report_StockHistory", source);
+        // Current reader is ledger-only; it must not reintroduce legacy SlotLot/Bravo stock joins.
+        Assert.DoesNotContain("dbo.FVN_SlotLot", source);
         Assert.DoesNotContain("ExecuteStoredProcedure(\"sp_GetStockHistory\"", source);
     }
 }
