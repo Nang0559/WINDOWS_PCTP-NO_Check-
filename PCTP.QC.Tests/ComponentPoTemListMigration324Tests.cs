@@ -90,7 +90,9 @@ public sealed class ComponentPoTemListMigration324Tests
         string po = Read("ComponentPoStatus.source.cs");
         // A missing journal row is not proof that an old label was printed; keep it in the unprinted/unknown bucket.
         Assert.Contains("SUM(CASE WHEN p.PrintStatus='PRINTED' THEN 0 ELSE 1 END) AS UnprintedHuCount", po, StringComparison.Ordinal);
-        Assert.Contains("LEFT JOIN MES.FVN_HandlingUnitLabelPrint hp", po, StringComparison.Ordinal);
+        Assert.Contains("SELECT TOP (1) hp.PrintStatus", po, StringComparison.Ordinal);
+        Assert.Contains("FROM MES.FVN_HandlingUnitLabelPrint hp", po, StringComparison.Ordinal);
+        Assert.Contains("WHERE hp.HandlingUnitId=hu.HandlingUnitId", po, StringComparison.Ordinal);
         Assert.DoesNotContain("'LEGACY_PRINTED'", po, StringComparison.Ordinal);
         Assert.DoesNotContain("FVN_ComponentLotLabelHistory", po, StringComparison.Ordinal);
     }
