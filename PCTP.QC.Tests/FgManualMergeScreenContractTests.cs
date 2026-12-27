@@ -21,7 +21,7 @@ public sealed class FgManualMergeScreenContractTests
     [Fact]
     public void Legacy_open_documents_button_is_removed_after_hu_lifecycle_cutover()
     {
-        string form = Read("FormGhepLotThuCong.source.cs");
+        string form = Form;
         Assert.DoesNotContain("_openButton", form, StringComparison.Ordinal);
         Assert.DoesNotContain("ShowOpenDocuments", form, StringComparison.Ordinal);
         Assert.DoesNotContain("FgManualCombineService.ListOpen", form, StringComparison.Ordinal);

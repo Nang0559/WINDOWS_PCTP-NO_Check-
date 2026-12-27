@@ -84,9 +84,8 @@ namespace PCTP.QC.Tests
             Assert.Contains("MES.vw_FVN_LocationArea", stock);
             Assert.DoesNotContain("SUM(CASE WHEN c.ReceivedQty > 0 THEN 1 ELSE 0 END) AS TemCount", stock);
 
-            string repo = Source("src-ComponentDemandRepository.cs");
             Assert.Contains("HeldByOpenCombineQty", stock);
-            Assert.Contains("g.Status='OPEN'", Read("235_MES_ComponentCombineHoldGuard.sql"));
+            Assert.Contains("g.Status='OPEN'", Source("235_MES_ComponentCombineHoldGuard.sql"));
 
             string form = Source("FormXuatLinhKienSanXuat.source.cs");
             Assert.Contains("Txt(carton, \"OpenCombineNo\").Length > 0", form);
