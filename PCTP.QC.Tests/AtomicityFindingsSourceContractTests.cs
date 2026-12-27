@@ -191,7 +191,7 @@ public sealed class AtomicityFindingsSourceContractTests
 
         var export = ReadSource("StockExportRepository.source.cs");
         // Chỉ kiểm tra mã thực thi, không bắt comment giải thích lịch sử migration.
-        var executableExport = Regex.Replace(export, @"(?s)/\\*.*?\\*/|//.*?$", string.Empty, RegexOptions.Multiline);
+        var executableExport = Regex.Replace(export, @"(?s)/\*.*?\*/|//.*?$", string.Empty, RegexOptions.Multiline);
         Assert.DoesNotContain("DecreaseStockTp", executableExport, StringComparison.Ordinal);
         Assert.DoesNotContain("AdjustSlConLai", executableExport, StringComparison.Ordinal);
         Assert.DoesNotContain("TryDecreaseSlConLai", executableExport, StringComparison.Ordinal);
