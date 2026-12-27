@@ -193,13 +193,14 @@ namespace PCTP.Modules.KhoLinhKien
             // Tem từng in hỏng (FAILED, chưa lần nào PRINTED) giữ nguyên QR nhưng SQL chỉ nhận REPRINT, không nhận ORIGINAL.
             var retryQrs = new HashSet<string>(labels.Rows.Cast<DataRow>()
                 .Select(r => Convert.ToString(r["QrPayload"], CultureInfo.InvariantCulture))
-                .Where(HasOnlyFailedPrint), StringComparer.OrdinalIgnoreCase);
+                .Where(qr => HasOnlyFailedPrint(qr) || LatestSuccessfulPrintIsLegacy(qr)), StringComparer.OrdinalIgnoreCase);
             string retryDisposition = null;
             try
             {
                 if (retryQrs.Count > 0)
                 {
-                    retryDisposition = ComponentTemLabelPrinter.SelectPreviousLabelDisposition(owner);
+                    bool allowLegacyUnknown = retryQrs.Count > 0 && retryQrs.All(LatestSuccessfulPrintIsLegacy);
+                    retryDisposition = ComponentTemLabelPrinter.SelectPreviousLabelDisposition(owner, allowLegacyUnknown);
                     if (string.IsNullOrWhiteSpace(retryDisposition)) return null;
                 }
 
@@ -210,9 +211,10 @@ namespace PCTP.Modules.KhoLinhKien
                     bool retry = retryQrs.Contains(qr);
                     long lotId = Convert.ToInt64(row["ComponentLotId"], CultureInfo.InvariantCulture);
                     HandlingUnitLabelService.EnsureLabelIdentityForPrint(qr);
+                    long? replacesLabelPrintId = retry && LatestSuccessfulPrintIsLegacy(qr) ? LatestSuccessfulPrintId(qr) : (long?)null;
                     DataTable request = HandlingUnitLabelService.RequestLabelPrint(
                         qr, retry ? "REPRINT" : "ORIGINAL", retry ? "PRINT_ERROR" : null,
-                        retry ? retryDisposition : null, null,
+                        retry ? retryDisposition : null, replacesLabelPrintId,
                         template, LabelLayoutStore.GetVersion(template),
                         1, "COMPONENT-PO-" + purchaseOrderId.ToString(CultureInfo.InvariantCulture) +
                            "-LOT-" + lotId.ToString(CultureInfo.InvariantCulture) + "-" + Guid.NewGuid().ToString("N"));
@@ -260,6 +262,32 @@ namespace PCTP.Modules.KhoLinhKien
                 .Select(r => Convert.ToString(r["PrintStatus"], CultureInfo.InvariantCulture)).ToList();
             return statuses.Contains("FAILED", StringComparer.OrdinalIgnoreCase)
                 && !statuses.Contains("PRINTED", StringComparer.OrdinalIgnoreCase);
+        }
+
+        private static bool LatestSuccessfulPrintIsLegacy(string qrPayload)
+        {
+            DataTable history = HandlingUnitLabelService.LabelPrintHistory(qrPayload);
+            if (history == null || !history.Columns.Contains("PrintStatus") || !history.Columns.Contains("LegacySourceType"))
+                return false;
+            DataRow latest = history.Rows.Cast<DataRow>()
+                .Where(r => string.Equals(Convert.ToString(r["PrintStatus"], CultureInfo.InvariantCulture), "PRINTED", StringComparison.OrdinalIgnoreCase))
+                .OrderByDescending(r => history.Columns.Contains("LabelPrintId") && r["LabelPrintId"] != DBNull.Value
+                    ? Convert.ToInt64(r["LabelPrintId"], CultureInfo.InvariantCulture) : 0L)
+                .FirstOrDefault();
+            return latest != null && !string.IsNullOrWhiteSpace(Convert.ToString(latest["LegacySourceType"], CultureInfo.InvariantCulture));
+        }
+
+        private static long? LatestSuccessfulPrintId(string qrPayload)
+        {
+            DataTable history = HandlingUnitLabelService.LabelPrintHistory(qrPayload);
+            if (history == null || !history.Columns.Contains("PrintStatus") || !history.Columns.Contains("LabelPrintId"))
+                return null;
+            DataRow latest = history.Rows.Cast<DataRow>()
+                .Where(r => string.Equals(Convert.ToString(r["PrintStatus"], CultureInfo.InvariantCulture), "PRINTED", StringComparison.OrdinalIgnoreCase))
+                .OrderByDescending(r => r["LabelPrintId"] == DBNull.Value ? 0L : Convert.ToInt64(r["LabelPrintId"], CultureInfo.InvariantCulture))
+                .FirstOrDefault();
+            return latest == null || latest["LabelPrintId"] == DBNull.Value
+                ? (long?)null : Convert.ToInt64(latest["LabelPrintId"], CultureInfo.InvariantCulture);
         }
 
         private static void CompleteRequests(IEnumerable<long> ids, string status, string printer, string workstation, string failure)
