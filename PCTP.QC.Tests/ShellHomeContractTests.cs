@@ -53,7 +53,8 @@ public sealed class ShellHomeContractTests
 
         string themeMenu = Read("sitesync/Main_APP.Theme.cs");
         Assert.Contains("private void InstallRibbonIcons()", themeMenu);
-        Assert.Contains("SetRibbonIcon(barSubItemNavigation", themeMenu);
+        Assert.Contains("SetRibbonIcon(NHBarButtonItem", themeMenu);
+        Assert.Contains("SetRibbonIcon(XHBarButtonItem", themeMenu);
         Assert.Contains("SetRibbonIcon(_themeMenu", themeMenu);
         Assert.Contains("ribbonPageGroupSystemInfo", themeMenu);
 
@@ -64,7 +65,8 @@ public sealed class ShellHomeContractTests
     [Fact]
     public void Home_NoLongerReadsLegacyIfsCustomerOrderCharts()
     {
-        string controller = Read("MainAppDashboardController.source.cs");
+        // Bỏ các dòng comment (// và ///): chỉ kiểm tra code thật.
+        string controller = Regex.Replace(Read("MainAppDashboardController.source.cs"), @"(?m)^[ \t]*//.*$", "");
         Assert.DoesNotContain("CUSTOMER_ORDER_JOIN", controller);
         Assert.DoesNotContain("ChartControl", controller);
         Assert.DoesNotContain("IFSPROVIDER", controller);
@@ -87,9 +89,9 @@ public sealed class ShellHomeContractTests
     public void RoleInsightPanel_ShowsATabOnlyWithThePermission(string permission)
     {
         string panel = Read("WmsRoleInsightPanel.source.cs");
-        Assert.Contains("Permission = \"" + permission + "\"", panel);
-        Assert.Contains("section.Page.PageVisible = section.Allowed;", panel);
-        Assert.Contains("if (!Has(section.Permission))", panel);   // kiểm quyền lại lúc bấm đúp mở màn hình
+        Assert.Matches("CreateWidget\\(\\s*\"" + Regex.Escape(permission) + "\"", panel);
+        Assert.Contains("_widgets.Where(x => x.Allowed).ToArray()", panel);
+        Assert.Contains("if (!Has(widget.Permission))", panel);   // kiểm quyền lại lúc bấm đúp mở màn hình
     }
 
     [Fact]
@@ -97,7 +99,7 @@ public sealed class ShellHomeContractTests
     {
         string panel = Read("WmsRoleInsightPanel.source.cs");
         Assert.Contains("using (ActiveSiteStore.NoPrompt())", panel);
-        Assert.Contains("_sections.Where(x => x.Allowed)", panel);
+        Assert.Contains("_widgets.Where(x => x.Allowed)", panel);
         Assert.Contains("catch (SiteNotSelectedException)", panel);
         Assert.DoesNotMatch(@"Color\.(White|WhiteSmoke)", panel);   // màu nền / chữ do skin quyết định
     }

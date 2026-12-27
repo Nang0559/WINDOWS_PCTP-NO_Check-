@@ -74,6 +74,13 @@ public sealed class ShellModuleMenuContractTests
         int firstAdd = menu.IndexOf(variable + ".Elements.Add(", group, StringComparison.Ordinal);
         Assert.True(firstAdd >= 0);
         string line = menu.Substring(firstAdd, 120);
+        if (moduleKey == "LinhKien")
+        {
+            // Nhóm Linh kiện có nhóm con: mục đầu là partOverview, mục sơ đồ chức năng nằm trong đó.
+            Assert.StartsWith("_menuLinhKien.Elements.Add(partOverview)", line, StringComparison.Ordinal);
+            Assert.Matches(@"\bpartOverview\b[^;]*CreateFlowItem\(ModuleFlowCatalog\.LinhKien\)", menu);
+            return;
+        }
         Assert.Contains("CreateFlowItem(ModuleFlowCatalog." + moduleKey + ")", line);
     }
 

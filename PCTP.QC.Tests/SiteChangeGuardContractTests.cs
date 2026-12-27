@@ -22,7 +22,7 @@ public sealed class SiteChangeGuardContractTests
     public void Set_AsksTheGuardOnlyWhenSwitchingFromAnExistingSite_AndBeforeStoringTheNewOne()
     {
         string ctx = Read("ISiteContext.source.cs");
-        Match set = Regex.Match(ctx, @"public static bool Set\(string siteCode, object source\).*?\n        \}\n", RegexOptions.Singleline);
+        Match set = Regex.Match(ctx, @"public static bool Set\(string siteCode, object source\).*?\n        \}\r?\n", RegexOptions.Singleline);
         Assert.True(set.Success, "ActiveSiteStore.Set(string, object) phải trả bool.");
         string body = set.Value;
         Assert.Contains("before != null && value != null", body);               // đặt lần đầu và Clear() không qua chốt
@@ -47,7 +47,7 @@ public sealed class SiteChangeGuardContractTests
         Assert.Contains("InvokeRequired", shell);                               // Set có thể được gọi từ luồng nền
         Assert.Contains("OpenBusinessForms(sourceForm)", shell);                // form gây đổi được miễn
         // Nút Site chỉ gọi Set: chốt nằm ở Set nên không được hỏi hai lần.
-        Match change = Regex.Match(shell, @"private void ChangeWorkingSite\(\).*?\n        \}\n", RegexOptions.Singleline);
+        Match change = Regex.Match(shell, @"private void ChangeWorkingSite\(\).*?\n        \}\r?\n", RegexOptions.Singleline);
         Assert.True(change.Success);
         Assert.DoesNotContain("ConfirmCloseBusinessFormsForSiteChange", change.Value);
         Assert.Contains("ActiveSiteStore.Set(target);", change.Value);
@@ -57,7 +57,7 @@ public sealed class SiteChangeGuardContractTests
     public void ChangingSite_ReloadsTheHomeDashboard_BecauseStockAndQrSummaryDependOnSite()
     {
         string shell = Read("Main_APP.source.cs");
-        Match refresh = Regex.Match(shell, @"private void RefreshSiteScopedWidgets\(\).*?\n        \}\n", RegexOptions.Singleline);
+        Match refresh = Regex.Match(shell, @"private void RefreshSiteScopedWidgets\(\).*?\n        \}\r?\n", RegexOptions.Singleline);
         Assert.True(refresh.Success);
         Assert.Contains("_dashboard.Refresh();", refresh.Value);
     }

@@ -75,7 +75,7 @@ public sealed class ShellMenuContractTests
         int open = menu.IndexOf("private void OpenQuyCachDongGoi", StringComparison.Ordinal);
         Assert.True(open >= 0);
         string body = menu.Substring(open, Math.Min(900, menu.Length - open));
-        Assert.Contains("FormComponentPackSpec(site)", body);
+        Assert.Contains("PCTP.Shared.Labels.FormFvnPackagingSpec(site)", body);
         Assert.Contains("ResolveDocumentSite(PCTP.Framework.UiLayout.UiLayoutModule.ComponentPoFunctionCode)", body);
 
         // The title rule must come before the generic "linh kiện" rule, which would demand MES.COMPONENT_ISSUE.
