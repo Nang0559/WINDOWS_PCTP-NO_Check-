@@ -18,7 +18,6 @@ public sealed class MenuAuthorizationContractTests
     }
 
     [Theory]
-    [InlineData("menuHandlingUnitPacking", "SHIPPING.FG_TOWER")]
     [InlineData("menuSalesPartInventoryVariant", "MES.IFS_MAP_CENTER")]
     [InlineData("menuSalesPartManagement", "MES.SALES_PART_OVERRIDE")]
     [InlineData("menuMaBoPhan4", "MES.SITE_DEPARTMENT_LINE")]
@@ -28,6 +27,13 @@ public sealed class MenuAuthorizationContractTests
     {
         string menu = Read("Main_APP.Menu.source.cs");
         Assert.Matches(new Regex(@"\[""" + item + @"""\]\s*=\s*""" + Regex.Escape(function) + @""""), menu);
+    }
+
+    [Fact]
+    public void RetiredStandalonePackingItem_IsNotCreated()
+    {
+        string menu = Read("Main_APP.Menu.source.cs");
+        Assert.DoesNotContain("CreateMenuItem(\"menuHandlingUnitPacking\"", menu);
     }
 
     [Fact]

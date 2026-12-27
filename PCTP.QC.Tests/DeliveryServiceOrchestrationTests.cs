@@ -21,13 +21,21 @@ public sealed class DeliveryServiceOrchestrationTests
     public void Delivery_FifoMustBeEvaluatedBeforeAnyStockUpdateRoute()
     {
         var source = Source();
-        var firstEvaluation = source.IndexOf("EvaluateFifoViolations(tmpTable, docQrTable)", StringComparison.Ordinal);
-        var updateRoute = source.IndexOf("_phieuRepo.CapNhapKho(", StringComparison.Ordinal);
-        var htnRoute = source.IndexOf("_phieuRepo.CapNhapKhoHTN(", StringComparison.Ordinal);
+        // Đường trừ tồn duy nhất là MES: không còn route legacy, không tự cho phép ngoại lệ FIFO.
+        Assert.DoesNotContain("_phieuRepo.CapNhapKho(", source);
+        Assert.DoesNotContain("_phieuRepo.CapNhapKhoHTN(", source);
+        Assert.Contains("deliveryKind, _cfg.CustomerNo, qrStream, session.ActorCode);", source);
+        Assert.Contains("bool allowFifoException = false", Read("PhieuKhoRepository.source.cs"));
 
-        Assert.True(firstEvaluation >= 0 && updateRoute > firstEvaluation && htnRoute > firstEvaluation,
-            "FIFO evaluation must precede both stock-update routes.");
+        // Chốt FIFO nằm trong SP và phải chạy trước lần ghi đầu tiên.
+        var sql = Read("119_MES_DeliveryConfirmStock.source.sql");
+        var gate = sql.IndexOf("IF @AllowFifoException=0 AND EXISTS", StringComparison.Ordinal);
+        var ledger = sql.IndexOf("INSERT #Led EXEC", StringComparison.Ordinal);
+        var delivery = sql.IndexOf("MERGE dbo.FVN_LUUPHIEUGIAOHANG", StringComparison.Ordinal);
+        Assert.True(gate >= 0 && ledger > gate && delivery > gate, "FIFO gate must precede every stock write.");
     }
+
+    private static string Read(string file) => File.ReadAllText(Path.Combine(AppContext.BaseDirectory, file));
 
     [Fact]
     public void Delivery_FifoDecisionMustFailClosedAndReevaluateAfterRelease()
@@ -50,10 +58,11 @@ public sealed class DeliveryServiceOrchestrationTests
     public void Delivery_MustNotPublishStockUpdatedEventBeforeRepositoryReturns()
     {
         var source = Source();
-        var stockUpdate = source.IndexOf("_phieuRepo.CapNhapKho(", StringComparison.Ordinal);
-        var publish = source.IndexOf("_bus.Publish(new KhoUpdatedEvent(soLot, errors))", StringComparison.Ordinal);
+        var confirm = source.IndexOf("DeliveryStockCommandResult result = _phieuRepo.ConfirmStockMes(", StringComparison.Ordinal);
+        var reject = source.IndexOf("if (result == null || !result.Success)", StringComparison.Ordinal);
+        var publish = source.IndexOf("_bus.Publish(new KhoUpdatedEvent(result.CommittedQuantity", StringComparison.Ordinal);
 
-        Assert.True(stockUpdate >= 0 && publish > stockUpdate,
-            "Stock-updated notification must be published only after the stock repository route completes.");
+        Assert.True(confirm >= 0 && reject > confirm && publish > reject,
+            "Stock-updated notification must be published only after a successful MES confirmation.");
     }
 }

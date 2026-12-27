@@ -108,9 +108,11 @@ public sealed class DeliveryScanRouterTests
     [Fact]
     public void SqlRepository_Calls_Fvn_Procedures_Not_Legacy_Gheplot_Objects()
     {
+        // Migration 380 đã bỏ staging/report ghép LOT: repository phải chặn rõ, không gọi lại object đã xóa.
         string repo = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "SqlRepository.source.cs"));
-        Assert.Contains("dbo.usp_FVN_Delivery_StageGhepLotPrint", repo);
-        Assert.Contains("dbo.usp_FVN_Report_MergeLotLabel", repo);
+        Assert.Contains("throw new NotSupportedException(\"Đường staging/report ghép LOT legacy", repo);
+        Assert.DoesNotContain("dbo.usp_FVN_Delivery_StageGhepLotPrint", repo);
+        Assert.DoesNotContain("dbo.usp_FVN_Report_MergeLotLabel", repo);
         Assert.DoesNotContain("INSERT INTO TMPLOTGHEP", repo);
         Assert.DoesNotContain("\"Usp_gheplotPrint\"", repo);
     }
