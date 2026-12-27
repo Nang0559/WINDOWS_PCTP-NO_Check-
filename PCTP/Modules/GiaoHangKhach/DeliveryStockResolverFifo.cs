@@ -78,7 +78,10 @@ ORDER BY FifoKey, LotNo, PartNo;";
             }
 
             return result
-                .OrderBy(x => x.FifoKey, StringComparer.Ordinal)
+                // Candidate LOT without a validated FIFO key stays visible in shortage preview,
+                // but must never sort ahead of a lot with a valid FIFO key.
+                .OrderBy(x => string.IsNullOrWhiteSpace(x.FifoKey) ? 1 : 0)
+                .ThenBy(x => x.FifoKey, StringComparer.Ordinal)
                 .ThenBy(x => x.LotNo, StringComparer.OrdinalIgnoreCase)
                 .ThenBy(x => x.PartNo, StringComparer.OrdinalIgnoreCase)
                 .ToList();

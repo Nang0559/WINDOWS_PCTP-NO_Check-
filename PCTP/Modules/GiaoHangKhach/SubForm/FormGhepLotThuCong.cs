@@ -43,7 +43,7 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
         private readonly Label _message = new Label { Dock = DockStyle.Bottom, Height = 52, Padding = new Padding(8, 4, 8, 0) };
 
         private DataRow _plan;
-        private Button _commitButton, _openButton;
+        private Button _commitButton;
         private readonly Label _banner = new Label
         {
             Dock = DockStyle.Top, Height = 40, Padding = new Padding(8, 4, 8, 0), ForeColor = Color.Firebrick,
@@ -106,9 +106,6 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
             })));
             actions.Controls.Add(MakeButton("XÓA THÙNG", 120, (s, e) => Run(RemoveSelected)));
             actions.Controls.Add(MakeButton("LÀM MỚI", 100, (s, e) => Reset()));
-            _openButton = MakeButton("PHIẾU KIỂU CŨ CÒN MỞ", 210, (s, e) => Run(ShowOpenDocuments));
-            _openButton.Visible = false;   // chỉ hiện khi còn phiếu 305 chưa xử lý
-            actions.Controls.Add(_openButton);
 
             Controls.Add(_grid);
             Controls.Add(qtyRow);
@@ -129,13 +126,6 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
             _commitButton.Enabled = true;
             _banner.Text = string.Empty;
             _banner.Visible = false;
-            try { _openButton.Visible = FgManualCombineService.ListOpen(Site).Rows.Count > 0; }
-            catch { _openButton.Visible = false; }
-        }
-
-        private static void LocalizeOpenGrid(DataGridView grid)
-        {
-            FvnGridLocalizer.Apply(grid);
         }
 
         private void AddColumn(string name, bool readOnly, bool visible)
@@ -464,11 +454,5 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
             }
         }
 
-        private void ShowOpenDocuments()
-        {
-            XtraMessageBox.Show("Phiếu ghép LOT kiểu cũ đã được loại bỏ ở migration 380. Thao tác ghép mới phải đi qua chứng từ HU v3.",
-                "Phiếu ghép LOT", MessageBoxButtons.OK, MessageBoxIcon.Information);
-            RefreshState();
-        }
     }
 }
