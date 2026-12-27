@@ -41,8 +41,9 @@ public sealed class ReceivingWorklistReopenContractTests
     [Fact]
     public void ReceivingView_ExposesTheSavedProductionQuantityInEveryUnionBranch()
     {
-        var view = Read("PCTP_vNhapTP.source.sql");
-        Assert.Equal(3, Regex.Matches(view, @"AS SLSX_DA_LUU").Count);
+        // vNhapTP legacy đã nghỉ; app đọc dbo.vFVN_NhapTP (094, một nhánh).
+        var view = Read("094_PCTP_NhapTPReceivingWorklistView.sql");
+        Assert.Equal(1, Regex.Matches(view, @"AS SLSX_DA_LUU").Count);
     }
 
     [Fact]

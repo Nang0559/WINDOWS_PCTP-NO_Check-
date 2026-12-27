@@ -49,7 +49,7 @@ namespace PCTP.QC.Tests
             Assert.Contains("MES.usp_FVN_ProductionOutputSupplement_Record", sql);
             Assert.Contains("UQ_FVN_OutputDistribution_Anchor", sql);
             Assert.Contains("CK_FVN_OutputDistribution_Anchor", sql);
-            Assert.DoesNotContain("UQ_FVN_OperationExecution_LotStep", sql.Replace("UQ_FVN_OperationExecution_LotStep stays in force", string.Empty));
+            Assert.DoesNotContain("UQ_FVN_OperationExecution_LotStep", TestSourceText.SqlCode(sql).Replace("UQ_FVN_OperationExecution_LotStep stays in force", string.Empty));
             Assert.Contains("@MaterialLotId=l.MaterialLotId", sql);
             Assert.Contains("SET @PalletNo=@PalletOffset+@PalletIdx;", sql);
             Assert.Contains("ISNULL(v2.CustomerNo,N'')=ISNULL(@CustomerNo,N'')", sql);

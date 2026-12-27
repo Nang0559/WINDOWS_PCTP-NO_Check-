@@ -10,7 +10,7 @@ namespace PCTP.QC.Tests
         {
             string path = Path.Combine(AppContext.BaseDirectory, file);
             Assert.True(File.Exists(path), "Missing source fixture: " + path);
-            return File.ReadAllText(path);
+            return File.ReadAllText(path).Replace("\r\n", "\n");
         }
 
         [Fact]
@@ -163,7 +163,7 @@ namespace PCTP.QC.Tests
             Assert.DoesNotContain("Migration 334 đã được áp dụng; không chạy lại.", sql);
             Assert.Contains("IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='334')", sql);
             Assert.Contains("JOIN dbo.FVN_Slot destSlot", sql);
-            Assert.Contains("ReferenceType='SLOT_ALLOCATE'", sql);
+            Assert.Contains("ReferenceType=''SLOT_ALLOCATE''", sql);
             Assert.Contains("MES.usp_FVN_GenerateComponentDemand',N'P'", sql);
             Assert.Contains("MES.fn_FVN_ComponentDemandNet", sql);
             Assert.Contains("b.SlotId=@FromSlotId", sql);
@@ -183,7 +183,7 @@ namespace PCTP.QC.Tests
             string form = Source("FormProductionOutputWarehouseReceiving.source.cs");
             Assert.Contains("MES.usp_FVN_ProductionOutput_ReceivingSlots", sql);
             Assert.Contains("chosenWh.WarehouseId=assignedWh.WarehouseId", sql);
-            Assert.Contains("r.RackName=N'A0' AND s.SlotNumber=1", sql);
+            Assert.Contains("r.RackName=N''A0'' AND s.SlotNumber=1", sql);
             Assert.Contains("DestinationSlotId,Qty,IdempotencyKey", sql);
             Assert.Contains("t.ToSlotId=@TargetSlotId", sql);
             Assert.Contains("MES.usp_FVN_CustomerOrderPart_MoveSlotProjection", service);

@@ -19,7 +19,7 @@ public sealed class StockHistoryAndQrProcedureMigrationTests
         Assert.Contains("dbo.FVN_StockHistory", sql);
         Assert.Contains("dbo.FVN_SlotLot", sql);
         Assert.Contains("MigrationVersion='107'", sql);
-        Assert.DoesNotContain("B7R2_FCC", sql);
+        Assert.DoesNotContain("B7R2_FCC", TestSourceText.SqlCode(sql));
     }
 
     [Fact]

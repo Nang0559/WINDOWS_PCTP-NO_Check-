@@ -167,7 +167,10 @@ public sealed class HandlingUnitPhase1OperationalClosureTests
         string post = Read("300_POSTCHECK_READONLY.sql");
         string sql = Read("300_MES_HandlingUnitPhase1OperationalClosure.sql");
         Assert.DoesNotContain("INSERT MES.FVN_InventoryBalance", sql, StringComparison.OrdinalIgnoreCase);
-        Assert.DoesNotContain("UPDATE MES.FVN_InventoryBalance", sql, StringComparison.OrdinalIgnoreCase);
+        // Thân thủ tục (chạy lúc vận hành) được phép cập nhật tồn; lệnh chạy ngay khi migrate thì không.
+        foreach (var batch in System.Text.RegularExpressions.Regex.Split(sql, @"(?m)^GO[ \t]*\r?$"))
+            if (!System.Text.RegularExpressions.Regex.IsMatch(TestSourceText.SqlCode(batch).TrimStart(), @"^(ALTER|CREATE)\s+(PROCEDURE|TRIGGER)\b"))
+                Assert.DoesNotContain("UPDATE MES.FVN_InventoryBalance", batch, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("300_APPLIED", post, StringComparison.Ordinal);
         Assert.Contains("300_PARTIAL_OBJECTS", pre, StringComparison.Ordinal);
         Assert.DoesNotContain("INSERT ", pre, StringComparison.OrdinalIgnoreCase);

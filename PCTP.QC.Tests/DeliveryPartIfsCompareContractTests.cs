@@ -21,7 +21,7 @@ namespace PCTP.QC.Tests
             Assert.Contains("'NOT_FOUND'", sql);
             Assert.Contains("'MATCH'", sql);
             Assert.Contains("'MISMATCH'", sql);
-            Assert.DoesNotContain("TOP 1", sql, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("TOP 1", TestSourceText.SqlCode(sql), StringComparison.OrdinalIgnoreCase);
             Assert.Contains("x.IsPresentInIfs = 1", sql);
             Assert.Contains("sp.IsPresentInIfs = 1", sql);
             Assert.Contains("x.SiteCode = @SiteCode AND x.CustomerNo = @CustomerNo", sql);

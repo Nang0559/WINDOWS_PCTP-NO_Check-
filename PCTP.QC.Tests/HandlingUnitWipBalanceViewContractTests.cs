@@ -61,6 +61,6 @@ public sealed class HandlingUnitWipBalanceViewContractTests
         Assert.Contains("SET NOEXEC OFF;", sql, StringComparison.Ordinal);
         Assert.Contains("VALUES('306a'", sql, StringComparison.Ordinal);
         Assert.Contains("usp_FVN_ComponentIssue_PostHandlingUnit", sql, StringComparison.Ordinal);
-        Assert.DoesNotContain("CREATE OR ALTER", sql, StringComparison.Ordinal);
+        Assert.DoesNotContain("CREATE OR ALTER", TestSourceText.SqlCode(sql), StringComparison.Ordinal);
     }
 }

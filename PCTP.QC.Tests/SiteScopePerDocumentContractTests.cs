@@ -12,7 +12,7 @@ public sealed class SiteScopePerDocumentContractTests
     {
         string path = Path.Combine(AppContext.BaseDirectory, file);
         Assert.True(File.Exists(path), "Missing source fixture: " + path);
-        return File.ReadAllText(path);
+        return File.ReadAllText(path).Replace("\r\n", "\n");
     }
 
     /// <summary>Máy chủ SQL của dự án là SQL Server 2016 (README): không có CREATE OR ALTER (cần 2016 SP1) và EXEC() không gọi hàm trực tiếp.</summary>

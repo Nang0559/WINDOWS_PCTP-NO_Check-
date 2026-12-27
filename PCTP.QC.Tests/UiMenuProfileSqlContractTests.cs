@@ -9,7 +9,7 @@ namespace PCTP.QC.Tests;
 /// <summary>Source contract of migration 059: no dynamic SQL, RBAC in every designer procedure, a node can never carry a command.</summary>
 public sealed class UiMenuProfileSqlContractTests
 {
-    private static string Sql => File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "059_MES_UiMenuProfiles.sql"));
+    private static string Sql => File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "059_MES_UiMenuProfiles.sql")).Replace("\r\n", "\n");
 
     [Fact]
     public void Migration_059_uses_no_dynamic_sql()
@@ -58,7 +58,7 @@ public sealed class UiMenuProfileSqlContractTests
         Assert.DoesNotContain("DllName", Sql);
     }
 
-    private static string Sql060 => File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "060_MES_UiMenuProfileOrderDelete.sql"));
+    private static string Sql060 => File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "060_MES_UiMenuProfileOrderDelete.sql")).Replace("\r\n", "\n");
 
     [Fact]
     public void Migration_059_quarantines_a_drifted_menu_table_instead_of_keeping_it_and_deletes_nothing()

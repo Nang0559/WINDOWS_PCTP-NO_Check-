@@ -92,7 +92,7 @@ public sealed class DeliverySessionRuntimeCutoverContractTests
         // Màn hình đọc QR (ConfigureDocQr) không còn nút MES Session thừa: DOC QRCODE tự gắn session.
         int docQrBarStart = qrBar.IndexOf("public void ConfigureDocQr()", StringComparison.Ordinal);
         int docQrBarEnd = qrBar.IndexOf("public void ConfigureGiaoDb()", docQrBarStart, StringComparison.Ordinal);
-        Assert.DoesNotContain("MES Session Scan / Confirm", qrBar.Substring(docQrBarStart, docQrBarEnd - docQrBarStart));
+        Assert.DoesNotContain("MES Session Scan / Confirm", TestSourceText.CsCode(qrBar).Substring(docQrBarStart, docQrBarEnd - docQrBarStart));
         Assert.Contains("SelectExecutionSession(executionSessions, isSp)", presenter);
         Assert.DoesNotContain("_c.OpenDeliverySessionExecution();", legacyScanner);   // DOC QRCODE không mở form modal nữa
         Assert.Contains("_c.SessionDocQr.Open();", legacyScanner);

@@ -35,7 +35,7 @@ namespace PCTP.QC.Tests
             string sql = ReadMigration();
             Assert.Contains("MES.tr_FVN_LotNoLayout_HeaderImmutable", sql);
             Assert.Contains("Published/retired LOT layout definitions are immutable", sql);
-            Assert.Contains("New LOT layout versions must take effect in a future date", sql);
+            Assert.Contains("New LOT layout versions must take effect on a future date", sql);
             Assert.Contains("Only a DRAFT layout of the selected Site + LotType can be edited", sql);
         }
 

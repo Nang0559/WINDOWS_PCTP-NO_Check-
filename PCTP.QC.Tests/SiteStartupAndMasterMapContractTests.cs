@@ -75,7 +75,7 @@ namespace PCTP.QC.Tests
         public void MasterMapHub_IsGlobal_AndReadOnly()
         {
             string sql = Read("090_IfsMasterMapHub.source.sql");
-            Assert.Contains("CREATE OR ALTER VIEW MES.vw_FVN_IfsMasterMapHub", sql);
+            Assert.Contains("CREATE VIEW MES.vw_FVN_IfsMasterMapHub", sql);
             Assert.Contains("CAST(NULL AS nvarchar(30)) AS SiteCode", sql);
             Assert.Contains("N'SUPPLIER'", sql);
             Assert.Contains("N'CUSTOMER'", sql);

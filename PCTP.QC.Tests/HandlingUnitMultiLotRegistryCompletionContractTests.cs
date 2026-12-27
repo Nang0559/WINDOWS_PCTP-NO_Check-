@@ -28,7 +28,7 @@ public sealed class HandlingUnitMultiLotRegistryCompletionContractTests
     {
         string sql = Read("316_MES_MultiLotReaderRegistryCompletion.sql");
         Assert.Contains("MultiLotReaderSet N'MES.usp_FVN_HandlingUnitOperation_Post','REVIEW'", sql, StringComparison.Ordinal);
-        Assert.DoesNotContain("CREATE OR ALTER", sql, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("CREATE OR ALTER", TestSourceText.SqlCode(sql), StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]

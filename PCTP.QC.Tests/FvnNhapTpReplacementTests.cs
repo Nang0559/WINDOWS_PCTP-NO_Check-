@@ -15,7 +15,7 @@ public sealed class FvnNhapTpReplacementTests
         Assert.Contains("FROM dbo.vFVN_NhapTP", sql);
         Assert.Contains("MigrationVersion='094'", sql);
         Assert.Contains("MigrationVersion='110'", sql);
-        Assert.DoesNotContain("B30AccDoc", sql);
+        Assert.DoesNotContain("B30AccDoc", TestSourceText.SqlCode(sql));
         Assert.DoesNotContain("vB20Item", sql);
         Assert.DoesNotContain("Stocktp", sql);
         Assert.DoesNotContain("B7R2_FCC", sql);

@@ -33,7 +33,8 @@ public sealed class IfsInventoryLocationSyncContractTests
         Assert.Contains("THROW 57842", sql);
         Assert.Contains("FROM MES.FVN_IfsWarehouse", sql);
         Assert.Contains("MERGE MES.FVN_IfsInventoryLocation", sql);
-        Assert.DoesNotContain("DELETE", sql, StringComparison.OrdinalIgnoreCase);
+        // Thân thủ tục là SQL động nên comment "never deleted" còn lại; chỉ bắt đúng từ khóa DELETE.
+        Assert.DoesNotMatch(@"(?i)\bDELETE\b", TestSourceText.SqlCode(sql));
         // base IFS.usp_ApplySyncBatch is not rewritten by this migration
         Assert.DoesNotContain("ALTER PROCEDURE IFS.usp_ApplySyncBatch", sql, StringComparison.OrdinalIgnoreCase);
     }

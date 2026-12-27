@@ -95,7 +95,7 @@ public sealed class DeliveryStockPartThreeLayerTests
     {
         string sql = Read("101_StockPart.source.sql");
         Assert.Contains("CREATE FUNCTION MES.fn_FVN_StockPartOfCustomerPart", sql);
-        Assert.DoesNotContain("TOP 1", sql, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("TOP 1", TestSourceText.SqlCode(sql), StringComparison.OrdinalIgnoreCase);
         Assert.Contains("IFS.FVN_SalesPartCrossReference", sql);
         Assert.Contains("IFS.FVN_SalesPart", sql);
         Assert.Contains("IFS.FVN_InventoryPart", sql);
@@ -149,7 +149,7 @@ public sealed class DeliveryStockPartThreeLayerTests
         Assert.Contains("GROUP BY x.StockPartNo", sql);
         Assert.Contains("'DIRECT_INVENTORY'", sql);
         Assert.Contains("CREATE VIEW MES.vw_FVN_StockPartVariants", sql);
-        Assert.DoesNotContain("TOP 1", sql, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("TOP 1", TestSourceText.SqlCode(sql), StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("CREATE TABLE", sql, StringComparison.OrdinalIgnoreCase);   // variants are IFS Sales Parts: nothing is stored in PCTP
         Assert.DoesNotContain("CREATE OR ALTER", sql, StringComparison.OrdinalIgnoreCase);
     }

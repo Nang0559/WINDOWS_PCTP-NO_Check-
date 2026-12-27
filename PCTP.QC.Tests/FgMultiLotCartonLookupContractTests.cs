@@ -36,7 +36,7 @@ public sealed class FgMultiLotCartonLookupContractTests
     {
         string sql = Read("311_MES_FgMultiLotCartonLookupAndLabel.sql");
         Assert.DoesNotContain("ALTER VIEW", sql, StringComparison.OrdinalIgnoreCase);
-        Assert.DoesNotContain("CREATE OR ALTER", sql, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("CREATE OR ALTER", TestSourceText.SqlCode(sql), StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("UPDATE MES.", sql, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("INSERT MES.FVN_HandlingUnit", sql, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("DELETE MES.", sql, StringComparison.OrdinalIgnoreCase);

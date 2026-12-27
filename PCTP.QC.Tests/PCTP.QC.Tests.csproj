@@ -824,4 +824,7 @@
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/320_MES_ComponentLabelsOnlyAfterReceipt.sql" Link="320_MES_ComponentLabelsOnlyAfterReceipt.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/KhoLinhKien/ComponentPoLabelPrint.cs" Link="ComponentPoLabelPrint.source.cs" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
+  <ItemGroup>
+    <None Include="../SQL/FVN_PCTP/05_MES/Migrations/094_PCTP_NhapTPReceivingWorklistView.sql" Link="094_PCTP_NhapTPReceivingWorklistView.sql" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>

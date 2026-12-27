@@ -10,7 +10,7 @@ namespace PCTP.QC.Tests;
 /// </summary>
 public sealed class OneAreaOneLocationPerWarehouseContractTests
 {
-    private static string Read(string relative) => File.ReadAllText(Path.Combine(AppContext.BaseDirectory, relative));
+    private static string Read(string relative) => File.ReadAllText(Path.Combine(AppContext.BaseDirectory, relative)).Replace("\r\n", "\n");
     private static string Migration() => Read("096_MES_OneAreaOneLocationPerWarehouse.sql");
 
     private static string Block(string sql, string header)
@@ -134,7 +134,7 @@ public sealed class OneAreaOneLocationPerWarehouseContractTests
     {
         foreach (var path in new[] { "PCTP/Modules/KhoLinhKien/ComponentStockFilter.cs", "PCTP/Modules/MesPlanning/ComponentDemandRepository.cs" })
         {
-            var cs = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "src-" + Path.GetFileName(path)));
+            var cs = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "src-" + Path.GetFileName(path))).Replace("\r\n", "\n");
             Assert.Contains("MES.vw_FVN_LocationArea", cs);
             Assert.DoesNotContain("JOIN dbo.FVN_InventoryAreaSlot ar ON ar.SiteCode = s.SiteCode", cs);
         }

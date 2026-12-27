@@ -70,7 +70,8 @@ public sealed class HandlingUnitMergeSourceLotGuardTests
         Assert.Contains("THROW 63158", sql, StringComparison.Ordinal);
         Assert.Contains("THROW 63164", sql, StringComparison.Ordinal);
         Assert.Contains("THROW 63166", sql, StringComparison.Ordinal);
-        Assert.DoesNotContain("Mỗi LOT chỉ được có một thùng nguồn", sql, StringComparison.Ordinal);
+        // Câu cũ vẫn nằm trong @OldGuard (mốc để thay); chỉ kiểm phần guard mới.
+        Assert.DoesNotContain("Mỗi LOT chỉ được có một thùng nguồn", sql.Substring(sql.IndexOf("@NewGuard", StringComparison.Ordinal)), StringComparison.Ordinal);
         Assert.Contains("HASHBYTES('SHA2_256'", rollback, StringComparison.Ordinal);
         Assert.Contains("DROP TRIGGER MES.tr_FVN_HUOperation_MergeSourceGuard", rollback, StringComparison.Ordinal);
     }

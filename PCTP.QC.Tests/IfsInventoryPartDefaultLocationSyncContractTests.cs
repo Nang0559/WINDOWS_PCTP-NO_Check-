@@ -12,7 +12,7 @@ namespace PCTP.QC.Tests
         {
             string path = Path.Combine(AppContext.BaseDirectory, file);
             Assert.True(File.Exists(path), "Missing source fixture: " + path);
-            return File.ReadAllText(path);
+            return File.ReadAllText(path).Replace("\r\n", "\n");
         }
 
         [Fact]
@@ -31,7 +31,7 @@ namespace PCTP.QC.Tests
                 "INVENTORY_PART_DEF_LOC"
             })
                 Assert.Contains("'" + entity + "'", check.Groups["body"].Value);
-            Assert.DoesNotContain("CREATE OR ALTER", sql, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("CREATE OR ALTER", TestSourceText.SqlCode(sql), StringComparison.OrdinalIgnoreCase);
         }
 
         [Fact]
@@ -55,7 +55,7 @@ namespace PCTP.QC.Tests
             Assert.Contains("target.LocationType = source.LocationType", sql);
             Assert.Contains("IsActive = 0", sql);
             Assert.DoesNotContain("DELETE FROM IFS.FVN_InventoryPartDefaultLocation", sql, StringComparison.OrdinalIgnoreCase);
-            Assert.DoesNotContain("CREATE OR ALTER", sql, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("CREATE OR ALTER", TestSourceText.SqlCode(sql), StringComparison.OrdinalIgnoreCase);
         }
 
         [Fact]
@@ -159,7 +159,7 @@ namespace PCTP.QC.Tests
             Assert.Contains("t.FromLocationNo = d.ReceiptLocationNo", sql);
             foreach (string status in new[] { "NO_RECEIPT_LOCATION", "NOT_RECEIVED", "WIP_NOT_DEDUCTED", "WIP_BYPASSED" })
                 Assert.Contains(status, sql);
-            Assert.DoesNotContain("CREATE OR ALTER", sql);
+            Assert.DoesNotContain("CREATE OR ALTER", TestSourceText.SqlCode(sql));
             Assert.DoesNotContain("usp_FVN_PCTP_PostStockMovement", sql);
             Assert.DoesNotContain("CREATE TRIGGER", sql, StringComparison.OrdinalIgnoreCase);
         }

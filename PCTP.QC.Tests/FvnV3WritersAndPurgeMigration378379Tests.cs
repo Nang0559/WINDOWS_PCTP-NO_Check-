@@ -57,7 +57,8 @@ public sealed class FvnV3WritersAndPurgeMigration378379Tests
     {
         string s = Read("380_MES_FvnPurgeLegacyLabelArchitecture.sql"), e = Exe(s);
         Assert.Contains("IgnoreDependents bit NOT NULL CONSTRAINT DF_FVN_PurgeControl_Ign DEFAULT(0)", e, StringComparison.Ordinal);
-        Assert.Contains("THROW 66790", e, StringComparison.Ordinal);
+        // 380 không còn dừng bằng 66790: object còn phụ thuộc được hoãn xóa.
+        Assert.Contains("DECLARE @Deferred TABLE", e, StringComparison.Ordinal);
         Assert.Contains("MES.FVN_Purge379Backup", e, StringComparison.Ordinal);
         Assert.Contains("MigrationVersion='379'", e, StringComparison.Ordinal);
         Assert.DoesNotContain("CREATE OR ALTER", e, StringComparison.OrdinalIgnoreCase);
@@ -91,7 +92,8 @@ public sealed class FvnV3WritersAndPurgeMigration378379Tests
     public void Purge_380_preserves_the_canonical_fg_lot_register_view()
     {
         string s = Read("380_MES_FvnPurgeLegacyLabelArchitecture.sql");
-        Assert.DoesNotContain("N'MES.vw_FVN_FgLotRegister'", s, StringComparison.Ordinal);
+        // Tên view chỉ được xuất hiện trong điều kiện tiên quyết OBJECT_ID, không được vào danh sách xóa.
+        Assert.DoesNotContain("N'MES.vw_FVN_FgLotRegister'", s.Replace("OBJECT_ID(N'MES.vw_FVN_FgLotRegister'", "OBJECT_ID("), StringComparison.Ordinal);
         Assert.Contains("View LOT thành phẩm chuẩn", s, StringComparison.Ordinal);
         Assert.Contains("OBJECT_ID(N'MES.vw_FVN_FgLotRegister',N'V') IS NULL", s, StringComparison.Ordinal);
     }

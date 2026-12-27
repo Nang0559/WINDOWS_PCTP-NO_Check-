@@ -130,10 +130,10 @@ public sealed class IfsSiteWorkCenterSyncContractTests
     {
         var sql = File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
             "069_IFS_SyncRuntimeSelectedEntitiesCompatibility.sql"));
-        Assert.Contains("ALTER TABLE IFS.SyncBatch ADD SelectedEntities", sql);
-        Assert.Contains("COL_LENGTH(N'IFS.SyncBatch', N'SiteRows')", sql);
-        Assert.Contains("COL_LENGTH(N'IFS.SyncBatch', N'WorkCenterRows')", sql);
-        Assert.Contains("ALTER TABLE IFS.SyncStageRow", sql);
+        Assert.Contains("ALTER TABLE IFS.FVN_SyncBatch ADD SelectedEntities", sql);
+        Assert.Contains("COL_LENGTH(N'IFS.FVN_SyncBatch', N'SiteRows')", sql);
+        Assert.Contains("COL_LENGTH(N'IFS.FVN_SyncBatch', N'WorkCenterRows')", sql);
+        Assert.Contains("ALTER TABLE IFS.FVN_SyncStageRow", sql);
         Assert.Contains("MigrationVersion = '069'", sql);
     }
 

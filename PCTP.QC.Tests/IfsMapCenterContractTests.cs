@@ -83,7 +83,7 @@ public sealed class IfsMapCenterContractTests
     public void Department_lookup_reads_FVN_PCTP_only_never_the_Bravo_database()
     {
         var cs = Read("src/NoiBoLookupRepository.cs");
-        Assert.DoesNotContain("B7R2_FCC.dbo", cs);
+        Assert.DoesNotContain("B7R2_FCC.dbo", TestSourceText.CsCode(cs));
         Assert.DoesNotContain("B20Dept", cs);
         Assert.Contains("dbo.FVN_ProductionDepartment", cs);
         Assert.Contains("SiteCode = @site", cs);

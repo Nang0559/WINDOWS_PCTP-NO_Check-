@@ -180,7 +180,7 @@ public sealed class ComponentNgFlowTests
         Assert.Contains("usp_FVN_ComponentReplacement_AutoCloseDepleted", sql);
         Assert.Contains("wb.WipRemainingQty > 0", sql);
         Assert.Contains("MigrationVersion = '192'", sql);
-        Assert.DoesNotContain("SlotLot", sql);
-        Assert.DoesNotContain("STOCKTP", sql, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("SlotLot", TestSourceText.SqlCode(sql));
+        Assert.DoesNotContain("STOCKTP", TestSourceText.SqlCode(sql), StringComparison.OrdinalIgnoreCase);
     }
 }

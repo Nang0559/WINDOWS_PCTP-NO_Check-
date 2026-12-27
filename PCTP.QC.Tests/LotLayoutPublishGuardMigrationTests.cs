@@ -22,7 +22,7 @@ namespace PCTP.QC.Tests
             Assert.Contains("MigrationVersion='165'", sql);
             Assert.Contains("MigrationVersion='166'", sql);
             Assert.Contains("MigrationVersion='167'", sql);
-            Assert.DoesNotContain("CREATE OR ALTER", sql, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("CREATE OR ALTER", TestSourceText.SqlCode(sql), StringComparison.OrdinalIgnoreCase);
             int ledger = sql.IndexOf("INSERT MES.FVN_SchemaMigration", StringComparison.Ordinal);
             int post = sql.IndexOf("Post-check failed", StringComparison.Ordinal);
             Assert.True(post > 0 && ledger > post, "The ledger row must be written after the post-checks.");

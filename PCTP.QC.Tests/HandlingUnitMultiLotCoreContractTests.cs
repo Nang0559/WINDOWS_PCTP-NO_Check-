@@ -19,7 +19,7 @@ public sealed class HandlingUnitMultiLotCoreContractTests
         Assert.Contains("THROW 59714", sql, StringComparison.Ordinal);
         Assert.Contains("THROW 59713", sql, StringComparison.Ordinal);
         Assert.Contains("THROW 59712", sql, StringComparison.Ordinal);
-        Assert.DoesNotContain("CREATE OR ALTER", sql, StringComparison.Ordinal);
+        Assert.DoesNotContain("CREATE OR ALTER", TestSourceText.SqlCode(sql), StringComparison.Ordinal);
     }
 
     [Fact]

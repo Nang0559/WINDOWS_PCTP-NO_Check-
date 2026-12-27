@@ -132,7 +132,9 @@ public sealed class FgDeliveryHuMergeContractTests
         Assert.Contains("(SELECT COUNT(*) FROM MES.FVN_HandlingUnitContent n WHERE n.HandlingUnitId=h.HandlingUnitId)=1", sql, StringComparison.Ordinal);
         Assert.Contains("usp_FVN_Delivery_ScanMultiLotHandlingUnit", sql, StringComparison.Ordinal);
         Assert.Contains("usp_FVN_Delivery_FgCombinePicks", sql, StringComparison.Ordinal);
-        Assert.Contains("ORDER BY l.LineId,MES.ufn_FVN_FgLotFifoKey(l.LotNo),l.LotNo,l.MaterialLotId", sql, StringComparison.Ordinal);
+        // 312 giữ điểm neo; 314 thay bằng thứ tự FIFO.
+        Assert.Contains("ORDER BY l.LineId,l.LotNo;", sql, StringComparison.Ordinal);
+        Assert.Contains("ORDER BY l.LineId,MES.ufn_FVN_FgLotFifoKey(l.LotNo),l.LotNo,l.MaterialLotId", Read("314_MES_DeliveryMultiLotFifoOrder.sql"), StringComparison.Ordinal);
         Assert.Contains("THROW 62515", sql, StringComparison.Ordinal);   // điểm neo ScanAndAllocate
         Assert.Contains("THROW 62518", sql, StringComparison.Ordinal);   // điểm neo trigger 60071 / 60072
         Assert.Contains("s.ScanQty<>(SELECT SUM(c2.PackedQty)", sql, StringComparison.Ordinal);

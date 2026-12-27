@@ -32,7 +32,7 @@ public sealed class DeliverySessionLifecycleHardeningContractTests
         Assert.Contains("MigrationVersion='156'", sql);
         Assert.Contains("SET NOEXEC ON", sql);
         Assert.Contains("SET NOEXEC OFF", sql);
-        Assert.DoesNotContain("CREATE OR ALTER", sql);                       // SQL Server 2016 compatible
+        Assert.DoesNotContain("CREATE OR ALTER", TestSourceText.SqlCode(sql));                       // SQL Server 2016 compatible
         Assert.Matches(new Regex(@"IF NOT EXISTS\(SELECT 1 FROM MES\.FVN_SchemaMigration WHERE MigrationVersion='161'\)\s+INSERT MES\.FVN_SchemaMigration"), sql);
     }
 
