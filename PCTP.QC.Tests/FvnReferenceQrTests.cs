@@ -28,8 +28,8 @@ namespace PCTP.QC.Tests
         }
 
         [Theory]
-        [InlineData("A 1", "L1")]
-        [InlineData("A-1", "L/1")]
+        [InlineData("A#1", "L1")]
+        [InlineData("A-1", "L+1")]
         public void UnsupportedCharacters_UseReference(string part, string lot)
         {
             Assert.Equal("FVN3R|" + Id, Issue(part, new FvnLabelContent(lot, 5, "PCS")).QrText);

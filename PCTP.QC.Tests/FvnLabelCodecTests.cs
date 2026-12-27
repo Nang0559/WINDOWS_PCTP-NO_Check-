@@ -53,7 +53,7 @@ public sealed class FvnLabelCodecTests
         s.LabelId = "3f2504e0-4f89-11d3-9a0c-0305e82c3301";
         s.PartNo = "COMP-100060-23226-KVB-9002";
         s.Contents[0].LotNo = "261220ABCDE12345";
-        s.PackageSpecCode = "COMP-100060-23226-KVB-9002";
+        s.PackageSpecCode = "SPEC-CARTON-01";
         s.PackageSpecVersion = "2026-01";
 
         string qr = FvnLabelCodec.Encode(s);
