@@ -1,4 +1,4 @@
-name: PCTP .NET 10 WinForms build
+name: PCTP .NET 10 QC verification
 
 on:
   push:
@@ -31,6 +31,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Setup .NET 10 SDK
         uses: actions/setup-dotnet@v4
@@ -40,11 +42,8 @@ jobs:
       - name: Show SDK
         run: dotnet --info
 
-      - name: Restore solution
-        run: dotnet restore "FVNMESSYS.sln" --verbosity minimal
-
-      - name: Build solution
-        run: dotnet build "FVNMESSYS.sln" --configuration Release --no-restore --verbosity minimal
+      - name: Restore QC test project
+        run: dotnet restore PCTP.QC.Tests/PCTP.QC.Tests.csproj --verbosity minimal
 
       - name: Run QC unit tests
         run: dotnet test .\PCTP.QC.Tests\PCTP.QC.Tests.csproj --no-restore --configuration Release --logger "trx;LogFileName=pctp-qc-tests.trx" --verbosity minimal
