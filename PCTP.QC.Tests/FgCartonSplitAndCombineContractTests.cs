@@ -47,14 +47,20 @@ public sealed class FgCartonSplitAndCombineContractTests
     public void PrintRecordsTheMergeBeforeShowingTheLabelAndOnlyForSessionMode()
     {
         string presenter = Read("PhieuPresenter.session-view.source.cs");
-        int record = presenter.IndexOf("FgCartonService.RecordLotCombine(session.DeliverySessionId, selectedRows)", StringComparison.Ordinal);
-        int stage = presenter.IndexOf("_c.InPhieuSvc.InGhepLot(", StringComparison.Ordinal);
-        Assert.True(record > 0 && stage > record, "Chứng từ ghép phải được ghi nhận trước khi dựng dữ liệu in.");
-        Assert.Contains("if (session != null)", presenter, StringComparison.Ordinal);
+        string merge = Read("FgDeliveryHuMergeService.source.cs");
+        int start = presenter.IndexOf("private void InGhepLotThroughHuOperations", StringComparison.Ordinal);
+        int end = presenter.IndexOf("private void OnInTachLot", start, StringComparison.Ordinal);
+        Assert.True(start >= 0 && end > start);
+        string sessionPath = presenter.Substring(start, end - start);
+        Assert.Contains("FgDeliveryHuMergeService.ExecuteLine", sessionPath, StringComparison.Ordinal);
+        Assert.DoesNotContain("FgCartonService.RecordLotCombine", sessionPath, StringComparison.Ordinal);
 
-        string service = Read("FgCartonService.source.cs");
-        Assert.Contains("MES.usp_FVN_Delivery_RecordFgLotCombine", service, StringComparison.Ordinal);
-        Assert.DoesNotContain("MES.usp_FVN_FgHU_SplitMulti", service, StringComparison.Ordinal);
+        int draft = merge.IndexOf("HandlingUnitOperationService.DraftMerge(", StringComparison.Ordinal);
+        int labelData = merge.IndexOf("HuLabelData.ForCartons(site, merge.OutputQrs)", draft, StringComparison.Ordinal);
+        int print = merge.IndexOf("HuOperationPrintFlow.PrintAndPost(site, merge, template, labelData", labelData, StringComparison.Ordinal);
+        int record = merge.IndexOf("MES.usp_FVN_Delivery_RecordHuMerge", print, StringComparison.Ordinal);
+        Assert.True(draft >= 0 && labelData > draft && print > labelData && record > print,
+            "Persist the HU merge draft before printing, then attach the printed HU to the delivery session.");
     }
 
     [Fact]

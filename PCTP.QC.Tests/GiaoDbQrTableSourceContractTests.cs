@@ -20,12 +20,15 @@ public sealed class GiaoDbQrTableSourceContractTests
     [Fact]
     public void HvnConfig_DeclaresGiaoDbTablePair_AndKeepsDefaultMpTables()
     {
-        var config = Read("CustomerTableConfig.source.cs");
-        Assert.Contains("TmpTableGiaoDB", config, StringComparison.Ordinal);
-        Assert.Contains("DocQRTableGiaoDB", config, StringComparison.Ordinal);
-        // Không đổi bảng mặc định của giao thường.
-        Assert.Contains("TmpTable = \"TMPPHIEUGIAOHANG\"", config, StringComparison.Ordinal);
-        Assert.Contains("DocQRTable = \"DOCQRCODE\"", config, StringComparison.Ordinal);
+        string config = Read("GiaoHangKhachConfiguration.giaodb.source.cs");
+        Assert.Contains("public string TmpTableGiaoDB", config, StringComparison.Ordinal);
+        Assert.Contains("public string DocQRTableGiaoDB", config, StringComparison.Ordinal);
+        Assert.Contains("public string GetDocQRTable(bool isSP, bool isGiaoDB)", config, StringComparison.Ordinal);
+        Assert.Contains("public string GetTmpTable(bool isSP, bool isGiaoDB)", config, StringComparison.Ordinal);
+        Assert.Contains("isGiaoDB && CoConfigGiaoDB ? DocQRTableGiaoDB : GetDocQRTable(isSP)", config, StringComparison.Ordinal);
+        Assert.Contains("isGiaoDB && CoConfigGiaoDB ? TmpTableGiaoDB : GetTmpTable(isSP)", config, StringComparison.Ordinal);
+        Assert.Contains("GetDocQRTable(bool isSP) => isSP && CoConfigSP ? DocQRTableSP : DocQRTable;", config, StringComparison.Ordinal);
+        Assert.Contains("GetTmpTable(bool isSP) => isSP && CoConfigSP ? TmpTableSP : TmpTable;", config, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -61,7 +64,7 @@ public sealed class GiaoDbQrTableSourceContractTests
         Assert.Contains("_repo.GetDeliveryPartCheckStatus(maHvn, pendingFcc.MaHangFCC)", engine, StringComparison.Ordinal);
 
         var repo = Read("DocQRRepository.source.cs");
-        Assert.Contains("GetDeliveryPartCheckStatus(string maHvn, string partNo)", repo, StringComparison.Ordinal);
+        Assert.Contains("GetDeliveryPartCheckStatus(string customerPartNo, string factoryPartNo)", repo, StringComparison.Ordinal);
     }
 
     [Fact]

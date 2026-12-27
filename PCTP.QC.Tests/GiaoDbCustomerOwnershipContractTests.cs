@@ -12,7 +12,7 @@ namespace PCTP.QC.Tests;
 public sealed class GiaoDbCustomerOwnershipContractTests
 {
     private static string Read(string name) =>
-        File.ReadAllText(Path.Combine(AppContext.BaseDirectory, name));
+        File.ReadAllText(Path.Combine(AppContext.BaseDirectory, name)).Replace("\r\n", "\n").Replace("\r", "\n");
 
     [Fact]
     public void Repository_WritesCustomerOnHeader_AndRefusesToRunWithoutCustomer()

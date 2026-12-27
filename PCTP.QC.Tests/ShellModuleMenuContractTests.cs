@@ -154,6 +154,7 @@ public sealed class ShellModuleMenuContractTests
             bool known =
                 dynamicProductionScreen ||
                 Regex.IsMatch(menu, "CreateMenuItem\\(\\s*\"" + step + "\"") ||
+                Regex.IsMatch(menu, @"CreateMenuItem\([^\r\n]*""" + Regex.Escape(step) + @"""") ||
                 menu.Contains("_menuActions[\"" + step + "\"]") ||          // legacy designer elements
                 Regex.IsMatch(shell, "AddMesMenuItem\\([^\\n]*\"" + step + "\"") ||
                 shell.Contains("Name = \"" + step + "\"");                  // BOM item

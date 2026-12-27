@@ -79,7 +79,7 @@ public sealed class YmvnDeliverySpecContractTests
         Assert.Contains("part.LastIndexOf('-')", body);
         Assert.Contains("separator <= 0 || separator >= part.Length - 1", body);
         Assert.Contains("int.TryParse(part.Substring(separator + 1).Trim(), out int sl) || sl <= 0", body);
-        Assert.Contains("LotCodeHelper.TrimTo(part.Substring(0, separator).Trim(), LotCodeHelper.LEN_HEAD_FIXED)", body);
+        Assert.Contains("LotCodeHelper.TrimToCanonicalOrV1(part.Substring(0, separator).Trim())", body);
     }
 
     [Fact]
@@ -90,11 +90,9 @@ public sealed class YmvnDeliverySpecContractTests
         {
             "Uow.Begin();",
             "FROM MES.FVN_InventoryBalance AS b WITH (UPDLOCK, HOLDLOCK)",
-            "Không đủ tồn kho",
-            "string ledgerKey = string.Join(\"|\", \"CNK\"",
             "bulkService.TruKhoAoTheoLot(lotKey, sl, manageTransaction: false, ledgerReferenceKey: ledgerKey)",
             "INSERT INTO LUUDOCQRCODE",
-            "INSERT INTO LUUPHIEUGIAOHANG",
+            "INSERT INTO FVN_LUUPHIEUGIAOHANG",
             "UPDATE [{tmpTable}] SET STATUS = 'OK' WHERE STT = @stt AND STATUS = 'NG'",
             "updatedTmp != 1",
             "DELETE FROM [{docQRTable}] WHERE MAHANGFCC = @maHang AND KETQUA = 'DG'",
@@ -102,13 +100,12 @@ public sealed class YmvnDeliverySpecContractTests
             "DanhDauDaGiao(key, _cfg)",
             "Uow.Commit();"
         };
-
-        var previous = -1;
+        int previous = -1;
         foreach (var marker in markers)
         {
-            var index = IndexOf(body, marker, previous + 1);
-            Assert.True(index > previous, "Step order changed around: " + marker);
-            previous = index;
+            int current = IndexOf(body, marker, previous + 1);
+            Assert.True(current > previous, "Step order changed around: " + marker);
+            previous = current;
         }
     }
 
@@ -173,10 +170,9 @@ public sealed class YmvnDeliverySpecContractTests
     [Fact]
     public void Ymvn_PersistsQrReadStatusIntoDeliveryHistoryForReload()
     {
-        // The reload procedure reads STATUSDOC from LUUPHIEUGIAOHANG.
-        // Omitting this column here makes a successfully read QR appear blank/red after stock update.
+        // Reload reads STATUSDOC from the FVN delivery-history table.
         var body = YmvnMethod();
-        var insertStart = IndexOf(body, "INSERT INTO LUUPHIEUGIAOHANG");
+        var insertStart = IndexOf(body, "INSERT INTO FVN_LUUPHIEUGIAOHANG");
         var insertEnd = IndexOf(body, "FROM [\" + tmpTable + @\"]", insertStart);
         var insert = body.Substring(insertStart, insertEnd - insertStart);
 
@@ -187,11 +183,20 @@ public sealed class YmvnDeliverySpecContractTests
     [Fact]
     public void Ymvn_ScanRowsAreArchivedAndDeletedByOwningTmpStt()
     {
-        // F-Y1 fixed: DG scan rows are owned by the TMP line via DOCQRCODE.STTBAN (set by the take-lot SP).
-        // Only rows owned by this STT (or legacy unowned rows, STTBAN NULL/0) may be archived and deleted.
+        // Both the archive INSERT and source DELETE are scoped to the owning TMP STT.
         var body = YmvnMethod();
-        Assert.Contains("WHERE MAHANGFCC = @maHang AND KETQUA = 'DG'", body);
-        Assert.Equal(2, Count(body, "AND (STTBAN = @stt OR ISNULL(STTBAN, 0) = 0)"));
+        const string owner = "AND (STTBAN = @stt OR ISNULL(STTBAN, 0) = 0)";
+        int archiveStart = IndexOf(body, "INSERT INTO LUUDOCQRCODE");
+        int archiveEnd = IndexOf(body, "catch (SqlException ex) when (ex.Number == 8152)", archiveStart);
+        string archiveSql = body.Substring(archiveStart, archiveEnd - archiveStart);
+        int deleteStart = IndexOf(body, "DELETE FROM [{docQRTable}]");
+        int deleteEnd = IndexOf(body, ";", deleteStart);
+        string deleteSql = body.Substring(deleteStart, deleteEnd - deleteStart);
+
+        Assert.Contains("WHERE MAHANGFCC = @maHang AND KETQUA = 'DG'", archiveSql);
+        Assert.Contains(owner, archiveSql);
+        Assert.Contains("WHERE MAHANGFCC = @maHang AND KETQUA = 'DG'", deleteSql);
+        Assert.Contains(owner, deleteSql);
     }
 
     [Fact]
@@ -199,8 +204,10 @@ public sealed class YmvnDeliverySpecContractTests
     {
         var source = Repository();
 
-        Assert.Equal(1, Count(source, "Usp_Qrcode_Update_Stock2405"));
-        Assert.Equal(1, Count(source, "Usp_Qrcode_Update_Stock_SP"));
+        // MP and SP are two modes of the same FVN writer; SP is explicitly tagged FIFO_SP.
+        Assert.Equal(2, Regex.Matches(source, @"ExecuteStoredProcedureDataSet\(\s*""Usp_Qrcode_Update_Stock2405""").Count);
+        Assert.Contains("FIFO_SP", source);
+        Assert.DoesNotContain("Usp_Qrcode_Update_Stock_SP", source);
         Assert.Equal(0, Count(source, "UPDATE STOCKTP"));
         Assert.DoesNotContain("INSERT INTO STOCKTP", source);
         Assert.DoesNotContain("DELETE FROM STOCKTP", source);

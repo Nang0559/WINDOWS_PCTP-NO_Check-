@@ -148,7 +148,7 @@ public sealed class DeliveryQrAllocationSourceContractTests
 
         var hvnSp = MethodBody(source, "private ScanResult ScanFCC_SP(", "private ScanResult ScanFCC(");
         Assert.Contains("LotHVN = lotFcc", hvnSp);
-        Assert.Contains("MaHangHVN = maHangThuc", hvnSp);
+        Assert.Contains("MaHangHVN = customerPartNo", hvnSp);
         var hvnMpFcc = MethodBody(source, "private ScanResult ScanFCC(", "public ScanResult ProcessScanYMVN(");
         Assert.Contains("_bus.Publish(new QRScannedEvent(item, \"FCC\"))", hvnMpFcc);
         var hvnCustomer = MethodBody(source, "private ScanResult ScanHVN(", "private ScanResult ScanFCC_YMVN(");

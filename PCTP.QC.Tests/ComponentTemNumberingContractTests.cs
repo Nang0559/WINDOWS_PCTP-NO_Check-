@@ -86,7 +86,7 @@ namespace PCTP.QC.Tests
 
             string repo = Source("src-ComponentDemandRepository.cs");
             Assert.Contains("HeldByOpenCombineQty", stock);
-            Assert.Contains("g.Status='OPEN'", repo);
+            Assert.Contains("g.Status='OPEN'", Read("235_MES_ComponentCombineHoldGuard.sql"));
 
             string form = Source("FormXuatLinhKienSanXuat.source.cs");
             Assert.Contains("Txt(carton, \"OpenCombineNo\").Length > 0", form);

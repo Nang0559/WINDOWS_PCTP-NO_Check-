@@ -13,7 +13,7 @@ namespace PCTP.QC.Tests;
 public sealed class GiaoDbOnePhieuPerDayContractTests
 {
     private static string Read(string name) =>
-        File.ReadAllText(Path.Combine(AppContext.BaseDirectory, name));
+        File.ReadAllText(Path.Combine(AppContext.BaseDirectory, name)).Replace("\r\n", "\n").Replace("\r", "\n");
 
     private static string WithoutLineComments(string src) =>
         string.Join("\n", src.Split('\n').Where(l => !l.TrimStart().StartsWith("//", StringComparison.Ordinal)));

@@ -93,7 +93,8 @@ public sealed class RemainingQcCaseContractTests
         Assert.Contains("!isQuarantineReceive", add);
 
         var remove = Method(source, "private StockMovementResult RemoveFromSlot(", "private bool TryClaimRequest(");
-        Assert.Contains("if (sourceStatus != 0)", remove);
+        Assert.Contains("if (sourceStatus != 0 && !(isScrap && sourceStatus == 3))", remove);
+        Assert.Contains("isScrap && sourceStatus == 3", remove);
     }
 
     [Fact]

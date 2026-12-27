@@ -66,7 +66,7 @@ public sealed class DeliveryStockPartThreeLayerTests
     [Fact]
     public void Required_unit_conversion_stops_even_when_the_factory_part_is_unique()
     {
-        var r = Row("X-2", "UNIQUE", "CROSS_REF", "F-2", conversion: "REQUIRED");
+        var r = Row("X-2", "UNIQUE", "CROSS_REF", "F-2", catalog: "CAT-2", conversion: "REQUIRED");
         Assert.False(r.IsUsable);
         Assert.Contains("quy đổi", r.Message);
         Assert.False(Row("X-3", "UNIQUE", "CROSS_REF", "F-3", conversion: "UNKNOWN").IsUsable);   // thiếu hệ số: fail closed
@@ -136,7 +136,8 @@ public sealed class DeliveryStockPartThreeLayerTests
         Assert.Contains("LotCodeHelper.GetSearchKey(lotPart)", legacyFifo);
 
         string orders = Read("TableOrderRepo.source.cs");
-        Assert.Contains("resolver.StockOnHand(site", orders);
+        Assert.Contains("resolver.StockOnHand(site", legacyFifo);
+        Assert.DoesNotContain("resolver.StockOnHand(site", orders);
         Assert.DoesNotContain("AND part = @MaHang", orders);
     }
 
@@ -280,7 +281,7 @@ public sealed class DeliveryStockPartThreeLayerTests
         Assert.Contains("KiemTraCustomerPartOrderQuantity(string customerPartNo", repository);
         Assert.Contains("KiemTraCustomerPartFccQuantity(string customerPartNo", repository);
         Assert.Contains("SUM(ISNULL(SLTEMFCC, 0)) AS Qty", repository);
-        Assert.Contains("KiemTraCustomerPartFccQuantity(part, last.SlTemFCC, table, TmpTable)", scan);
+        Assert.Contains("KiemTraCustomerPartFccQuantity(partNo, pendingFcc.SlTemFCC, DocQRTable, TmpTable)", scan);
         Assert.Contains("KiemTraCustomerPartFccQuantity(partNo, pendingFcc.SlTemFCC", scan);
         Assert.Contains("NO_SALES_PART", repository);
         Assert.Contains("CATALOG_AMBIGUOUS", repository);
@@ -318,8 +319,9 @@ public sealed class DeliveryStockPartThreeLayerTests
         Assert.DoesNotContain("CREATE OR ALTER", sql, StringComparison.OrdinalIgnoreCase);
 
         string repo = Read("DocQRRepository.source.cs");
-        Assert.Contains("ifsStatus == \"MATCH_CONVERSION\"", repo);
-        Assert.Contains("text == \"MATCH_CONVERSION\"", repo);
+        string scan = Read("DocQRScanEngine.source.cs");
+        Assert.Contains("if (!string.Equals(ifsStatus, \"MATCH\", StringComparison.OrdinalIgnoreCase))", scan);
+        Assert.Contains("case \"MATCH_CONVERSION\":", scan);
     }
 
     [Fact]
