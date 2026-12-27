@@ -161,7 +161,7 @@ namespace PCTP.QC.Tests
 
             string form = Source("FormXuatLinhKienSanXuat.source.cs");
             Assert.Contains("LOT nhập trước, tem lẻ trước trong cùng LOT", form);
-            Assert.Contains("_service.SplitHandlingUnit(", form);
+            Assert.Contains("HandlingUnitOperationService.DraftSplit(", form); // tách đi qua chứng từ HU dùng chung
             Assert.DoesNotContain("ComponentPackSplit.Plan(", form);
 
             string packPlan = Source("ComponentPackSplit.source.cs");

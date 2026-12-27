@@ -14,8 +14,12 @@ namespace PCTP.QC.Tests
     /// The fake world snapshots on Begin and restores on Rollback, so rollback assertions check real state.
     /// These run against in-memory fakes: they do NOT replace the SQL two-session evidence (G3/G5).
     /// </summary>
-    public sealed class DeliveryStockCommandHandlerTests
+    [Collection("UserSession")]
+    public sealed class DeliveryStockCommandHandlerTests : System.IDisposable
     {
+        public DeliveryStockCommandHandlerTests() => PCTP.QC.Tests.TestUserSession.SignIn("TEST", "op"); // khớp PerformedBy trong Cmd()
+        public void Dispose() => PCTP.Security.UserSession.SignOut();
+
         private sealed class World : IUnitOfWork, IStockMovementService, IDeliveryCommandLedger, IDeliveryPendingGate, IDeliveryPostStockStep
         {
             public string SiteCode => "TEST";

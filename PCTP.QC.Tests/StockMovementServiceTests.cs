@@ -6,8 +6,12 @@ using Xunit;
 
 namespace PCTP.QC.Tests;
 
-public sealed class StockMovementServiceTests
+[Collection("UserSession")]
+public sealed class StockMovementServiceTests : System.IDisposable
 {
+    public StockMovementServiceTests() => PCTP.QC.Tests.TestUserSession.SignIn("TEST");
+    public void Dispose() => PCTP.Security.UserSession.SignOut();
+
     [Fact]
     public void Receive_RejectsNullAndInvalidQuantity()
     {

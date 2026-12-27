@@ -31,7 +31,6 @@ namespace PCTP.Modules.GiaoHangKhach.Services
             public CustomerDeliveryProfile ResolvedProfile { get; set; }
             public IPhieuService PhieuService { get; set; }
             /// <summary>Canonical MES delivery stock command (migration 110/112/114); legacy CapNhapKho is not switched automatically.</summary>
-            public IDeliveryStockCommandHandler DeliveryStockCommandHandler { get; set; }
             public FvnDeliveryStockCommandFactory DeliveryStockCommandFactory { get; set; }
             /// <summary>Typed session-based delivery read/scan/preflight/confirm API; legacy order loading is not switched by construction alone.</summary>
             public DeliverySessionReadModelRepository DeliverySessionRepository { get; set; }
@@ -90,10 +89,6 @@ namespace PCTP.Modules.GiaoHangKhach.Services
             var stockBalanceRepo = new MesStockBalanceRepository(phieuDb, phieuUow);
             var stockMovement = new StockMovementService(stockBalanceRepo, bulkStockSlotRepo);
             var siteContext = AppSettingsSiteContext.Default;
-            var deliveryLedger = new DeliveryCommandLedgerRepository(phieuDb, phieuUow, siteContext);
-            var deliveryPendingGate = new FvnDeliveryPendingGate(phieuDb, phieuUow, siteContext);
-            var deliveryStockCommandHandler = new DeliveryStockCommandHandler(
-                phieuUow, stockMovement, deliveryLedger, deliveryPendingGate);
             var deliveryStockCommandFactory = new FvnDeliveryStockCommandFactory(siteContext.SiteCode);
             var deliverySessionRepository = new DeliverySessionReadModelRepository(phieuDb);
             var deliverySessionViewClient = new DeliverySessionViewClient(deliverySessionRepository);
@@ -142,7 +137,7 @@ namespace PCTP.Modules.GiaoHangKhach.Services
                 var fifoSessionService = new FifoSessionService(fifoConfigRepo, fifoLotRepo, phieuDb, PCTP.Shared.Common.AppSettingsSiteContext.Default.SiteCode, cfg.CustomerNo);
                 var qrSvc = new DocQRService(qrRepo, bus, cfg, categoryResolver, fifoSessionService);
 
-                var phieuKhoService = new PhieuKhoService(phieuRepo, bus, cfg, stockMovement, deliveryStockCommandHandler, deliveryStockCommandFactory);
+                var phieuKhoService = new PhieuKhoService(phieuRepo, bus, cfg, stockMovement, deliveryCommandFactory: deliveryStockCommandFactory);
                 var phieuSvc = new PhieuService(
                     phieuRepo, ifsRepo, bus, gioRepo, tenBan, cfg, isMayBanQR,
                     tableOrderRepo, phieugiaDBRepo, orderSourceFactory, rowCategoryFilter,
@@ -177,7 +172,6 @@ namespace PCTP.Modules.GiaoHangKhach.Services
                     TenBan = tenBan,
                     QrOwnerMachine = machinePermissionService.OwnerMachine,
                     QrRegistered = isMayBanQR,
-                    DeliveryStockCommandHandler = deliveryStockCommandHandler,
                     DeliveryStockCommandFactory = deliveryStockCommandFactory,
                     DeliverySessionRepository = deliverySessionRepository,
                     DeliverySessionViewClient = deliverySessionViewClient,

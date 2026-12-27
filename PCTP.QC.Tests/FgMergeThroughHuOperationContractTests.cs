@@ -45,7 +45,7 @@ public sealed class FgMergeThroughHuOperationContractTests
     {
         string f = Form;
         int start = f.IndexOf("private void Commit()", StringComparison.Ordinal);
-        int end = f.IndexOf("private void PrintCombineLabel(", StringComparison.Ordinal);
+        int end = f.IndexOf("private static bool PrintMergeLabel(", StringComparison.Ordinal);
         Assert.True(start > 0 && end > start);
         // Commit mới không tự tạo yêu cầu in thứ hai: tem thùng ghép hoàn tất yêu cầu ORIGINAL do CreateOutput tạo sẵn.
         Assert.DoesNotContain("RequestLabelPrintForSubject(", f.Substring(start, end - start));

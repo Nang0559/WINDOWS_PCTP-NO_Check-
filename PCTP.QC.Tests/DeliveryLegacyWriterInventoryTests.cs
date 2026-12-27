@@ -34,8 +34,8 @@ public sealed class DeliveryLegacyWriterInventoryTests
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .OrderBy(x => x, StringComparer.OrdinalIgnoreCase)
             .ToArray();
-        Assert.Equal(new[] { "Usp_Qrcode_Update_Stock_SP", "Usp_Qrcode_Update_Stock2405" }
-            .OrderBy(x => x, StringComparer.OrdinalIgnoreCase).ToArray(), updateStockProcedures);
+        // 488adbc9: giao SP đi chung thủ tục 2405, writer _SP đã bỏ có chủ ý.
+        Assert.Equal(new[] { "Usp_Qrcode_Update_Stock2405" }, updateStockProcedures);
 
         Assert.Empty(Regex.Matches(source, @"UPDATE\s+STOCKTP\b", RegexOptions.IgnoreCase));
         Assert.Empty(Regex.Matches(source, @"INSERT\s+INTO\s+STOCKTP\b", RegexOptions.IgnoreCase));

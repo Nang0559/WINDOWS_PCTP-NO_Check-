@@ -37,7 +37,7 @@ public sealed class DeliverySessionLegacyWriteGuardTests
         Assert.Contains("DemandLegacyDeliveryWriteAllowed(nameof(SyncIfsPhieuChoDocQR))", source);
         Assert.Contains("DemandLegacyDeliveryWriteAllowed(nameof(LuuPhieuSP))", source);
         Assert.Contains("DemandLegacyDeliveryWriteAllowed(nameof(UploadMilkrunSP))", source);
-        Assert.Contains("LatestLoadedDeliverySession = null; _isGiaoDb = true", source);
+        Assert.Contains("LatestLoadedDeliverySession = null; _legacyBlockReason = null; _isGiaoDb = true", source);
     }
 
     [Fact]
