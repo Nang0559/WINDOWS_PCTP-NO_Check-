@@ -5,6 +5,7 @@ on:
     branches:
       - feature/net10-migration-bom-refresh
       - feature/unified-carton-lifecycle
+      - ai/auto-fix-review
     paths:
       - 'PCTP/**'
       - 'FVNMESSYS.sln'
@@ -46,4 +47,17 @@ jobs:
         run: dotnet build "FVNMESSYS.sln" --configuration Release --no-restore --verbosity minimal
 
       - name: Run QC unit tests
-        run: dotnet test PCTP.QC.Tests/PCTP.QC.Tests.csproj --configuration Release --no-build --verbosity minimal
+        run: dotnet test .\PCTP.QC.Tests\PCTP.QC.Tests.csproj --no-restore --configuration Release --logger "trx;LogFileName=pctp-qc-tests.trx" --verbosity minimal
+
+      - name: Verify patch whitespace
+        if: always()
+        shell: pwsh
+        run: git diff --check HEAD^ HEAD
+
+      - name: Upload QC test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pctp-qc-test-results
+          path: PCTP.QC.Tests/TestResults/*.trx
+          if-no-files-found: warn
