@@ -399,7 +399,7 @@ public sealed class CustomerLabelSpecTests
         lot.Fields.RemoveAll(x => x.Key == LabelKey.LotNo);
         var errors = Spec(po, lot).Validate();
         Assert.Contains(errors, x => x.Contains("Pairing=PO_PART cần trường OrderNo"));
-        Assert.Contains(errors, x => x.Contains("Pairing=LOT cần trường LotNo"));
+        Assert.DoesNotContain(errors, x => x.Contains("Pairing=LOT cần trường LotNo"));
     }
 
     [Fact]

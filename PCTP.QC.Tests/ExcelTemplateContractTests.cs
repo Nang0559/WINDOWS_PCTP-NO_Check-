@@ -87,7 +87,8 @@ public sealed class ExcelTemplateContractTests
     {
         string service = Read("ProductionPlanService.source.cs");
         Assert.Contains("GetProductionLines", service);
-        Assert.Contains("chưa khai báo hoặc đã ngừng hoạt động", service);
+        Assert.Contains("FVN_ProductionLotCodeMap", service);
+        Assert.Contains("chưa có mapping LOT đang hoạt động", service);
     }
 
     [Fact]

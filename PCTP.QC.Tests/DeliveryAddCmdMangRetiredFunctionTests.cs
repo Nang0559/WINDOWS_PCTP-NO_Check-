@@ -22,7 +22,7 @@ public sealed class DeliveryAddCmdMangRetiredFunctionTests
         string source = Read("PhieuValidationRepository.source.cs");
         Assert.Contains("Db.ValidateTableName(tenBan);", source);
         Assert.Contains("dbo.[{qrTable}]", source);
-        Assert.Contains("d.SiteCode = @site AND d.MAHANGFCC = t.MAHANG", source);
+        Assert.Contains("d.SiteCode = @site AND d.MAHANGHVN = t.MAHANG", source);
         Assert.Contains("FVN_DocQrCodeDb", source);
     }
 }

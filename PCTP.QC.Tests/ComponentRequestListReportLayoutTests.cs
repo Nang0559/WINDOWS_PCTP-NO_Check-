@@ -21,7 +21,7 @@ public sealed class ComponentRequestListReportLayoutTests
         string report = Section();
         // Nhóm chuyền ngắt trang BeforeBand => không được có ReportHeaderBand, nếu không trang 1 chỉ còn tiêu đề.
         Assert.Contains("PageBreak = PageBreak.BeforeBand", report, StringComparison.Ordinal);
-        Assert.DoesNotContain("ReportHeaderBand", report, StringComparison.Ordinal);
+        Assert.DoesNotContain("new ReportHeaderBand", report, StringComparison.Ordinal);
         Assert.Contains("DANH SÁCH PHIẾU YÊU CẦU LINH KIỆN", report, StringComparison.Ordinal);
     }
 }

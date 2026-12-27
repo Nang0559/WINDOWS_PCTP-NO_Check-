@@ -90,7 +90,7 @@ namespace PCTP.QC.Tests
             Assert.Contains("OUTPKG-LINE-", Source("FormProductionOutputDistribution.source.cs"));
             Assert.Contains("IF @ExistingKey<>@IdempotencyKey", sql);
             Assert.Contains("Rollback/251_ROLLBACK.sql", Source("251_production_output_packages.sql"));
-            Assert.Contains("ForOutputVoucher", Source("FormProductionOutputDistribution.source.cs"));
+            Assert.Contains("IssueCartonLabels", Source("FormProductionOutputDistribution.source.cs"));
             Assert.Contains("ProductionOutputCartonLabelReport", Source("FormProductionOutputDistribution.source.cs"));
             Assert.DoesNotContain("InventoryBalance", sql);
             Assert.DoesNotContain("InventoryTransaction", sql);
@@ -129,7 +129,7 @@ namespace PCTP.QC.Tests
             Assert.Contains("InventoryTransactionId", service);
             Assert.Contains("FROM MES.FVN_InventoryTransaction t", sql);
             Assert.Contains("NHẬN KHO THEO QR", Source("FormMesFgControlTower.source.cs"));
-            Assert.Contains("AlreadyPosted", form);
+            Assert.Contains("AlreadyPosted", service);
             Assert.DoesNotContain("StockMovementService", service);
             Assert.DoesNotContain("_slots.AddLot", service);
             Assert.DoesNotContain("FVN_SlotLot", service);

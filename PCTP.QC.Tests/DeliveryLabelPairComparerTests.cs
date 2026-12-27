@@ -57,7 +57,7 @@ public sealed class DeliveryLabelPairComparerTests
     {
         Assert.False(DeliveryLabelPairComparer.TryCompare(Spec(Fcc4(), HvnLot()),
             "LOT-1:PART-A:29/10/2026:20", "LOT-1:PART-A:29/10/2026:20", null, out _, out var error));
-        Assert.Contains("không phải FCC", error);
+        Assert.Contains("không phải CUSTOMER", error);
     }
 
     [Fact]

@@ -52,6 +52,7 @@ public sealed class FgMultiLotCartonLookupContractTests
         string split = Read("FormTachLotGiaoHang.source.cs");
         Assert.Contains("public bool MultiLot;", split, StringComparison.Ordinal);
         Assert.Contains("if (row.MultiLot)", split, StringComparison.Ordinal);
-        Assert.Contains("TachLotPrintService.BuildMergeLabelReport(site, data)", split, StringComparison.Ordinal);
+        Assert.Contains("SplitMultiLotThroughHuOperation", split, StringComparison.Ordinal);
+        Assert.Contains("HandlingUnitOperationService.DraftSplitByLot", split, StringComparison.Ordinal);
     }
 }

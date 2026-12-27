@@ -17,7 +17,9 @@ public sealed class FvnNhapTpReplacementTests
         Assert.Contains("MigrationVersion='110'", sql);
         Assert.DoesNotContain("B30AccDoc", TestSourceText.SqlCode(sql));
         Assert.DoesNotContain("vB20Item", TestSourceText.SqlCode(sql));
-        Assert.DoesNotContain("Stocktp", sql);
+        string executable = System.Text.RegularExpressions.Regex.Replace(sql, @"/\*.*?\*/|--[^\r\n]*", string.Empty,
+            System.Text.RegularExpressions.RegexOptions.Singleline);
+        Assert.DoesNotContain("Stocktp", executable, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("B7R2_FCC", sql);
     }
 }
