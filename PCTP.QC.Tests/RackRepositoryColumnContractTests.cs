@@ -23,7 +23,7 @@ public sealed class RackRepositoryColumnContractTests
     public void EveryRackInsert_WritesRackRowCount_NotRowCount()
     {
         var source = ReadSource();
-        var inserts = Regex.Matches(source, @"INSERT\s+INTO\s+(?:dbo\.)?Rack\s*\(([^)]*)\)", RegexOptions.IgnoreCase);
+        var inserts = Regex.Matches(source, @"INSERT\s+INTO\s+(?:dbo\.)?FVN_Rack\s*\(([^)]*)\)", RegexOptions.IgnoreCase);
         Assert.NotEmpty(inserts);
         foreach (Match insert in inserts)
         {
