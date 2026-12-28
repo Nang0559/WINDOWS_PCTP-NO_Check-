@@ -519,6 +519,12 @@ ORDER BY MES.ufn_FVN_FgLotFifoKey(ml.LotNo),ml.LotNo,c.MaterialLotId;",
             DemandOperationPermission(operationId, "PRINT");
         }
 
+        /// <summary>Quyền ghi sổ, cho chỗ ghi sổ bằng proc gộp (LotPlan PostSplit / Finalize) thay vì <see cref="Post"/>.</summary>
+        public static void DemandConfirmPermission(long operationId)
+        {
+            DemandOperationPermission(operationId, "CONFIRM");
+        }
+
         private static void DemandOperationPermission(long operationId, string action)
         {
             DataTable t = QueryText("SELECT o.SiteCode,o.OperationType,COUNT(DISTINCT ml.LotType) AS LotTypeCount,MIN(ml.LotType) AS LotType FROM MES.FVN_HandlingUnitOperation o INNER JOIN MES.FVN_HandlingUnitOperationLine l ON l.OperationId=o.OperationId AND l.LineRole='SOURCE' INNER JOIN MES.FVN_MaterialLot ml ON ml.MaterialLotId=l.MaterialLotId WHERE o.OperationId=@OperationId GROUP BY o.SiteCode,o.OperationType", cmd => cmd.Parameters.Add("@OperationId", SqlDbType.BigInt).Value = operationId);
