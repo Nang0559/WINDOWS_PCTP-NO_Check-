@@ -45,11 +45,11 @@ BEGIN
     DECLARE @esc nvarchar(300)=REPLACE(REPLACE(REPLACE(REPLACE(@LotCode,N''\'',N''\\''),N''%'',N''\%''),N''_'',N''\_''),N''['',N''\['');
     /* Mọi tiền tố đọc được (mới + alias cũ) của loại tem theo mã lô: FVN|,FVN1|,FVNFG|,FVNWIP|... (không tính FVN2|). */
     SELECT @MaxHu=ISNULL(MAX(TRY_CONVERT(int,SUBSTRING(h.QrPayload,LEN(p.Prefix)+LEN(@LotCode)+2,20))),0)
-    FROM dbo.FVN_QrPrefix p
+    FROM (VALUES (N''FVN|''),(N''FVN1|''),(N''FVNFG|''),(N''FVNWIP|'')) p(Prefix) /* 380 xóa dbo.FVN_QrPrefix */
     JOIN MES.FVN_HandlingUnit h
       ON h.QrPayload LIKE p.Prefix+@esc+N''|%'' ESCAPE N''\''                              /* 354: lọc thô, dùng được index */
      AND LEFT(h.QrPayload,LEN(p.Prefix)+LEN(@LotCode)+1)=p.Prefix+@LotCode+N''|''         /* giữ phép so sánh chính xác cũ */
-    WHERE p.Kind<>''PALLET_PROCESS'' AND p.Prefix LIKE N''%|'';
+    ;
     SET @TemNo=CASE WHEN @MaxLot>@MaxHu THEN @MaxLot ELSE @MaxHu END+1;
 END;');
     IF CHARINDEX(N'/* 354: lọc thô',ISNULL(OBJECT_DEFINITION(OBJECT_ID(N'MES.usp_FVN_Tem_NextTemNo',N'P')),N''))=0

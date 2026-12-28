@@ -1,4 +1,4 @@
-# Phân lô audit Tem + Tồn kho
+﻿# Phân lô audit Tem + Tồn kho
 
 ## Lô 1 - Hậu-380, LockTemNo/NextTemNo
 
@@ -17,6 +17,9 @@ SQL:
 - SQL/FVN_PCTP/05_MES/Migrations/Diagnostics/354_NEXTTEMNO_PARITY_READONLY.sql
 - SQL/FVN_PCTP/05_MES/Diagnostics/337A_354A_SKIPPED_CHECK_READONLY.sql
 - SQL/FVN_PCTP/05_MES/Migrations/Rollback/380_ROLLBACK.sql
+- SQL/FVN_PCTP/05_MES/Migrations/414_MES_ReceiptAllocationKeepTemNo.sql
+- SQL/FVN_PCTP/05_MES/Migrations/417_MES_ComponentLotUniqueTemNo.sql
+- SQL/FVN_PCTP/05_MES/Migrations/418_MES_DropBrokenLegacyTemProcs.sql
 
 App:
 - PCTP/Modules/MesPlanning/ComponentDemandRepository.cs
@@ -90,6 +93,11 @@ SQL:
 - SQL/FVN_PCTP/05_MES/Migrations/415_MES_SlotLotAfterSessionConfirm.sql
 - SQL/FVN_PCTP/03_Warehouse/Diagnostics/A0_SlotLot_Diagnose_Repair.sql
 - SQL/FVN_PCTP/05_MES/Migrations/Rollback/415_ROLLBACK.sql
+- SQL/FVN_PCTP/05_MES/Migrations/416_MES_DeliveryIssueBySlot.sql
+- SQL/FVN_PCTP/05_MES/Migrations/419_MES_FixStock2405LotFilter.sql
+- SQL/FVN_PCTP/05_MES/Migrations/420_MES_DeliveryGapGuardFailClosed.sql
+- SQL/FVN_PCTP/05_MES/Migrations/421_MES_DeliveryFenceFailClosed.sql
+- SQL/FVN_PCTP/05_MES/Migrations/422_MES_CorqGuardAllActiveClaims.sql
 
 App:
 - PCTP/Modules/GiaoHangKhach/Repositories/DeliverySessionReadModelRepository.cs

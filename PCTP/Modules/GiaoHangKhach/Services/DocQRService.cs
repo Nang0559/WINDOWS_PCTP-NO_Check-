@@ -8,6 +8,7 @@ using PCTP.Shared.Helpers;
 using PCTP.Shared.Models;
 using System;
 using System.Data;
+using System.Data.SqlClient;
 
 namespace PCTP.Modules.GiaoHangKhach.Services
 {
@@ -20,12 +21,13 @@ namespace PCTP.Modules.GiaoHangKhach.Services
         private readonly FifoSessionState _fifoState;
         private readonly IEventBus _bus;
         private bool _fifoInitialized;
+        private readonly string _lockConnectionString;
 
         public bool IsBanSP => _session.IsBanSP;
         public bool IsBanOType => _session.IsBanOType;
         public bool IsGiaoDB => _session.IsGiaoDB;
 
-        public DocQRService(IDocQRRepository repo, IEventBus bus, CustomerConfig cfg, IOrderCategoryResolver categoryResolver, FifoSessionService fifoService)
+        public DocQRService(IDocQRRepository repo, IEventBus bus, CustomerConfig cfg, IOrderCategoryResolver categoryResolver, FifoSessionService fifoService, string connectionString)
         {
             if (repo == null) throw new ArgumentNullException(nameof(repo));
             if (bus == null) throw new ArgumentNullException(nameof(bus));
@@ -33,6 +35,9 @@ namespace PCTP.Modules.GiaoHangKhach.Services
             _categoryResolver = categoryResolver ?? throw new ArgumentNullException(nameof(categoryResolver));
             _fifoService = fifoService ?? throw new ArgumentNullException(nameof(fifoService));
             _bus = bus;
+            if (string.IsNullOrWhiteSpace(connectionString)) throw new ArgumentNullException(nameof(connectionString));
+            // Pooling=false: đóng kết nối là nhả applock ngay.
+            _lockConnectionString = new SqlConnectionStringBuilder(connectionString) { Pooling = false }.ConnectionString;
             _session = new DocQRSessionState(cfg);
             // YMVN (CoGear): mỗi Gear có hàng đợi FIFO riêng.
             _fifoState = new FifoSessionState { PerGear = cfg.Delivery.CoGear };
@@ -120,26 +125,42 @@ namespace PCTP.Modules.GiaoHangKhach.Services
 
         public ScanResult ProcessScan(string rawQr, Func<string, bool> kiemTraMaTrongPhieu, Func<string, int, bool> kiemTraSlDaBan)
         {
-            EnsureFifoInitialized();
-            return ApplyRamFifo(_engine.ProcessScan(rawQr, kiemTraMaTrongPhieu, kiemTraSlDaBan));
+            return Locked(() => _engine.ProcessScan(rawQr, kiemTraMaTrongPhieu, kiemTraSlDaBan));
         }
 
         public ScanResult ProcessScanYMVN(string rawQr, Func<string, bool> kiemTraMaTrongPhieu, Func<string, int, bool> kiemTraSlDaBan)
         {
-            EnsureFifoInitialized();
-            return ApplyRamFifo(_engine.ProcessScanYMVN(rawQr, kiemTraMaTrongPhieu, kiemTraSlDaBan));
+            return Locked(() => _engine.ProcessScanYMVN(rawQr, kiemTraMaTrongPhieu, kiemTraSlDaBan));
         }
 
         public ScanResult ProcessScanYMVN(string rawQr, ParsedLabel parsedLabel, Func<string, bool> kiemTraMaTrongPhieu, Func<string, int, bool> kiemTraSlDaBan)
         {
-            EnsureFifoInitialized();
-            return ApplyRamFifo(_engine.ProcessScanYMVN(rawQr, parsedLabel, kiemTraMaTrongPhieu, kiemTraSlDaBan));
+            return Locked(() => _engine.ProcessScanYMVN(rawQr, parsedLabel, kiemTraMaTrongPhieu, kiemTraSlDaBan));
         }
 
         public ScanResult ConfirmSlKhacBiet(DocQRCode pending)
         {
-            EnsureFifoInitialized();
-            return ApplyRamFifo(_engine.ConfirmSlKhacBiet(pending));
+            return Locked(() => _engine.ConfirmSlKhacBiet(pending));
+        }
+
+        /// <summary>Tuần tự hóa cả chuỗi kiểm tra -> cấp STT -> ghi giữa các trạm dùng chung bảng DOCQR.</summary>
+        private ScanResult Locked(Func<ScanResult> scan)
+        {
+            using (var cn = new SqlConnection(_lockConnectionString))
+            using (var cmd = new SqlCommand("sys.sp_getapplock", cn) { CommandType = CommandType.StoredProcedure })
+            {
+                cn.Open();
+                cmd.Parameters.Add("@Resource", SqlDbType.NVarChar, 255).Value = "FVN_DOCQR_SCAN:" + _session.DocQrTable.ToUpperInvariant();
+                cmd.Parameters.Add("@LockMode", SqlDbType.VarChar, 32).Value = "Exclusive";
+                cmd.Parameters.Add("@LockOwner", SqlDbType.VarChar, 32).Value = "Session";
+                cmd.Parameters.Add("@LockTimeout", SqlDbType.Int).Value = 5000;
+                var rc = cmd.Parameters.Add("@rc", SqlDbType.Int);
+                rc.Direction = ParameterDirection.ReturnValue;
+                cmd.ExecuteNonQuery();
+                if ((int)rc.Value < 0) return ScanResult.Fail("Trạm khác đang quét. Hãy quét lại.");
+                EnsureFifoInitialized();
+                return ApplyRamFifo(scan());
+            }
         }
 
         private void EnsureFifoInitialized()

@@ -273,7 +273,7 @@ BEGIN
             INSERT INTO #PHIEU (STT, LOT, MH)
             SELECT STT, LOT, MAHANG
             FROM [' + @TMPTABLE + N']
-            WHERE ISNULL(LOT, ) <>    -- chỉ xử lý dòng ĐÃ có LOT (đã thống kê)
+            WHERE ISNULL(LOT, '''') <> ''''    -- chỉ xử lý dòng ĐÃ có LOT (đã thống kê)
               AND (STATUS <> ''OK'' OR STATUS IS NULL);
         ';
         EXEC sp_executesql @sql;

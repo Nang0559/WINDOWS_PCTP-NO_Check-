@@ -243,7 +243,12 @@ GO
 /* ---------- 2d. Nhận hàng theo HU/LabelId ---------- */
 IF OBJECT_ID(N'MES.usp_FVN_ComponentLot_ReceiveHandlingUnit',N'P') IS NULL EXEC(N'CREATE PROCEDURE MES.usp_FVN_ComponentLot_ReceiveHandlingUnit AS RETURN 0;');
 GO
-ALTER PROCEDURE MES.usp_FVN_ComponentLot_ReceiveHandlingUnit
+/* 383: chỉ ALTER khi proc CHƯA mang bản vá 414/423 (kiểm theo định nghĩa hiện tại, trong chính batch này). */
+IF OBJECT_ID(N'MES.usp_FVN_ComponentLot_ReceiveHandlingUnit',N'P') IS NOT NULL AND OBJECT_DEFINITION(OBJECT_ID(N'MES.usp_FVN_ComponentLot_ReceiveHandlingUnit',N'P')) IS NULL
+    THROW 67160,N'Không đọc được định nghĩa proc nhận hàng; dừng để tránh ghi đè.',1;
+IF CHARINDEX(N'RemainderTemNo',ISNULL(OBJECT_DEFINITION(OBJECT_ID(N'MES.usp_FVN_ComponentLot_ReceiveHandlingUnit',N'P')),N''))=0
+   AND CHARINDEX(N'423_BEGIN',ISNULL(OBJECT_DEFINITION(OBJECT_ID(N'MES.usp_FVN_ComponentLot_ReceiveHandlingUnit',N'P')),N''))=0
+    EXEC sys.sp_executesql N'ALTER PROCEDURE MES.usp_FVN_ComponentLot_ReceiveHandlingUnit
     @ComponentLotId bigint,@Quantity decimal(19,6),@Actor nvarchar(128),@ReceiptLineId bigint,@IdempotencyKey nvarchar(180),
     @LabelTemplateCode nvarchar(80)=NULL,@LabelTemplateVersion nvarchar(40)=NULL,
     @ReceivedLabelId varchar(36)=NULL,@ReceivedQr nvarchar(850)=NULL,@RemainderLabelId varchar(36)=NULL,@RemainderQr nvarchar(850)=NULL
@@ -253,12 +258,12 @@ BEGIN
        Nhận ĐỦ/CUỐI: HU nguồn -> IN_STOCK. Nhận MỘT PHẦN: HU nguồn bị hủy; HU phần đã nhận (IN_STOCK) và HU phần còn lại (AWAITING_RECEIPT)
        mỗi HU một LabelId + QR v3 do C# dựng với khóa COMPREC:<IdempotencyKey>:RECEIVED / :REMAINDER. */
     SET NOCOUNT ON; SET XACT_ABORT ON;
-    IF @@TRANCOUNT=0 THROW 60053,N'Helper phải chạy trong transaction nhận linh kiện.',1;
-    IF @ComponentLotId IS NULL OR @Quantity IS NULL OR @Quantity<=0 OR @ReceiptLineId IS NULL OR NULLIF(LTRIM(RTRIM(@Actor)),N'') IS NULL
-       OR NULLIF(LTRIM(RTRIM(@IdempotencyKey)),N'') IS NULL
-        THROW 60054,N'ComponentLot, số lượng, ReceiptLineId, IdempotencyKey và Actor là bắt buộc.',1;
+    IF @@TRANCOUNT=0 THROW 60053,N''Helper phải chạy trong transaction nhận linh kiện.'',1;
+    IF @ComponentLotId IS NULL OR @Quantity IS NULL OR @Quantity<=0 OR @ReceiptLineId IS NULL OR NULLIF(LTRIM(RTRIM(@Actor)),N'''') IS NULL
+       OR NULLIF(LTRIM(RTRIM(@IdempotencyKey)),N'''') IS NULL
+        THROW 60054,N''ComponentLot, số lượng, ReceiptLineId, IdempotencyKey và Actor là bắt buộc.'',1;
     IF EXISTS(SELECT 1 FROM MES.FVN_ComponentReceiptLine WHERE ComponentReceiptLineId=@ReceiptLineId AND ReceivedHandlingUnitId IS NOT NULL)
-        THROW 60069,N'Dòng receipt đã được phân bổ HU; không được chạy helper lần hai.',1;
+        THROW 60069,N''Dòng receipt đã được phân bổ HU; không được chạy helper lần hai.'',1;
 
     DECLARE @Site nvarchar(30),@Part nvarchar(100),@LotNo nvarchar(120),@TemNo int,@MaterialLotId bigint,@InternalLot nvarchar(120),
             @IssuedQty decimal(19,6),@TotalReceivedQty decimal(19,6),@RemainingBefore decimal(19,6),@RemainingAfter decimal(19,6),
@@ -269,111 +274,111 @@ BEGIN
 
     SELECT @Site=c.SiteCode,@Part=c.PartNo,@LotNo=c.LotNo,@TemNo=c.TemNo,@MaterialLotId=c.MaterialLotId,@InternalLot=ml.LotNo,
            @IssuedQty=c.IssuedQty,@TotalReceivedQty=c.ReceivedQty,@SourceHuId=c.HandlingUnitId,@Qr=c.QrPayload,
-           @Uom=ISNULL(NULLIF(LTRIM(RTRIM(pl.UnitCode)),N''),N'PCS')
+           @Uom=ISNULL(NULLIF(LTRIM(RTRIM(pl.UnitCode)),N''''),N''PCS'')
     FROM MES.FVN_ComponentLot c WITH(UPDLOCK,HOLDLOCK)
     LEFT JOIN MES.FVN_MaterialLot ml ON ml.MaterialLotId=c.MaterialLotId
     LEFT JOIN MES.FVN_ComponentPurchaseOrderLine pl ON pl.PurchaseOrderLineId=c.PurchaseOrderLineId
     WHERE c.ComponentLotId=@ComponentLotId;
-    IF @Site IS NULL THROW 60055,N'Không tìm thấy component tem.',1;
-    IF @MaterialLotId IS NULL OR @InternalLot IS NULL OR @Part IS NULL THROW 60056,N'Component tem chưa liên kết đầy đủ MaterialLot/PartNo.',1;
-    IF @SourceHuId IS NULL THROW 66600,N'Tem chưa có HU (không phát hành qua usp_FVN_ComponentPO_IssueLabels).',1;
-    IF @TotalReceivedQty<@Quantity OR @IssuedQty<@TotalReceivedQty THROW 60058,N'Số lượng receipt/component lot không hợp lệ.',1;
+    IF @Site IS NULL THROW 60055,N''Không tìm thấy component tem.'',1;
+    IF @MaterialLotId IS NULL OR @InternalLot IS NULL OR @Part IS NULL THROW 60056,N''Component tem chưa liên kết đầy đủ MaterialLot/PartNo.'',1;
+    IF @SourceHuId IS NULL THROW 66600,N''Tem chưa có HU (không phát hành qua usp_FVN_ComponentPO_IssueLabels).'',1;
+    IF @TotalReceivedQty<@Quantity OR @IssuedQty<@TotalReceivedQty THROW 60058,N''Số lượng receipt/component lot không hợp lệ.'',1;
     SET @RemainingBefore=@IssuedQty-(@TotalReceivedQty-@Quantity);
     SET @RemainingAfter=@IssuedQty-@TotalReceivedQty;
-    IF @RemainingBefore<=0 OR @RemainingAfter<0 OR @Quantity>@RemainingBefore THROW 60059,N'Số lượng nhận vượt phần còn lại của component LOT.',1;
+    IF @RemainingBefore<=0 OR @RemainingAfter<0 OR @Quantity>@RemainingBefore THROW 60059,N''Số lượng nhận vượt phần còn lại của component LOT.'',1;
 
-    SET @Res=CONCAT(N'FVN_TemHandlingUnit:',CONVERT(nvarchar(20),@SourceHuId));
-    EXEC @Lock=sys.sp_getapplock @Resource=@Res,@LockMode='Exclusive',@LockOwner='Transaction',@LockTimeout=15000;
-    IF @Lock<0 THROW 60060,N'Không khóa được component tem.',1;
+    SET @Res=CONCAT(N''FVN_TemHandlingUnit:'',CONVERT(nvarchar(20),@SourceHuId));
+    EXEC @Lock=sys.sp_getapplock @Resource=@Res,@LockMode=''Exclusive'',@LockOwner=''Transaction'',@LockTimeout=15000;
+    IF @Lock<0 THROW 60060,N''Không khóa được component tem.'',1;
 
     SELECT @SourceSite=SiteCode,@SourceStatus=HandlingUnitStatus FROM MES.FVN_HandlingUnit WITH(UPDLOCK,HOLDLOCK) WHERE HandlingUnitId=@SourceHuId;
-    IF @SourceSite<>@Site OR @SourceStatus<>'OPEN' THROW 60061,N'HU nguồn đang nhận phải thuộc Site và ở trạng thái OPEN.',1;
+    IF @SourceSite<>@Site OR @SourceStatus<>''OPEN'' THROW 60061,N''HU nguồn đang nhận phải thuộc Site và ở trạng thái OPEN.'',1;
     SELECT @SourceQty=c.PackedQty FROM MES.FVN_HandlingUnitContent c WITH(UPDLOCK,HOLDLOCK)
     WHERE c.HandlingUnitId=@SourceHuId AND c.MaterialLotId=@MaterialLotId AND c.PartNo=@Part;
-    IF @SourceQty IS NULL OR @SourceQty<>@RemainingBefore THROW 60062,N'Số lượng HU nguồn không khớp số lượng chưa nhận trước giao dịch.',1;
+    IF @SourceQty IS NULL OR @SourceQty<>@RemainingBefore THROW 60062,N''Số lượng HU nguồn không khớp số lượng chưa nhận trước giao dịch.'',1;
     SELECT @SourceLife=LifecycleState FROM MES.FVN_HandlingUnitLifecycle WITH(UPDLOCK,HOLDLOCK) WHERE HandlingUnitId=@SourceHuId;
-    IF @SourceLife<>'AWAITING_RECEIPT' THROW 60063,N'HU nguồn không ở AWAITING_RECEIPT; cần đối soát trước khi nhận tiếp.',1;
+    IF @SourceLife<>''AWAITING_RECEIPT'' THROW 60063,N''HU nguồn không ở AWAITING_RECEIPT; cần đối soát trước khi nhận tiếp.'',1;
 
     IF @RemainingAfter=0
     BEGIN
         /* NHẬN ĐỦ / CUỐI: dùng đúng tem đã in; phải có bản in PRINTED của HU này. */
         SELECT TOP(1) @PrintId=LabelPrintId FROM MES.FVN_HandlingUnitLabelPrint
-        WHERE LabelSubjectType='HU' AND LabelSubjectId=@SourceHuId AND QrPayloadSnapshot=@Qr AND PrintStatus='PRINTED'
+        WHERE LabelSubjectType=''HU'' AND LabelSubjectId=@SourceHuId AND QrPayloadSnapshot=@Qr AND PrintStatus=''PRINTED''
         ORDER BY PrintedAtUtc DESC,LabelPrintId DESC;
         IF @PrintId IS NULL
-            THROW 63131,N'Không tìm thấy bản in tem đã xác nhận PRINTED cho HU này. Không thể nhận bằng tem chưa phát hành.',1;
-        UPDATE MES.FVN_HandlingUnit SET HandlingUnitStatus='SEALED',SealedBy=@Actor,SealedAtUtc=SYSUTCDATETIME()
-         WHERE HandlingUnitId=@SourceHuId AND HandlingUnitStatus='OPEN';
-        IF @@ROWCOUNT<>1 THROW 60070,N'Không thể niêm phong HU nguồn khi nhận đủ.',1;
-        SET @TransitionKey=CONCAT(N'M383-CR-FULL-',CONVERT(nvarchar(20),@ReceiptLineId));
-        EXEC MES.usp_FVN_HandlingUnit_Transition @HandlingUnitId=@SourceHuId,@ToState='IN_STOCK',@EventType='RECEIVED_INTO_STOCK',
+            THROW 63131,N''Không tìm thấy bản in tem đã xác nhận PRINTED cho HU này. Không thể nhận bằng tem chưa phát hành.'',1;
+        UPDATE MES.FVN_HandlingUnit SET HandlingUnitStatus=''SEALED'',SealedBy=@Actor,SealedAtUtc=SYSUTCDATETIME()
+         WHERE HandlingUnitId=@SourceHuId AND HandlingUnitStatus=''OPEN'';
+        IF @@ROWCOUNT<>1 THROW 60070,N''Không thể niêm phong HU nguồn khi nhận đủ.'',1;
+        SET @TransitionKey=CONCAT(N''M383-CR-FULL-'',CONVERT(nvarchar(20),@ReceiptLineId));
+        EXEC MES.usp_FVN_HandlingUnit_Transition @HandlingUnitId=@SourceHuId,@ToState=''IN_STOCK'',@EventType=''RECEIVED_INTO_STOCK'',
              @IdempotencyKey=@TransitionKey,@ActorCode=@Actor,@OperationId=NULL,@OperationLineId=NULL,
-             @SourceDocumentType=N'COMPONENT_RECEIPT',@SourceDocumentId=@ReceiptLineId,@ReturnResult=0;
+             @SourceDocumentType=N''COMPONENT_RECEIPT'',@SourceDocumentId=@ReceiptLineId,@ReturnResult=0;
         SET @ReceivedHuId=@SourceHuId;
-        SET @SplitMode=CASE WHEN @RemainingBefore=@IssuedQty THEN 'FULL' ELSE 'FINAL' END;
+        SET @SplitMode=CASE WHEN @RemainingBefore=@IssuedQty THEN ''FULL'' ELSE ''FINAL'' END;
     END
     ELSE
     BEGIN
         /* NHẬN MỘT PHẦN: cần 2 tem mới do C# dựng (phần đã nhận + phần còn lại). */
-        IF NULLIF(LTRIM(RTRIM(@LabelTemplateCode)),N'') IS NULL OR NULLIF(LTRIM(RTRIM(@LabelTemplateVersion)),N'') IS NULL
-            THROW 60065,N'Nhận một phần cần LabelTemplateCode/Version để phát hành và in tem HU riêng.',1;
+        IF NULLIF(LTRIM(RTRIM(@LabelTemplateCode)),N'''') IS NULL OR NULLIF(LTRIM(RTRIM(@LabelTemplateVersion)),N'''') IS NULL
+            THROW 60065,N''Nhận một phần cần LabelTemplateCode/Version để phát hành và in tem HU riêng.'',1;
         IF @ReceivedLabelId IS NULL OR @ReceivedQr IS NULL OR @RemainderLabelId IS NULL OR @RemainderQr IS NULL OR @ReceivedLabelId=@RemainderLabelId
-            THROW 66601,N'Nhận một phần cần 2 LabelId + 2 QR v3 khác nhau (phần đã nhận và phần còn lại) do C# dựng.',1;
-        SET @ExpKey=CONCAT(N'COMPREC:',@IdempotencyKey,N':RECEIVED');
-        IF NOT EXISTS(SELECT 1 FROM MES.FVN_LabelIdentity WHERE LabelId=@ReceivedLabelId AND IdempotencyKey=@ExpKey AND SiteCode=@Site AND LabelCategory='COMPONENT' AND LabelType='CARTON')
-            THROW 66602,N'LabelId phần đã nhận phải cấp với khóa COMPREC:<IdempotencyKey>:RECEIVED, cùng Site, COMPONENT/CARTON.',1;
-        SET @ExpKey=CONCAT(N'COMPREC:',@IdempotencyKey,N':REMAINDER');
-        IF NOT EXISTS(SELECT 1 FROM MES.FVN_LabelIdentity WHERE LabelId=@RemainderLabelId AND IdempotencyKey=@ExpKey AND SiteCode=@Site AND LabelCategory='COMPONENT' AND LabelType='CARTON')
-            THROW 66603,N'LabelId phần còn lại phải cấp với khóa COMPREC:<IdempotencyKey>:REMAINDER, cùng Site, COMPONENT/CARTON.',1;
+            THROW 66601,N''Nhận một phần cần 2 LabelId + 2 QR v3 khác nhau (phần đã nhận và phần còn lại) do C# dựng.'',1;
+        SET @ExpKey=CONCAT(N''COMPREC:'',@IdempotencyKey,N'':RECEIVED'');
+        IF NOT EXISTS(SELECT 1 FROM MES.FVN_LabelIdentity WHERE LabelId=@ReceivedLabelId AND IdempotencyKey=@ExpKey AND SiteCode=@Site AND LabelCategory=''COMPONENT'' AND LabelType=''CARTON'')
+            THROW 66602,N''LabelId phần đã nhận phải cấp với khóa COMPREC:<IdempotencyKey>:RECEIVED, cùng Site, COMPONENT/CARTON.'',1;
+        SET @ExpKey=CONCAT(N''COMPREC:'',@IdempotencyKey,N'':REMAINDER'');
+        IF NOT EXISTS(SELECT 1 FROM MES.FVN_LabelIdentity WHERE LabelId=@RemainderLabelId AND IdempotencyKey=@ExpKey AND SiteCode=@Site AND LabelCategory=''COMPONENT'' AND LabelType=''CARTON'')
+            THROW 66603,N''LabelId phần còn lại phải cấp với khóa COMPREC:<IdempotencyKey>:REMAINDER, cùng Site, COMPONENT/CARTON.'',1;
         IF EXISTS(SELECT 1 FROM MES.FVN_HandlingUnit WHERE LabelId IN(@ReceivedLabelId,@RemainderLabelId))
-            THROW 66604,N'LabelId đã gắn HU khác.',1;
-        IF MES.ufn_FVN_QrV3SingleLotMatches(@ReceivedQr,@ReceivedLabelId,'COMPONENT','CARTON',@Site,@Part,@InternalLot,@Quantity,@Uom)=0
-            THROW 66605,N'QR phần đã nhận không khớp (LabelId/Site/PartNo/LOT/số lượng nhận/đơn vị).',1;
-        IF MES.ufn_FVN_QrV3SingleLotMatches(@RemainderQr,@RemainderLabelId,'COMPONENT','CARTON',@Site,@Part,@InternalLot,@RemainingAfter,@Uom)=0
-            THROW 66606,N'QR phần còn lại không khớp (LabelId/Site/PartNo/LOT/số lượng còn lại/đơn vị).',1;
+            THROW 66604,N''LabelId đã gắn HU khác.'',1;
+        IF MES.ufn_FVN_QrV3SingleLotMatches(@ReceivedQr,@ReceivedLabelId,''COMPONENT'',''CARTON'',@Site,@Part,@InternalLot,@Quantity,@Uom)=0
+            THROW 66605,N''QR phần đã nhận không khớp (LabelId/Site/PartNo/LOT/số lượng nhận/đơn vị).'',1;
+        IF MES.ufn_FVN_QrV3SingleLotMatches(@RemainderQr,@RemainderLabelId,''COMPONENT'',''CARTON'',@Site,@Part,@InternalLot,@RemainingAfter,@Uom)=0
+            THROW 66606,N''QR phần còn lại không khớp (LabelId/Site/PartNo/LOT/số lượng còn lại/đơn vị).'',1;
 
         /* HU phần đã nhận: IN_STOCK, in tem mới. */
-        SET @NewUid=NEWID(); SET @NewCode=CONCAT(N'HU-',REPLACE(CONVERT(nvarchar(36),@NewUid),N'-',N''));
+        SET @NewUid=NEWID(); SET @NewCode=CONCAT(N''HU-'',REPLACE(CONVERT(nvarchar(36),@NewUid),N''-'',N''''));
         INSERT MES.FVN_HandlingUnit(HandlingUnitUid,SiteCode,ContainerCode,QrPayload,LabelId,HandlingUnitType,HandlingUnitStatus,CreatedBy,SealedBy,SealedAtUtc)
-        VALUES(@NewUid,@Site,@NewCode,@ReceivedQr,@ReceivedLabelId,'BOX','SEALED',@Actor,@Actor,SYSUTCDATETIME());
+        VALUES(@NewUid,@Site,@NewCode,@ReceivedQr,@ReceivedLabelId,''BOX'',''SEALED'',@Actor,@Actor,SYSUTCDATETIME());
         SET @ReceivedHuId=CONVERT(bigint,SCOPE_IDENTITY());
         INSERT MES.FVN_HandlingUnitContent(HandlingUnitId,MaterialLotId,PartNo,InternalLotNo,ProductionLotCode,PackedQty,AddedBy)
         VALUES(@ReceivedHuId,@MaterialLotId,@Part,@InternalLot,NULL,@Quantity,@Actor);
-        SET @TransitionKey=CONCAT(N'M383-CR-OUTPUT-',CONVERT(nvarchar(20),@ReceiptLineId));
-        EXEC MES.usp_FVN_HandlingUnit_Transition @HandlingUnitId=@ReceivedHuId,@ToState='IN_STOCK',@EventType='RECEIVED_INTO_STOCK',
+        SET @TransitionKey=CONCAT(N''M383-CR-OUTPUT-'',CONVERT(nvarchar(20),@ReceiptLineId));
+        EXEC MES.usp_FVN_HandlingUnit_Transition @HandlingUnitId=@ReceivedHuId,@ToState=''IN_STOCK'',@EventType=''RECEIVED_INTO_STOCK'',
              @IdempotencyKey=@TransitionKey,@ActorCode=@Actor,@OperationId=NULL,@OperationLineId=NULL,
-             @SourceDocumentType=N'COMPONENT_RECEIPT',@SourceDocumentId=@ReceiptLineId,@ReturnResult=0;
-        SET @PrintKey=CONCAT(N'M321-CR-PRINT-',CONVERT(nvarchar(20),@ReceiptLineId));
-        EXEC MES.usp_FVN_HandlingUnit_LabelPrintRequest @QrPayload=@ReceivedQr,@PrintPurpose='ORIGINAL',@ReprintReason=NULL,
+             @SourceDocumentType=N''COMPONENT_RECEIPT'',@SourceDocumentId=@ReceiptLineId,@ReturnResult=0;
+        SET @PrintKey=CONCAT(N''M321-CR-PRINT-'',CONVERT(nvarchar(20),@ReceiptLineId));
+        EXEC MES.usp_FVN_HandlingUnit_LabelPrintRequest @QrPayload=@ReceivedQr,@PrintPurpose=''ORIGINAL'',@ReprintReason=NULL,
              @PreviousLabelDisposition=NULL,@ReplacesLabelPrintId=NULL,@LabelTemplateCode=@LabelTemplateCode,@LabelTemplateVersion=@LabelTemplateVersion,
              @CopyCount=1,@RequestedBy=@Actor,@IdempotencyKey=@PrintKey;
         SELECT @PrintId=LabelPrintId FROM MES.FVN_HandlingUnitLabelPrint WHERE IdempotencyKey=@PrintKey;
-        IF @PrintId IS NULL THROW 60066,N'Không tạo được yêu cầu in tem cho HU nhận một phần.',1;
+        IF @PrintId IS NULL THROW 60066,N''Không tạo được yêu cầu in tem cho HU nhận một phần.'',1;
 
         /* Tem gốc trên thùng còn trong kho bị hủy; phần còn lại nhận tem MỚI (HU mới, AWAITING_RECEIPT). */
-        SET @TransitionKey=CONCAT(N'M383-REISSUE-VOID-',CONVERT(nvarchar(20),@ReceiptLineId));
-        EXEC MES.usp_FVN_HandlingUnit_Transition @HandlingUnitId=@SourceHuId,@ToState='VOID',@EventType='VOIDED',
+        SET @TransitionKey=CONCAT(N''M383-REISSUE-VOID-'',CONVERT(nvarchar(20),@ReceiptLineId));
+        EXEC MES.usp_FVN_HandlingUnit_Transition @HandlingUnitId=@SourceHuId,@ToState=''VOID'',@EventType=''VOIDED'',
              @IdempotencyKey=@TransitionKey,@ActorCode=@Actor,@OperationId=NULL,@OperationLineId=NULL,
-             @SourceDocumentType=N'COMPONENT_RECEIPT',@SourceDocumentId=@ReceiptLineId,@ReturnResult=0;
+             @SourceDocumentType=N''COMPONENT_RECEIPT'',@SourceDocumentId=@ReceiptLineId,@ReturnResult=0;
 
-        SET @Res=CONCAT(N'FVN_ComponentLot:',@Site,N':',@LotNo);
-        EXEC @Lock=sys.sp_getapplock @Resource=@Res,@LockMode='Exclusive',@LockOwner='Transaction',@LockTimeout=15000;
-        IF @Lock<0 THROW 63801,N'Không khóa được LOT để đánh số tem mới.',1;
-        SET @NewUid=NEWID(); SET @NewCode=CONCAT(N'HU-',REPLACE(CONVERT(nvarchar(36),@NewUid),N'-',N''));
+        SET @Res=CONCAT(N''FVN_ComponentLot:'',@Site,N'':'',@LotNo);
+        EXEC @Lock=sys.sp_getapplock @Resource=@Res,@LockMode=''Exclusive'',@LockOwner=''Transaction'',@LockTimeout=15000;
+        IF @Lock<0 THROW 63801,N''Không khóa được LOT để đánh số tem mới.'',1;
+        SET @NewUid=NEWID(); SET @NewCode=CONCAT(N''HU-'',REPLACE(CONVERT(nvarchar(36),@NewUid),N''-'',N''''));
         INSERT MES.FVN_HandlingUnit(HandlingUnitUid,SiteCode,ContainerCode,QrPayload,LabelId,HandlingUnitType,HandlingUnitStatus,CreatedBy)
-        VALUES(@NewUid,@Site,@NewCode,@RemainderQr,@RemainderLabelId,'BOX','OPEN',@Actor);
+        VALUES(@NewUid,@Site,@NewCode,@RemainderQr,@RemainderLabelId,''BOX'',''OPEN'',@Actor);
         SET @RemainderHuId=CONVERT(bigint,SCOPE_IDENTITY());
         INSERT MES.FVN_HandlingUnitContent(HandlingUnitId,MaterialLotId,PartNo,InternalLotNo,ProductionLotCode,PackedQty,AddedBy)
         VALUES(@RemainderHuId,@MaterialLotId,@Part,@InternalLot,NULL,@RemainingAfter,@Actor);
-        SET @TransitionKey=CONCAT(N'M383-CR-REMAINDER-',CONVERT(nvarchar(20),@ReceiptLineId));
-        EXEC MES.usp_FVN_HandlingUnit_Transition @HandlingUnitId=@RemainderHuId,@ToState='AWAITING_RECEIPT',@EventType='PRODUCTION_RELEASED',
+        SET @TransitionKey=CONCAT(N''M383-CR-REMAINDER-'',CONVERT(nvarchar(20),@ReceiptLineId));
+        EXEC MES.usp_FVN_HandlingUnit_Transition @HandlingUnitId=@RemainderHuId,@ToState=''AWAITING_RECEIPT'',@EventType=''PRODUCTION_RELEASED'',
              @IdempotencyKey=@TransitionKey,@ActorCode=@Actor,@OperationId=NULL,@OperationLineId=NULL,
-             @SourceDocumentType=N'COMPONENT_RECEIPT',@SourceDocumentId=@ReceiptLineId,@ReturnResult=0;
+             @SourceDocumentType=N''COMPONENT_RECEIPT'',@SourceDocumentId=@ReceiptLineId,@ReturnResult=0;
         DECLARE @NewTemNo int;
         SELECT @NewTemNo=ISNULL(MAX(TemNo),0)+1 FROM MES.FVN_ComponentLot WHERE SiteCode=@Site AND LotNo=@LotNo;
         UPDATE MES.FVN_ComponentLot SET TemNo=@NewTemNo,QrPayload=@RemainderQr,LabelId=@RemainderLabelId,HandlingUnitId=@RemainderHuId
          WHERE ComponentLotId=@ComponentLotId;
-        SET @SplitMode='PARTIAL';
+        SET @SplitMode=''PARTIAL'';
     END;
 
     INSERT MES.FVN_ComponentReceiptHandlingUnitAllocation
@@ -382,8 +387,10 @@ BEGIN
 
     UPDATE MES.FVN_ComponentReceiptLine SET ReceivedHandlingUnitId=@ReceivedHuId,ReceivedLabelPrintId=@PrintId
      WHERE ComponentReceiptLineId=@ReceiptLineId AND InventoryTransactionId IS NOT NULL;
-    IF @@ROWCOUNT<>1 THROW 60067,N'Không gắn được HU nhận thực tế vào dòng receipt.',1;
-END;
+    IF @@ROWCOUNT<>1 THROW 60067,N''Không gắn được HU nhận thực tế vào dòng receipt.'',1;
+END;';
+ELSE
+    PRINT N'383: giữ nguyên proc nhận hàng đã vá 414/423.';
 GO
 /* ---------- 2e. Receipt_Post v3 ---------- */
 IF OBJECT_ID(N'MES.usp_FVN_ComponentReceipt_Post',N'P') IS NULL EXEC(N'CREATE PROCEDURE MES.usp_FVN_ComponentReceipt_Post AS RETURN 0;');

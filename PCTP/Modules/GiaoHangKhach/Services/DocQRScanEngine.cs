@@ -372,8 +372,8 @@ namespace PCTP.Modules.GiaoHangKhach.Services
             if (!_repo.KiemTraOrderTrongPhieu(orderNo, TmpTable))
                 return ScanResult.Fail($"Không tồn tại PO [{orderNo}] trên phiếu đã chọn.");
 
-            int sttBan = _repo.GetMaxStt(_cfg.Delivery.DocQRTable);
-            DocQRCode pendingFcc = _repo.GetAll(_cfg.Delivery.DocQRTable)
+            int sttBan = _repo.GetMaxStt(DocQRTable);
+            DocQRCode pendingFcc = _repo.GetAll(DocQRTable)
                 .FirstOrDefault(x => x.STT == sttBan && string.IsNullOrWhiteSpace(x.LotHVN));
             if (pendingFcc == null || string.IsNullOrWhiteSpace(pendingFcc.MaHangFCC))
                 return ScanResult.Fail("Không tìm thấy tem FCC đang chờ ghép với tem YMVN.");
@@ -386,7 +386,7 @@ namespace PCTP.Modules.GiaoHangKhach.Services
                 return ScanResult.Fail($"CustomerPartNo [{partNo}] không thuộc PO [{orderNo}] trên phiếu giao.");
             if (!_repo.KiemTraCustomerPartOrderQuantity(partNo, orderNo, slTem, TmpTable))
                 return ScanResult.Fail($"Số lượng Q trên tem YMVN [{slTem}] không khớp tổng số lượng đơn của CustomerPartNo [{partNo}] trên PO [{orderNo}].");
-            if (!_repo.KiemTraCustomerPartFccQuantity(partNo, pendingFcc.SlTemFCC, _cfg.Delivery.DocQRTable, TmpTable))
+            if (!_repo.KiemTraCustomerPartFccQuantity(partNo, pendingFcc.SlTemFCC, DocQRTable, TmpTable))
                 return ScanResult.Fail($"Tổng lượng FCC đã giao của CustomerPartNo [{partNo}] vượt số lượng trên đơn.");
 
             // Q on the YMVN card is the ordered quantity, not the current FCC box quantity.
@@ -398,7 +398,7 @@ namespace PCTP.Modules.GiaoHangKhach.Services
                 SlTemHVN = slTem,
                 KetQua = "OK"
             };
-            _repo.UpdateHVN(item, _cfg.Delivery.DocQRTable);
+            _repo.UpdateHVN(item, DocQRTable);
             _bus.Publish(new QRScannedEvent(item, "YMVN"));
             return ScanResult.OK(item);
         }
@@ -419,12 +419,12 @@ namespace PCTP.Modules.GiaoHangKhach.Services
             string customerPartNo = _repo.ResolveCustomerPartForFactoryPart(maHang, TmpTable);
             if (string.IsNullOrWhiteSpace(customerPartNo))
                 return ScanResult.Fail($"Mã nhà máy FCC [{maHang}] không ánh xạ duy nhất tới CustomerPartNo trên đơn. Không tự đoán mã khách.");
-            if (!_repo.KiemTraCustomerPartQuantity(customerPartNo, slTem, _cfg.Delivery.DocQRTable, TmpTable))
+            if (!_repo.KiemTraCustomerPartQuantity(customerPartNo, slTem, DocQRTable, TmpTable))
                 return ScanResult.Fail($"Tổng số lượng mã khách [{customerPartNo}] vượt số lượng trên đơn.");
-            int sttBan = _repo.GetMaxStt(_cfg.Delivery.DocQRTable) + 1;
+            int sttBan = _repo.GetMaxStt(DocQRTable) + 1;
             var item = new DocQRCode { STT = sttBan, LotFCC = lotFcc, MaHangFCC = maHang, MaFCC = maHang, SlTemFCC = slTem, LotHVN = lotFcc, MaHangHVN = customerPartNo, SlTemHVN = slTem, KetQua = "OK", Gio = "", SoPhieu = soPhieu };
-            _repo.InsertFCC(item, _cfg.Delivery.DocQRTable);
-            _repo.UpdateHVN(item, _cfg.Delivery.DocQRTable);
+            _repo.InsertFCC(item, DocQRTable);
+            _repo.UpdateHVN(item, DocQRTable);
             _bus.Publish(new QRScannedEvent(item, "FCC_TONG"));
             return ScanResult.OK(item);
         }
@@ -463,6 +463,11 @@ namespace PCTP.Modules.GiaoHangKhach.Services
         public ScanResult ConfirmSlKhacBiet(DocQRCode pending)
         {
             if (pending == null) return ScanResult.Fail("Không có tem đang chờ xác nhận.");
+            // Trạm khác có thể đã ghép/xóa dòng này trong lúc chờ người dùng xác nhận.
+            DocQRCode row = _repo.GetAll(DocQRTable).FirstOrDefault(x => x.STT == pending.STT);
+            if (row == null || !string.IsNullOrWhiteSpace(row.LotHVN) ||
+                !string.Equals(_repo.GetDeliveryPartCheckStatus(pending.MaHangHVN, row.MaHangFCC), "MATCH", StringComparison.OrdinalIgnoreCase))
+                return ScanResult.Fail("Tem FCC đang chờ đã thay đổi. Hãy quét lại.");
             if (!_repo.KiemTraCustomerPartQuantity(pending.MaHangHVN, pending.SlTemHVN, DocQRTable, TmpTable))
                 return ScanResult.Fail($"Tổng số lượng mã khách [{pending.MaHangHVN}] vượt số lượng trên đơn.");
             var item = new DocQRCode { STT = pending.STT, LotHVN = pending.LotHVN, MaHangHVN = pending.MaHangHVN, SlTemHVN = pending.SlTemHVN, KetQua = "KHAC SLTEM" };
@@ -503,7 +508,7 @@ namespace PCTP.Modules.GiaoHangKhach.Services
         }
 
         private bool KiemTraTrungTemTong(string lotFcc, string soPhieu)
-            => _repo.KiemTraTrungTemTong(lotFcc, soPhieu, _cfg.Delivery.DocQRTable);
+            => _repo.KiemTraTrungTemTong(lotFcc, soPhieu, DocQRTable);
 
         private string NormalizeLotFCC(string lotSl, string maHang)
         {

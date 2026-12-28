@@ -39,6 +39,10 @@ IF OBJECT_ID(N'MES.FVN_Purge379Backup',N'U') IS NULL
 GO
 IF NOT EXISTS(SELECT 1 FROM MES.FVN_PurgeControl) INSERT MES.FVN_PurgeControl(ControlId,IgnoreDependents,ChangedBy) VALUES(1,0,N'migration 380');
 GO
+IF COL_LENGTH(N'MES.FVN_PurgeControl',N'AllowDropComponentTemStatus') IS NULL
+    ALTER TABLE MES.FVN_PurgeControl ADD AllowDropComponentTemStatus bit NOT NULL
+        CONSTRAINT DF_FVN_PurgeControl_TemView DEFAULT(0);
+GO
 BEGIN TRY
     BEGIN TRANSACTION;
     DECLARE @Drop TABLE(Seq int NOT NULL PRIMARY KEY,Kind varchar(10) NOT NULL,Name nvarchar(300) NOT NULL,ObjId int NULL,Bare sysname NULL);
@@ -136,6 +140,38 @@ BEGIN TRY
     SELECT d.Seq,d.Kind,d.Name
     FROM @Drop d
     WHERE EXISTS(SELECT 1 FROM #Dep x WHERE x.ReferencesObject=d.Bare);
+
+    /* App C# (ngoài SQL) có thể còn đọc view này: chỉ xóa khi đã xác nhận cờ AllowDropComponentTemStatus=1.
+       Giữ view thì các đối tượng view cần cũng được DEFER ở bước bắc cầu. */
+    IF EXISTS(SELECT 1 FROM MES.FVN_PurgeControl WHERE ControlId=1 AND AllowDropComponentTemStatus=0)
+        INSERT @Deferred(Seq,Kind,Name)
+        SELECT d.Seq,d.Kind,d.Name FROM @Drop d
+        WHERE d.Name=N'MES.vw_FVN_ComponentTemStatus' AND NOT EXISTS(SELECT 1 FROM @Deferred y WHERE y.Seq=d.Seq);
+
+    /* Bắc cầu: mọi thứ mà đối tượng đã DEFER còn cần (module, trigger trên bảng, khóa ngoại) cũng phải DEFER. */
+    DECLARE @Added int=1;
+    WHILE @Added>0
+    BEGIN
+        INSERT #Dep(ModuleName,ReferencesObject)
+        SELECT DISTINCT x.Name,d.Bare
+        FROM @Deferred x JOIN @Drop s ON s.Seq=x.Seq
+        JOIN sys.sql_modules m ON m.object_id=s.ObjId
+        CROSS JOIN @Drop d
+        WHERE NOT EXISTS(SELECT 1 FROM @Deferred y WHERE y.Seq=d.Seq) AND CHARINDEX(d.Bare,m.definition)>0
+        UNION
+        SELECT x.Name,d.Bare
+        FROM @Deferred x JOIN @Drop s ON s.Seq=x.Seq
+        CROSS JOIN @Drop d
+        WHERE NOT EXISTS(SELECT 1 FROM @Deferred y WHERE y.Seq=d.Seq)
+          AND (EXISTS(SELECT 1 FROM sys.triggers t WHERE t.object_id=d.ObjId AND t.parent_id=s.ObjId)
+               OR EXISTS(SELECT 1 FROM sys.foreign_keys f WHERE f.parent_object_id=s.ObjId AND f.referenced_object_id=d.ObjId));
+
+        INSERT @Deferred(Seq,Kind,Name)
+        SELECT d.Seq,d.Kind,d.Name FROM @Drop d
+        WHERE NOT EXISTS(SELECT 1 FROM @Deferred y WHERE y.Seq=d.Seq)
+          AND EXISTS(SELECT 1 FROM #Dep x WHERE x.ReferencesObject=d.Bare);
+        SET @Added=@@ROWCOUNT;
+    END;
 
     DELETE d
     FROM @Drop d

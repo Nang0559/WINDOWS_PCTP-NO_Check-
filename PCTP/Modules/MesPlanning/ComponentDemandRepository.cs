@@ -168,6 +168,19 @@ ORDER BY CASE la.AreaCode WHEN 'PART' THEN 0 WHEN 'WIP' THEN 1 ELSE 2 END,b.Loca
                 var dt=new DataTable(); using(var da=new SqlDataAdapter(cmd)) da.Fill(dt); return dt;
             }
         }
+        // Cột của migration 414. Phải kiểm bằng lệnh riêng: batch tham chiếu cột thiếu sẽ lỗi ngay khi biên dịch.
+        private void EnsureReceiptTemNoColumns()
+        {
+            const string sql = @"SELECT CASE WHEN COL_LENGTH(N'MES.FVN_ComponentReceiptHandlingUnitAllocation',N'SourceTemNo') IS NOT NULL
+ AND COL_LENGTH(N'MES.FVN_ComponentReceiptHandlingUnitAllocation',N'RemainderTemNo') IS NOT NULL THEN 1 ELSE 0 END;";
+            using (var cn = new SqlConnection(_cs))
+            using (var cmd = new SqlCommand(sql, cn))
+            {
+                cn.Open();
+                if (Convert.ToInt32(cmd.ExecuteScalar()) != 1)
+                    throw new InvalidOperationException("Database FVN_PCTP chưa chạy migration 414_MES_ReceiptAllocationKeepTemNo.sql; không thể đọc TemNo để in tem.");
+            }
+        }
         public DataTable GetHandlingUnitLabels(string site,string qrList)
         {
             var qrs = new System.Collections.Generic.List<string>();
@@ -179,12 +192,13 @@ ORDER BY CASE la.AreaCode WHEN 'PART' THEN 0 WHEN 'WIP' THEN 1 ELSE 2 END,b.Loca
                 }
             var dt = new DataTable();
             if (qrs.Count == 0) return dt;
+            EnsureReceiptTemNoColumns();
             var placeholders = new string[qrs.Count];
             for (int i = 0; i < qrs.Count; i++) placeholders[i] = "@Qr" + i;
             string sql = @"
 SELECT b.HandlingUnitId, b.SiteCode, b.ContainerCode, b.QrPayload, h.LabelId,
        b.PartNo, ip.Description AS PartDescription, b.MaterialLotId, b.LotNo,
-       cl.TemNo, b.PackedQty, b.EffectivePackedQty, b.PartNotIssuedQty,
+       COALESCE(cl.TemNo, al.TemNo) AS TemNo, b.PackedQty, b.EffectivePackedQty, b.PartNotIssuedQty,
        b.WipRemainingQty, b.CartonMaterialState, b.HandlingUnitStatus,
        lc.LifecycleState, ct.ContentQty, ISNULL(ct.ContentUom, ip.UnitMeas) AS ContentUom
 FROM MES.vw_FVN_HandlingUnitWipBalance b
@@ -192,6 +206,14 @@ JOIN MES.FVN_HandlingUnit h ON h.HandlingUnitId = b.HandlingUnitId
 LEFT JOIN MES.FVN_HandlingUnitLifecycle lc ON lc.HandlingUnitId = b.HandlingUnitId
 LEFT JOIN IFS.FVN_InventoryPart ip ON ip.SiteCode = b.SiteCode AND ip.PartNo = b.PartNo
 OUTER APPLY (SELECT TOP(1) c.TemNo FROM MES.FVN_ComponentLot c WHERE c.HandlingUnitId = b.HandlingUnitId ORDER BY c.ComponentLotId DESC) cl
+OUTER APPLY (SELECT TOP(1) CASE WHEN a.RemainderHandlingUnitId = b.HandlingUnitId THEN a.RemainderTemNo ELSE COALESCE(a.SourceTemNo,
+                 (SELECT TRY_CONVERT(int, SUBSTRING(s.ContainerCode, LEN(N'TEM-' + b.LotNo + N'-') + 1, 20))
+                  FROM MES.FVN_HandlingUnit s
+                  WHERE s.HandlingUnitId = a.SourceHandlingUnitId
+                    AND LEFT(s.ContainerCode, LEN(N'TEM-' + b.LotNo + N'-')) = N'TEM-' + b.LotNo + N'-')) END AS TemNo
+             FROM MES.FVN_ComponentReceiptHandlingUnitAllocation a
+             WHERE b.HandlingUnitId IN (a.SourceHandlingUnitId, a.ReceivedHandlingUnitId, a.RemainderHandlingUnitId)
+             ORDER BY a.AllocationId DESC) al
 OUTER APPLY (SELECT SUM(hc.Quantity) AS ContentQty, MAX(hc.Uom) AS ContentUom
              FROM MES.vw_FVN_HandlingUnitLabelContent hc
              WHERE hc.HandlingUnitId = b.HandlingUnitId AND hc.MaterialLotId = b.MaterialLotId) ct

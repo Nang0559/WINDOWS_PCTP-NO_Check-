@@ -114,10 +114,9 @@ BEGIN
         SELECT @MaxLot=ISNULL(MAX(TemNo),0) FROM MES.FVN_ComponentLot WHERE LotNo=@LotCode;
     /* Mọi tiền tố đọc được (mới + alias cũ) của loại tem theo mã lô: FVN|,FVN1|,FVNFG|,FVNWIP|... (không tính FVN2|). */
     SELECT @MaxHu=ISNULL(MAX(TRY_CONVERT(int,SUBSTRING(h.QrPayload,LEN(p.Prefix)+LEN(@LotCode)+2,20))),0)
-    FROM dbo.FVN_QrPrefix p
+    FROM (VALUES (N'FVN|'),(N'FVN1|'),(N'FVNFG|'),(N'FVNWIP|')) p(Prefix)
     JOIN MES.FVN_HandlingUnit h
-      ON LEFT(h.QrPayload,LEN(p.Prefix)+LEN(@LotCode)+1)=p.Prefix+@LotCode+N'|'
-    WHERE p.Kind<>'PALLET_PROCESS' AND p.Prefix LIKE N'%|';
+      ON LEFT(h.QrPayload,LEN(p.Prefix)+LEN(@LotCode)+1)=p.Prefix+@LotCode+N'|';
     SET @TemNo=CASE WHEN @MaxLot>@MaxHu THEN @MaxLot ELSE @MaxHu END+1;
 END;
 GO
