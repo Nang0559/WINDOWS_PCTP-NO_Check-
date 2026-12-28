@@ -23,6 +23,8 @@ public sealed class ComponentPoPendingPrintReconciliationContractTests
         Assert.Contains("CompleteLabelPrint(labelPrintId, \"PRINTED\"", source, StringComparison.Ordinal);
         Assert.Contains("CompleteLabelPrint(labelPrintId, \"FAILED\"", source, StringComparison.Ordinal);
         Assert.Contains("giữ nguyên REQUESTED", source, StringComparison.Ordinal);
+        Assert.Contains("ResumeRequestIds", source, StringComparison.Ordinal);
+        Assert.Contains("printIds.Add(resumedPrintId)", source, StringComparison.Ordinal);
         Assert.Contains("HasPreviousPrintAttempt", source, StringComparison.Ordinal);
         Assert.Contains("LatestSuccessfulPrintId(qr)", source, StringComparison.Ordinal);
     }
