@@ -126,6 +126,9 @@ foreach ($file in $projectFiles) {
 
 # Git metadata is read-only. Do not include credentials, appsettings, config,
 # binaries, database backups, or arbitrary non-source files.
+$manifestDir = Join-Path $packageRoot "00_MANIFEST"
+$null = New-Item -ItemType Directory -Path $manifestDir -Force
+
 $gitInfo = New-Object System.Collections.Generic.List[string]
 $gitInfo.Add("Repository: $RepoRoot")
 $gitInfo.Add("Branch: " + ((& git -C $RepoRoot branch --show-current 2>$null) -join " "))
