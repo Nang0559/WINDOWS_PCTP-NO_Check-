@@ -1,6 +1,6 @@
 ﻿/* Rollback 380: tạo lại MODULE (trigger/view/proc/function) từ MES.FVN_Purge379Backup. BẢNG VÀ DỮ LIỆU ĐÃ XÓA KHÔNG KHÔI PHỤC được.
    Không dùng transaction chung: mỗi CREATE là một đơn vị độc lập, lỗi một module không làm mất module khác.
-   Chỉ khôi phục module thuộc danh sách của 380; loại IssueTem/SyncTem (proc hỏng, 418). Chạy lại được khi còn FAILED. */
+   Chỉ khôi phục module thuộc danh sách của 380; loại IssueTem/SyncTem (proc hỏng, 418). Chạy lại được khi còn FAILED / MISSING_DEP. */
 SET NOCOUNT ON; SET XACT_ABORT OFF; SET ANSI_NULLS ON; SET QUOTED_IDENTIFIER ON;
 GO
 IF OBJECT_ID(N'tempdb..#StripSql') IS NOT NULL DROP PROCEDURE #StripSql;
@@ -151,9 +151,53 @@ BEGIN
     CLOSE r; DEALLOCATE r;
 END;
 
-IF NOT EXISTS(SELECT 1 FROM @Q WHERE State='FAILED')
+/* Deferred name resolution: CREATE thành công chưa chắc chạy được. Kiểm phụ thuộc, lặp để bắt cả phụ thuộc bắc cầu.
+   Module do lần chạy này tạo mà thiếu phụ thuộc thì DROP lại; module đã có từ trước chỉ báo cáo. Không phát hiện được SQL động. */
+DECLARE @changed bit=1,@dep nvarchar(2000),@state varchar(24),@sql nvarchar(max);
+WHILE @changed=1
+BEGIN
+    SET @changed=0;
+    DECLARE v CURSOR LOCAL STATIC FOR SELECT BackupId,Name,Kind,State FROM @Q WHERE State IN('RESTORED','EXISTS');
+    OPEN v; FETCH NEXT FROM v INTO @id,@n,@k,@state;
+    WHILE @@FETCH_STATUS=0
+    BEGIN
+        SET @dep=STUFF((SELECT DISTINCT N', '+ISNULL(x.referenced_schema_name+N'.',N'')+x.referenced_entity_name
+            FROM sys.sql_expression_dependencies x
+            WHERE x.referencing_id=OBJECT_ID(@n) AND x.referencing_class=1 AND x.referenced_class=1
+              AND x.referenced_server_name IS NULL AND x.referenced_database_name IS NULL
+              AND (x.referenced_schema_name IN(N'MES',N'dbo',N'IFS')
+                   OR (x.referenced_schema_name IS NULL AND (x.referenced_entity_name IN(SELECT PARSENAME(Name,1) FROM @Allow)
+                                                          OR x.referenced_entity_name IN(SELECT Bare FROM @Tables))))
+              AND COALESCE(OBJECT_ID(QUOTENAME(ISNULL(x.referenced_schema_name,OBJECT_SCHEMA_NAME(x.referencing_id)))+N'.'+QUOTENAME(x.referenced_entity_name)),
+                           CASE WHEN x.referenced_schema_name IS NULL THEN OBJECT_ID(N'dbo.'+QUOTENAME(x.referenced_entity_name)) END) IS NULL
+            FOR XML PATH(N''),TYPE).value(N'.',N'nvarchar(2000)'),1,2,N'');
+        IF @dep IS NOT NULL
+        BEGIN
+            IF @state='EXISTS'
+                UPDATE @Q SET State='EXISTS_MISSING_DEP',Msg=N'Thiếu: '+@dep WHERE BackupId=@id;
+            ELSE
+            BEGIN
+                SET @sql=CASE @k WHEN N'trigger' THEN N'DROP TRIGGER ' WHEN N'view' THEN N'DROP VIEW '
+                                 WHEN N'proc' THEN N'DROP PROCEDURE ' ELSE N'DROP FUNCTION ' END
+                         +QUOTENAME(PARSENAME(@n,2))+N'.'+QUOTENAME(PARSENAME(@n,1));
+                BEGIN TRY
+                    EXEC sys.sp_executesql @sql;
+                    UPDATE @Q SET State='SKIP_MISSING_DEP',Msg=N'Thiếu: '+@dep WHERE BackupId=@id;
+                    SET @changed=1;
+                END TRY
+                BEGIN CATCH
+                    UPDATE @Q SET State='FAILED',Msg=N'Thiếu: '+@dep+N'; không DROP được: '+ERROR_MESSAGE() WHERE BackupId=@id;
+                END CATCH;
+            END;
+        END;
+        FETCH NEXT FROM v INTO @id,@n,@k,@state;
+    END;
+    CLOSE v; DEALLOCATE v;
+END;
+
+IF NOT EXISTS(SELECT 1 FROM @Q WHERE State IN('FAILED','SKIP_MISSING_DEP','EXISTS_MISSING_DEP'))
     DELETE MES.FVN_SchemaMigration WHERE MigrationVersion='380';
 ELSE
-    PRINT N'Còn module FAILED: giữ dòng 380 trong sổ migration.';
+    PRINT N'Rollback MỘT PHẦN (FAILED / MISSING_DEP): giữ dòng 380 trong sổ migration.';
 SELECT Name,Kind,State,Msg FROM @Q ORDER BY State,Name;
 GO
