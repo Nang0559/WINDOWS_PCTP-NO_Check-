@@ -199,6 +199,15 @@ namespace PCTP.Modules.MesPlanning.UI
             try
             {
                 long lotId;
+                // QR đã chốt nội dung lúc tạo thùng: không thêm vào thùng đã có LOT.
+                using (var cn = new SqlConnection(_connectionString))
+                using (var cmd = new SqlCommand("SELECT COUNT(*) FROM MES.FVN_HandlingUnitContent WHERE HandlingUnitId=@HandlingUnitId;", cn))
+                {
+                    cmd.Parameters.Add("@HandlingUnitId", SqlDbType.BigInt).Value = _activeHandlingUnitId.Value;
+                    cn.Open();
+                    if (Convert.ToInt32(cmd.ExecuteScalar(), CultureInfo.InvariantCulture) > 0)
+                        throw new InvalidOperationException("Thùng đã có LOT và QR đã phát hành; không thêm được. Hãy tạo thùng mới.");
+                }
                 using (var cn = new SqlConnection(_connectionString))
                 using (var cmd = new SqlCommand(@"SELECT MaterialLotId FROM MES.FVN_MaterialLot
                     WHERE SiteCode=@SiteCode AND PartNo=@PartNo AND LotNo=@LotNo;", cn))

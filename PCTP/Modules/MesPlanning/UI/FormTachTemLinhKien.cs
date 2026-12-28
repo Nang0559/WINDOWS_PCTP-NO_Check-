@@ -547,6 +547,11 @@ namespace PCTP.Modules.MesPlanning.UI
         private void ReprintSource()
         {
             DataRow row = _view.GetFocusedDataRow();
+            if (row != null && (Txt(row, "State") == "DONE" || Txt(row, "NewQrs").Length > 0))
+            {
+                _lblStatus.Text = "Thùng gốc đã tách hoặc đang tách dở: không in lại tem gốc.";
+                return;
+            }
             string qr = row == null ? (_txtQr.Text ?? string.Empty).Trim() : Txt(row, "QrPayload");
             if (qr.Length == 0) { _lblStatus.Text = "Quét hoặc chọn một thùng để in lại tem gốc."; return; }
             PrintSafe(new List<string> { qr }, "In lại tem thùng linh kiện");

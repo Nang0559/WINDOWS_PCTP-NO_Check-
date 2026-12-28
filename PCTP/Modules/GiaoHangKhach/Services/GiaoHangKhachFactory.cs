@@ -135,7 +135,7 @@ namespace PCTP.Modules.GiaoHangKhach.Services
                 var fifoConfigRepo = new ItemFifoConfigRepository(phieuDb, phieuUow);
                 var fifoLotRepo = new PhieuLotRepository(phieuDb, phieuUow);
                 var fifoSessionService = new FifoSessionService(fifoConfigRepo, fifoLotRepo, phieuDb, PCTP.Shared.Common.AppSettingsSiteContext.Default.SiteCode, cfg.CustomerNo);
-                var qrSvc = new DocQRService(qrRepo, bus, cfg, categoryResolver, fifoSessionService);
+                var qrSvc = new DocQRService(qrRepo, bus, cfg, categoryResolver, fifoSessionService, PCTP.ClassSQL.SQLPROVIDER.GetConfiguredConnection());
 
                 var phieuKhoService = new PhieuKhoService(phieuRepo, bus, cfg, stockMovement, deliveryCommandFactory: deliveryStockCommandFactory);
                 var phieuSvc = new PhieuService(

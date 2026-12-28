@@ -64,6 +64,7 @@ JOIN MES.FVN_HandlingUnitOperationLine o ON o.OperationId=op.OperationId AND o.L
 JOIN MES.FVN_HandlingUnit sh ON sh.HandlingUnitId=s.HandlingUnitId
 JOIN MES.FVN_HandlingUnit oh ON oh.HandlingUnitId=o.HandlingUnitId
 WHERE op.SiteCode=@SiteCode
+  AND op.OperationStatus='POSTED'
   AND
   (
       EXISTS

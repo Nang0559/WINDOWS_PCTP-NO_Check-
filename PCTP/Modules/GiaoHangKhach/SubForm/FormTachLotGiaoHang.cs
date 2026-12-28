@@ -433,10 +433,10 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
                 row.SplitKey = Guid.NewGuid().ToString("N");
                 throw;
             }
-            if (draft.Outputs.Count != 2)
+            if (draft.Outputs.Count != parts.Count)
             {
-                AbandonDraft(row, draft.OperationId, "Chứng từ tách HU nhiều LOT không có đúng 2 HU đầu ra.");
-                throw new InvalidOperationException("Chứng từ tách HU nhiều LOT không có đúng 2 HU đầu ra.");
+                AbandonDraft(row, draft.OperationId, "Chứng từ tách HU nhiều LOT không đủ số HU đầu ra theo kế hoạch.");
+                throw new InvalidOperationException("Chứng từ tách HU nhiều LOT không đủ số HU đầu ra theo kế hoạch.");
             }
 
             List<string> qrs = draft.OutputQrs.ToList();
@@ -592,6 +592,8 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
             if (item == null) throw new InvalidOperationException("Vui lòng quét và chọn một HU trong danh sách để in lại.");
             SourceRow picked = (SourceRow)item.Tag;
             if (picked.HuQr == null) throw new InvalidOperationException("Dòng này không phải HU; chỉ in lại tem HU.");
+            if (picked.SplitQrs != null || picked.PendingOperationId > 0)
+                throw new InvalidOperationException("HU nguồn đã tách hoặc đang chờ ghi sổ: không in lại tem nguồn. Bấm IN TEM để xử lý tem các HU mới.");
             // In lại tem HU với SL hiệu lực hiện tại, có mã lý do và cách xử lý tem cũ; không đổi dữ liệu.
             PrintCartonLabels(AppSettingsSiteContext.Default.SiteCode, new List<string> { picked.HuQr }, "in lại tem thùng");
         }

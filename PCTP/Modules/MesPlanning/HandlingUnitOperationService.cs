@@ -320,10 +320,11 @@ ORDER BY MES.ufn_FVN_FgLotFifoKey(ml.LotNo),ml.LotNo,c.MaterialLotId;",
             if (main.HandlingUnitId == donor.HandlingUnitId) throw new InvalidOperationException("Hai thùng ghép phải khác nhau.");
             if (!string.Equals(main.PartNo, donor.PartNo, StringComparison.OrdinalIgnoreCase))
                 throw new InvalidOperationException("Hai thùng phải cùng mã hàng.");
+            if (main.IsMultiLot || donor.IsMultiLot)
+                throw new InvalidOperationException("Mỗi thùng nguồn phải chứa đúng một LOT; hãy tách thùng nhiều LOT theo LOT trước khi ghép bù.");
             long mainLot = main.Lines[0].MaterialLotId;
             decimal? pack = ResolvePackQty(mainLot);
             // Cùng LOT chỉ ghép thùng lẻ (không mở thùng nguyên để bù); khác LOT được lấy một phần từ thùng nguyên.
-            // Thùng nhiều LOT được phép: nội dung kết quả cộng theo từng LOT, không gán cả thùng cho một LOT.
             SortedDictionary<long, decimal> merged;
             string problem = CartonMergeRules.CheckTopUp(ToLotMap(main), ToLotMap(donor), take, pack, ResolveLotNo, out merged);
             if (problem != null) throw new InvalidOperationException(problem);
