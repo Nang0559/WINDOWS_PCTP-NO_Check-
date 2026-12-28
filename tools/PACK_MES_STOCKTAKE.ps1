@@ -47,7 +47,7 @@ $termRegex = ($terms | ForEach-Object { [regex]::Escape($_) }) -join "|"
 $excludeRegex = '[\\/](\.git|bin|obj|packages|node_modules|TestResults|\.vs|\.idea)[\\/]'
 $sourceExtensions = @(".cs", ".sql")
 $projectExtensions = @(".csproj", ".sln", ".props", ".targets")
-$selected = New-Object System.Collections.Generic.Dictionary[string,string] ([System.StringComparer]::OrdinalIgnoreCase)
+$selected = [System.Collections.Generic.Dictionary[string,string]]::new([System.StringComparer]::OrdinalIgnoreCase)
 $scanErrors = New-Object System.Collections.Generic.List[string]
 
 $allFiles = Get-ChildItem -LiteralPath $RepoRoot -Recurse -File |
