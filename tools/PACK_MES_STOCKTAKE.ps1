@@ -15,7 +15,7 @@ function Write-Utf8File {
 
 $RepoRoot = (Resolve-Path -LiteralPath $RepoRoot).Path
 if (-not (Test-Path -LiteralPath (Join-Path $RepoRoot ".git"))) {
-    throw "RepoRoot không phải Git repository: $RepoRoot"
+    throw "RepoRoot khong phai Git repository: $RepoRoot"
 }
 
 $stamp = Get-Date -Format "yyyyMMdd_HHmmss"
@@ -24,15 +24,15 @@ if ([string]::IsNullOrWhiteSpace($OutputZip)) {
 }
 $OutputZip = [System.IO.Path]::GetFullPath($OutputZip)
 if (Test-Path -LiteralPath $OutputZip) {
-    throw "File output đã tồn tại, không ghi đè: $OutputZip"
+    throw "File output da ton tai, khong ghi de: $OutputZip"
 }
 
 $tempRoot = Join-Path ([System.IO.Path]::GetTempPath()) "MES_STOCKTAKE_$stamp"
 $packageRoot = Join-Path $tempRoot "MES_STOCKTAKE_SOURCE"
 $null = New-Item -ItemType Directory -Path $packageRoot -Force
 
-# Từ khóa tìm trong nội dung và tên file. Giữ danh sách rộng để thu thập cả
-# service/repository/helper dùng chung có nhắc đến stocktake hoặc tồn kho.
+# Tu khoa tim trong noi dung va ten file. Giu danh sach rong de thu thap ca
+# service/repository/helper dung chung co nhac den stocktake hoac ton kho.
 $terms = @(
     "Stocktake", "MesStocktake", "FVN_Stocktake", "StocktakeFreeze",
     "Stocktake_Freeze", "Stocktake_Unfreeze", "Stocktake_Cancel",
@@ -40,7 +40,7 @@ $terms = @(
     "Stocktake_Snapshot", "StocktakeId", "StocktakeNo",
     "InventoryTransaction", "InventoryBalance", "InventoryLot",
     "FreezeWarehouse", "UnfreezeWarehouse", "FormMesStocktake",
-    "MesStocktakeRepository", "Kiểm kê", "Đóng kho", "Mở kho"
+    "MesStocktakeRepository", "Kiem ke", "Dong kho", "Mo kho"
 )
 $termRegex = ($terms | ForEach-Object { [regex]::Escape($_) }) -join "|"
 
@@ -163,10 +163,10 @@ Add-Type -AssemblyName System.IO.Compression.FileSystem
 $archive = [System.IO.Compression.ZipFile]::OpenRead($OutputZip)
 try {
     $entries = @($archive.Entries)
-    if ($entries.Count -lt 3) { throw "ZIP không đủ nội dung: chỉ có $($entries.Count) entries." }
+    if ($entries.Count -lt 3) { throw "ZIP khong du noi dung: chi co $($entries.Count) entries." }
     $csCount = @($entries | Where-Object { $_.FullName -match '^01_CSHARP/.*\.cs$' }).Count
     $sqlCount = @($entries | Where-Object { $_.FullName -match '^02_SQL/.*\.sql$' }).Count
-    if (($csCount + $sqlCount) -eq 0) { throw "Không tìm thấy file C# hoặc SQL trong ZIP." }
+    if (($csCount + $sqlCount) -eq 0) { throw "Khong tim thay file C# hoac SQL trong ZIP." }
 }
 finally {
     $archive.Dispose()
@@ -181,7 +181,7 @@ Write-Host "Project files  : $($projectFiles.Count)"
 Write-Host "ZIP entries    : $($entries.Count)"
 Write-Host "SHA256         : $zipHash"
 Write-Host "Output         : $OutputZip"
-Write-Host "PASS: ZIP mở được và có source C#/SQL."
+Write-Host "PASS: ZIP mo duoc va co source C#/SQL."
 Write-Host "============================================"
 
 Remove-Item -LiteralPath $tempRoot -Recurse -Force
