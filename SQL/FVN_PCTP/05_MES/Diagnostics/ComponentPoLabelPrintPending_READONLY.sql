@@ -5,6 +5,8 @@
 */
 SET NOCOUNT ON;
 DECLARE @PurchaseOrderNo nvarchar(80)=N'PO-2026-7777';
+DECLARE @HandlingUnitId bigint=NULL; -- NULL = all HU in the PO
+DECLARE @LabelId varchar(36)=NULL;   -- NULL = all LabelId in the PO
 DECLARE @PurchaseOrderId bigint;
 
 SELECT @PurchaseOrderId=PurchaseOrderId
@@ -58,6 +60,8 @@ JOIN MES.FVN_HandlingUnitLabelPrint p
  AND p.LabelSubjectId=hu.HandlingUnitId
  AND p.PrintStatus='REQUESTED'
 WHERE po.PurchaseOrderId=@PurchaseOrderId
+  AND (@HandlingUnitId IS NULL OR hu.HandlingUnitId=@HandlingUnitId)
+  AND (@LabelId IS NULL OR c.LabelId=@LabelId)
 ORDER BY l.[LineNo],c.ComponentLotId,p.RequestedAtUtc,p.LabelPrintId;
 
 -- Any REQUESTED print-journal entries created by this PO flow but no longer linked
@@ -84,4 +88,6 @@ LEFT JOIN MES.FVN_ComponentPurchaseOrderLine l ON l.PurchaseOrderLineId=c.Purcha
 WHERE p.LabelSubjectType='HU'
   AND p.PrintStatus='REQUESTED'
   AND p.IdempotencyKey LIKE N'COMPONENT-PO-'+CONVERT(nvarchar(30),@PurchaseOrderId)+N'-LOT-%'
+  AND (@HandlingUnitId IS NULL OR p.LabelSubjectId=@HandlingUnitId)
+  AND (@LabelId IS NULL OR c.LabelId=@LabelId)
 ORDER BY p.RequestedAtUtc,p.LabelPrintId;
