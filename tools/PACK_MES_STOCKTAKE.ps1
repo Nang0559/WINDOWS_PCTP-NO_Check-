@@ -31,8 +31,6 @@ $tempRoot = Join-Path ([System.IO.Path]::GetTempPath()) "MES_STOCKTAKE_$stamp"
 $packageRoot = Join-Path $tempRoot "MES_STOCKTAKE_SOURCE"
 $null = New-Item -ItemType Directory -Path $packageRoot -Force
 
-# Tu khoa tim trong noi dung va ten file. Giu danh sach rong de thu thap ca
-# service/repository/helper dung chung co nhac den stocktake hoac ton kho.
 $terms = @(
     "Stocktake", "MesStocktake", "FVN_Stocktake", "StocktakeFreeze",
     "Stocktake_Freeze", "Stocktake_Unfreeze", "Stocktake_Cancel",
@@ -44,31 +42,33 @@ $terms = @(
 )
 $termRegex = ($terms | ForEach-Object { [regex]::Escape($_) }) -join "|"
 
-$excludeRegex = '[\\/](\.git|bin|obj|packages|node_modules|TestResults|\.vs|\.idea)[\\/]'
+$excludeRegex = '[\\/](\.git|bin|bin-[^\\/]+|obj|\.tmp-[^\\/]+|packages|node_modules|TestResults|\.vs|\.idea|Release|Debug)[\\/]'
 $sourceExtensions = @(".cs", ".sql")
 $projectExtensions = @(".csproj", ".sln", ".props", ".targets")
 $selected = [System.Collections.Generic.Dictionary[string,string]]::new([System.StringComparer]::OrdinalIgnoreCase)
 $scanErrors = New-Object System.Collections.Generic.List[string]
 
 $allFiles = Get-ChildItem -LiteralPath $RepoRoot -Recurse -File |
-    Where-Object { $_.FullName -notmatch $excludeRegex }
+    Where-Object {
+        $_.FullName -notmatch $excludeRegex -and
+        $_.Name -notmatch '\.source\.cs$'
+    }
 
 foreach ($file in $allFiles) {
     $ext = $file.Extension.ToLowerInvariant()
     if ($sourceExtensions -notcontains $ext) { continue }
 
     $relative = $file.FullName.Substring($RepoRoot.Length).TrimStart('\','/')
-    $matched = $false
+    $isTestFile = $relative -match '(^|[\\/])(Tests?|IntegrationTests?|PCTP\.QC\.Tests)([\\/]|$)'
+    if ($isTestFile -and (-not $IncludeTests)) { continue }
 
     if ($file.Name -match $termRegex) {
-        $matched = $true
         $selected[$relative] = "Filename match"
     }
     else {
         try {
             $raw = [System.IO.File]::ReadAllText($file.FullName)
             if ($raw -match $termRegex) {
-                $matched = $true
                 $selected[$relative] = "Content keyword match"
             }
         }
@@ -77,12 +77,11 @@ foreach ($file in $allFiles) {
         }
     }
 
-    if ($IncludeTests -and $relative -match '(^|[\\/])(Tests?|IntegrationTests?)([\\/]|$)') {
+    if ($IncludeTests -and $isTestFile) {
         $selected[$relative] = "Test source included by switch"
     }
 }
 
-# Include known entry points even if a file has no matching text.
 $forcedPaths = @(
     "PCTP/Modules/KhoCore/UI/FormMesStocktake.cs",
     "PCTP/Modules/KhoCore/Repositories/MesStocktakeRepository.cs",
@@ -97,7 +96,6 @@ foreach ($relative in $forcedPaths) {
     }
 }
 
-# Copy selected source while preserving repository-relative paths.
 foreach ($relative in ($selected.Keys | Sort-Object)) {
     $source = Join-Path $RepoRoot $relative
     if (-not (Test-Path -LiteralPath $source -PathType Leaf)) { continue }
@@ -113,14 +111,12 @@ foreach ($relative in ($selected.Keys | Sort-Object)) {
     Copy-Item -LiteralPath $source -Destination $destination -Force
 }
 
-# Verify that source files were actually copied before creating the ZIP.
 $copiedCsCount = @(Get-ChildItem -LiteralPath (Join-Path $packageRoot "01_CSHARP") -Recurse -File -ErrorAction SilentlyContinue | Where-Object { $_.Extension -ieq ".cs" }).Count
 $copiedSqlCount = @(Get-ChildItem -LiteralPath (Join-Path $packageRoot "02_SQL") -Recurse -File -ErrorAction SilentlyContinue | Where-Object { $_.Extension -ieq ".sql" }).Count
 if (($copiedCsCount + $copiedSqlCount) -eq 0) {
     throw "Khong copy duoc source C#/SQL. Selected=$($selected.Count). Kiem tra RepoRoot, forcedPaths va noi dung repository."
 }
 
-# Project/solution metadata helps identify compile targets and framework versions.
 $projectFiles = $allFiles | Where-Object {
     $projectExtensions -contains $_.Extension.ToLowerInvariant()
 }
@@ -131,8 +127,6 @@ foreach ($file in $projectFiles) {
     Copy-Item -LiteralPath $file.FullName -Destination $destination -Force
 }
 
-# Git metadata is read-only. Do not include credentials, appsettings, config,
-# binaries, database backups, or arbitrary non-source files.
 $manifestDir = Join-Path $packageRoot "00_MANIFEST"
 $null = New-Item -ItemType Directory -Path $manifestDir -Force
 
@@ -165,7 +159,6 @@ if ($scanErrors.Count -eq 0) { $manifest.Add("None") }
 else { foreach ($warning in $scanErrors) { $manifest.Add($warning) } }
 Write-Utf8File -Path (Join-Path $packageRoot "00_MANIFEST/manifest.txt") -Lines $manifest.ToArray()
 
-# Create archive and validate that it can be opened and contains source files.
 $null = New-Item -ItemType Directory -Path (Split-Path -Parent $OutputZip) -Force
 Compress-Archive -Path (Join-Path $packageRoot "*") -DestinationPath $OutputZip -CompressionLevel Optimal
 
@@ -174,8 +167,6 @@ $archive = [System.IO.Compression.ZipFile]::OpenRead($OutputZip)
 try {
     $entries = @($archive.Entries)
     if ($entries.Count -lt 3) { throw "ZIP khong du noi dung: chi co $($entries.Count) entries." }
-    # ZipArchive may expose path separators differently across .NET/PowerShell versions.
-    # Validate by extension, not by a hard-coded directory separator/prefix.
     $csCount = @($entries | Where-Object { [System.IO.Path]::GetExtension($_.FullName) -ieq ".cs" }).Count
     $sqlCount = @($entries | Where-Object { [System.IO.Path]::GetExtension($_.FullName) -ieq ".sql" }).Count
     if (($csCount + $sqlCount) -eq 0) {
