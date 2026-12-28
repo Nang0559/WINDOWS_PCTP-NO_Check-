@@ -272,12 +272,13 @@ namespace PCTP.QC.Tests
 
         private sealed class FakeUnitOfWork : IUnitOfWork
         {
+            public bool IsInTransaction { get; private set; }
             public int BeginCount { get; private set; }
             public int CommitCount { get; private set; }
             public int RollbackCount { get; private set; }
-            public void Begin() => BeginCount++;
-            public void Commit() => CommitCount++;
-            public void Rollback() => RollbackCount++;
+            public void Begin() { BeginCount++; IsInTransaction = true; }
+            public void Commit() { CommitCount++; IsInTransaction = false; }
+            public void Rollback() { RollbackCount++; IsInTransaction = false; }
             public void Dispose() { }
         }
 
