@@ -209,7 +209,8 @@ namespace PCTP.Modules.KhoLinhKien
             // Mọi QR đã có lần PRINTED/FAILED đều phải đi theo REPRINT, không tạo ORIGINAL lần hai.
             var retryQrs = new HashSet<string>(labels.Rows.Cast<DataRow>()
                 .Select(r => Convert.ToString(r["QrPayload"], CultureInfo.InvariantCulture))
-                .Where(HasPreviousPrintAttempt), StringComparer.OrdinalIgnoreCase);
+                .Where(qr => !reconciliation.ResumeRequestIds.ContainsKey(qr) && HasPreviousPrintAttempt(qr)),
+                StringComparer.OrdinalIgnoreCase);
             string retryDisposition = null;
             try
             {
