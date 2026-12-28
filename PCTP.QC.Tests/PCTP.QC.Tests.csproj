@@ -834,7 +834,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <None Include="../SQL/FVN_PCTP/05_MES/Migrations/296_MES_SharedLabelPrintIdentity.sql" Link="296_MES_SharedLabelPrintIdentity.sql" CopyToOutputDirectory="Always" />
+
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/414_MES_ReceiptAllocationKeepTemNo.sql" Link="414_MES_ReceiptAllocationKeepTemNo.sql" CopyToOutputDirectory="Always" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/423_MES_ReceiptRequirePrintedTem.sql" Link="423_MES_ReceiptRequirePrintedTem.sql" CopyToOutputDirectory="Always" />
     <None Include="../SQL/FVN_PCTP/05_MES/Diagnostics/ComponentPoLabelPrintPending_READONLY.sql" Link="ComponentPoLabelPrintPending_READONLY.sql" CopyToOutputDirectory="Always" />
