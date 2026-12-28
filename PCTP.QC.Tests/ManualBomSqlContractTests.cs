@@ -56,7 +56,7 @@ namespace PCTP.QC.Tests
         {
             string sql = Migration;
             Assert.Contains("DB_NAME()<>N'FVN_PCTP'", sql);
-            Assert.Contains("MigrationVersion='335'", sql);
+            Assert.Contains("MigrationVersion='335A'", sql);
             Assert.Contains("MigrationVersion='336'", sql);
         }
         [Fact]

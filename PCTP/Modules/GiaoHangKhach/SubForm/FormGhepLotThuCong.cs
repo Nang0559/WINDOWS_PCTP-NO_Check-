@@ -338,7 +338,7 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
                 if (pack <= 0M) throw new InvalidOperationException("Không xác định được quy cách đóng gói.");
                 string sameLotProblem = PCTP.Modules.MesPlanning.CartonMergeRules.CheckSameLot(
                     group.Key, pack, group.Select(r => decimal.Parse(CellText(r, ColQty), CultureInfo.InvariantCulture)));
-                if (sameLotProblem != null) throw new InvalidOperationException(sameLotProblem);
+                if (sameLotProblem != null) throw new InvalidOperationException("Cùng LOT chỉ được ghép các HU lẻ sau tách: " + sameLotProblem);
             }
 
             foreach (DataGridViewRow r in picked)
