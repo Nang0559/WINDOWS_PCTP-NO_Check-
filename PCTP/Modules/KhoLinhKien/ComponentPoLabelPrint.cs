@@ -190,15 +190,15 @@ namespace PCTP.Modules.KhoLinhKien
                 MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return null;
 
             // REQUESTED không được tự hết hạn hoặc tự đổi trạng thái: phải có xác nhận vật lý của người vận hành.
-            HashSet<string> reconciledPrinted = ReconcilePendingPoRequests(owner, labels, purchaseOrderId, poNo);
-            if (reconciledPrinted == null) return null; // Người dùng chọn giữ nguyên các REQUESTED chưa rõ kết quả.
-            if (reconciledPrinted.Count > 0)
+            PendingPoPrintResolution reconciliation = ReconcilePendingPoRequests(owner, labels, purchaseOrderId, poNo);
+            if (reconciliation == null) return null; // Người dùng chọn giữ nguyên các REQUESTED chưa rõ kết quả.
+            if (reconciliation.PrintedQrs.Count > 0)
             {
                 DataTable remaining = labels.Clone();
                 foreach (DataRow row in labels.Rows)
                 {
                     string qr = Convert.ToString(row["QrPayload"], CultureInfo.InvariantCulture);
-                    if (!reconciledPrinted.Contains(qr)) remaining.ImportRow(row);
+                    if (!reconciliation.PrintedQrs.Contains(qr)) remaining.ImportRow(row);
                 }
                 labels = remaining;
             }
@@ -226,6 +226,14 @@ namespace PCTP.Modules.KhoLinhKien
                     string qr = Convert.ToString(row["QrPayload"], CultureInfo.InvariantCulture);
                     bool retry = retryQrs.Contains(qr);
                     long lotId = Convert.ToInt64(row["ComponentLotId"], CultureInfo.InvariantCulture);
+                    long resumedPrintId;
+                    if (reconciliation.ResumeRequestIds.TryGetValue(qr, out resumedPrintId))
+                    {
+                        // Tiếp tục đúng LabelPrintId REQUESTED đã được xác nhận chắc chắn chưa có tem vật lý.
+                        printIds.Add(resumedPrintId);
+                        continue;
+                    }
+
                     HandlingUnitLabelService.EnsureLabelIdentityForPrint(qr);
                     long? replacesLabelPrintId = retry ? LatestSuccessfulPrintId(qr) : (long?)null;
                     DataTable request = HandlingUnitLabelService.RequestLabelPrint(
@@ -235,7 +243,7 @@ namespace PCTP.Modules.KhoLinhKien
                         1, "COMPONENT-PO-" + purchaseOrderId.ToString(CultureInfo.InvariantCulture) +
                            "-LOT-" + lotId.ToString(CultureInfo.InvariantCulture) + "-" + Guid.NewGuid().ToString("N"));
                     if (request.Rows.Count != 1)
-                        throw new InvalidOperationException("Không tạo được yêu cầu in ORIGINAL cho QR " + qr + ".");
+                        throw new InvalidOperationException("Không tạo được yêu cầu in cho QR " + qr + ".");
                     printIds.Add(Convert.ToInt64(request.Rows[0]["LabelPrintId"], CultureInfo.InvariantCulture));
                 }
 
@@ -281,11 +289,18 @@ namespace PCTP.Modules.KhoLinhKien
         /// Yes = người vận hành xác nhận tem vật lý đã in đủ, đọc được; No = xác nhận chắc chắn không có tem vật lý.
         /// Cancel/đóng hộp thoại giữ nguyên REQUESTED để điều tra tiếp.
         /// </summary>
-        private static HashSet<string> ReconcilePendingPoRequests(
+        private sealed class PendingPoPrintResolution
+        {
+            public HashSet<string> PrintedQrs { get; } = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            public Dictionary<string, long> ResumeRequestIds { get; } = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
+        }
+
+        private static PendingPoPrintResolution ReconcilePendingPoRequests(
             IWin32Window owner, DataTable labels, long purchaseOrderId, string poNo)
         {
-            var printedQrs = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var result = new PendingPoPrintResolution();
             string template = FvnLabelCatalog.CartonCode;
+            string currentTemplateVersion = LabelLayoutStore.GetVersion(template);
 
             foreach (DataRow row in labels.Rows)
             {
@@ -351,13 +366,24 @@ namespace PCTP.Modules.KhoLinhKien
                     HandlingUnitLabelService.CompleteLabelPrint(labelPrintId, "PRINTED",
                         HandlingUnitLabelService.GetDefaultPrinterName(), Environment.MachineName,
                         "Đối soát thủ công PO " + poNo + ": người vận hành xác nhận tem vật lý đã in đủ và QR đọc được.");
-                    printedQrs.Add(qr);
+                    result.PrintedQrs.Add(qr);
                 }
                 else if (decision == DialogResult.No)
                 {
-                    HandlingUnitLabelService.CompleteLabelPrint(labelPrintId, "FAILED", null,
-                        Environment.MachineName,
-                        "Đối soát thủ công PO " + poNo + ": người vận hành xác nhận chắc chắn yêu cầu này không tạo tem vật lý; được phép tiếp tục bằng REPRINT.");
+                    string requestedVersion = request.Table.Columns.Contains("LabelTemplateVersion")
+                        ? Convert.ToString(request["LabelTemplateVersion"], CultureInfo.InvariantCulture) : string.Empty;
+                    if (string.Equals(requestedVersion, currentTemplateVersion, StringComparison.Ordinal))
+                    {
+                        // Layout không đổi: tiếp tục cùng yêu cầu ORIGINAL, không tạo request mới hay đổi lịch sử.
+                        result.ResumeRequestIds.Add(qr, labelPrintId);
+                    }
+                    else
+                    {
+                        // Layout đã đổi: đóng request cũ thành FAILED có bằng chứng, batch mới sẽ tạo REPRINT.
+                        HandlingUnitLabelService.CompleteLabelPrint(labelPrintId, "FAILED", null,
+                            Environment.MachineName,
+                            "Đối soát thủ công PO " + poNo + ": không có tem vật lý; phiên bản mẫu in đã đổi nên không thể resume request cũ.");
+                    }
                 }
                 else
                 {
@@ -365,7 +391,7 @@ namespace PCTP.Modules.KhoLinhKien
                 }
             }
 
-            return printedQrs;
+            return result;
         }
 
         private static bool LatestSuccessfulPrintIsLegacy(string qrPayload)
