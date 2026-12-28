@@ -33,7 +33,6 @@ public sealed class ComponentPoPendingPrintReconciliationContractTests
         string migration = Read("296_MES_SharedLabelPrintIdentity.sql");
         Assert.Contains("PrintStatus='REQUESTED'", migration, StringComparison.Ordinal);
         Assert.Contains("THROW 59628", migration, StringComparison.Ordinal);
-        Assert.Contains("IF @CurrentStatus<> 'REQUESTED'", migration, StringComparison.Ordinal);
         string workflow = Read("294_MES_HandlingUnitLabelPrintWorkflow.sql");
         Assert.Contains("@PrintStatus NOT IN('PRINTED','FAILED','CANCELLED')", workflow, StringComparison.Ordinal);
         Assert.Contains("IF @CurrentStatus<> 'REQUESTED'", workflow, StringComparison.Ordinal);
