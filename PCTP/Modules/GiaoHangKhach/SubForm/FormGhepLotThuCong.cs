@@ -61,6 +61,9 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
         /// <summary>Giữ nguyên qua các lần thử lại của cùng một phiếu để không ghi trùng.</summary>
         private string _commitKey = Guid.NewGuid().ToString("N");
 
+        /// <summary>A3: thủ tục lập phương án ghép đã bị loại bỏ (migration 380). Khóa màn hình tới khi có luồng thay thế.</summary>
+        private static readonly bool CombinePlanAvailable = false;
+
         private static new string Site { get { return AppSettingsSiteContext.Default.SiteCode; } }
 
         public FormGhepLotThuCong()
@@ -123,9 +126,10 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
         /// </summary>
         private void RefreshState()
         {
-            _commitButton.Enabled = true;
-            _banner.Text = string.Empty;
-            _banner.Visible = false;
+            _commitButton.Enabled = _scan.Enabled = _usePack.Enabled = CombinePlanAvailable;
+            _banner.Text = CombinePlanAvailable ? string.Empty
+                : "Chức năng ghép LOT thủ công đang tạm khóa. Sổ vòng đời HU vẫn dùng được.";
+            _banner.Visible = !CombinePlanAvailable;
         }
 
         private void AddColumn(string name, bool readOnly, bool visible)
