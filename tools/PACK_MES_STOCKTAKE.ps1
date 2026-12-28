@@ -113,6 +113,13 @@ foreach ($relative in ($selected.Keys | Sort-Object)) {
     Copy-Item -LiteralPath $source -Destination $destination -Force
 }
 
+# Verify that source files were actually copied before creating the ZIP.
+$copiedCsCount = @(Get-ChildItem -LiteralPath (Join-Path $packageRoot "01_CSHARP") -Recurse -File -ErrorAction SilentlyContinue | Where-Object { $_.Extension -ieq ".cs" }).Count
+$copiedSqlCount = @(Get-ChildItem -LiteralPath (Join-Path $packageRoot "02_SQL") -Recurse -File -ErrorAction SilentlyContinue | Where-Object { $_.Extension -ieq ".sql" }).Count
+if (($copiedCsCount + $copiedSqlCount) -eq 0) {
+    throw "Khong copy duoc source C#/SQL. Selected=$($selected.Count). Kiem tra RepoRoot, forcedPaths va noi dung repository."
+}
+
 # Project/solution metadata helps identify compile targets and framework versions.
 $projectFiles = $allFiles | Where-Object {
     $projectExtensions -contains $_.Extension.ToLowerInvariant()
@@ -167,9 +174,14 @@ $archive = [System.IO.Compression.ZipFile]::OpenRead($OutputZip)
 try {
     $entries = @($archive.Entries)
     if ($entries.Count -lt 3) { throw "ZIP khong du noi dung: chi co $($entries.Count) entries." }
-    $csCount = @($entries | Where-Object { $_.FullName -match '^01_CSHARP/.*\.cs$' }).Count
-    $sqlCount = @($entries | Where-Object { $_.FullName -match '^02_SQL/.*\.sql$' }).Count
-    if (($csCount + $sqlCount) -eq 0) { throw "Khong tim thay file C# hoac SQL trong ZIP." }
+    # ZipArchive may expose path separators differently across .NET/PowerShell versions.
+    # Validate by extension, not by a hard-coded directory separator/prefix.
+    $csCount = @($entries | Where-Object { [System.IO.Path]::GetExtension($_.FullName) -ieq ".cs" }).Count
+    $sqlCount = @($entries | Where-Object { [System.IO.Path]::GetExtension($_.FullName) -ieq ".sql" }).Count
+    if (($csCount + $sqlCount) -eq 0) {
+        $sampleEntries = ($entries | Select-Object -First 10 | ForEach-Object { $_.FullName }) -join "; "
+        throw "ZIP khong co file C#/SQL. Entries=$($entries.Count). Mau entries: $sampleEntries"
+    }
 }
 finally {
     $archive.Dispose()
