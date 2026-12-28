@@ -17,25 +17,50 @@ namespace PCTP.Shared.Labels
     {
         public FvnLabelReport()
         {
-            var detail = new DetailBand { HeightF = 370F };
-            Bands.Add(new TopMarginBand { HeightF = 10F });
+            // Kích thước thiết kế gốc của một tem; LabelLayoutGuard sẽ đặt tem vào ô 4 x 4 trên A4.
+            const float labelWidth = 520F;
+            const float labelHeight = 370F;
+
+            var detail = new DetailBand { HeightF = labelHeight, KeepTogether = true };
+            var top = new TopMarginBand { HeightF = 0F };
+            var bottom = new BottomMarginBand { HeightF = 0F };
+            Bands.Add(top);
             Bands.Add(detail);
-            Bands.Add(new BottomMarginBand { HeightF = 10F });
+            Bands.Add(bottom);
             PaperKind = DXPaperKind.A5;
             Landscape = false;
             Margins = new DXMargins(20F, 20F, 10F, 10F);
 
-            AddBound(detail, "[" + FvnLabelPrintTable.ColTitle + "]", 20F, 10F, 500F, 35F, 16F, true);
-            AddBound(detail, "'PartNo : ' + [" + FvnLabelPrintTable.ColPartNo + "]", 20F, 55F, 300F, 30F, 13F, true);
-            AddBound(detail, "'Site : ' + [" + FvnLabelPrintTable.ColSite + "]", 20F, 90F, 300F, 30F, 13F, false);
+            // Khung ngoài và các đường phân vùng theo mẫu tem carton cũ.
+            var frame = new XRPanel
+            {
+                LocationFloat = new DevExpress.Utils.PointFloat(0F, 0F),
+                SizeF = new SizeF(labelWidth, labelHeight),
+                BackColor = Color.Transparent,
+                Borders = BorderSide.All,
+                BorderColor = Color.Black,
+                BorderWidth = 1F
+            };
+            detail.Controls.Add(frame);
 
-            XRLabel total = AddBound(detail, "'TOTAL : ' + [" + FvnLabelPrintTable.ColTotalText + "]", 20F, 125F, 300F, 30F, 13F, true);
+            AddRule(detail, 0F, 48F, labelWidth, 48F);
+            AddRule(detail, 0F, 180F, labelWidth, 180F);
+            AddRule(detail, 0F, 215F, labelWidth, 215F);
+            AddRule(detail, 0F, 295F, labelWidth, 295F);
+            AddRule(detail, 340F, 48F, 340F, 180F);
+            AddRule(detail, 60F, 215F, 60F, 295F);
+
+            AddBound(detail, "[" + FvnLabelPrintTable.ColTitle + "]", 14F, 7F, 490F, 34F, 16F, true);
+            AddBound(detail, "'PartNo : ' + [" + FvnLabelPrintTable.ColPartNo + "]", 16F, 55F, 305F, 28F, 13F, true);
+            AddBound(detail, "'Site : ' + [" + FvnLabelPrintTable.ColSite + "]", 16F, 86F, 305F, 26F, 12F, false);
+
+            XRLabel total = AddBound(detail, "'TOTAL : ' + [" + FvnLabelPrintTable.ColTotalText + "]", 16F, 120F, 305F, 34F, 14F, true);
             total.ExpressionBindings.Add(new ExpressionBinding("BeforePrint", "Visible", "[" + FvnLabelPrintTable.ColShowTotal + "]"));
 
             var qr = new XRBarCode
             {
-                LocationFloat = new DevExpress.Utils.PointFloat(330F, 50F),
-                SizeF = new SizeF(170F, 130F),
+                LocationFloat = new DevExpress.Utils.PointFloat(356F, 55F),
+                SizeF = new SizeF(145F, 116F),
                 AutoModule = true,
                 ShowText = false,
                 Symbology = new QRCodeGenerator
@@ -47,20 +72,36 @@ namespace PCTP.Shared.Labels
             qr.ExpressionBindings.Add(new ExpressionBinding("BeforePrint", "Text", "[" + FvnLabelPrintTable.ColQrPayload + "]"));
             detail.Controls.Add(qr);
 
-            AddBound(detail, "'LabelId: ' + [" + FvnLabelPrintTable.ColLabelId + "]", 20F, 185F, 500F, 25F, 10F, false);
+            AddBound(detail, "'LabelId: ' + [" + FvnLabelPrintTable.ColLabelId + "]", 16F, 185F, 488F, 25F, 10F, false);
 
             var lotCaption = new XRLabel
             {
                 Text = "LOT :",
-                LocationFloat = new DevExpress.Utils.PointFloat(20F, 215F),
-                SizeF = new SizeF(50F, 28F),
-                Font = new DXFont("Arial", 12F, DXFontStyle.Bold)
+                LocationFloat = new DevExpress.Utils.PointFloat(12F, 222F),
+                SizeF = new SizeF(43F, 26F),
+                Font = new DXFont("Arial", 11F, DXFontStyle.Bold),
+                TextAlignment = TextAlignment.MiddleLeft
             };
             detail.Controls.Add(lotCaption);
 
-            XRLabel lots = AddBound(detail, "[" + FvnLabelPrintTable.ColLotLinesText + "]", 70F, 215F, 450F, 80F, 12F, true);
-            lots.CanGrow = true;
-            AddBound(detail, "[" + FvnLabelPrintTable.ColMetaText + "]", 20F, 300F, 500F, 70F, 10F, false);
+            XRLabel lots = AddBound(detail, "[" + FvnLabelPrintTable.ColLotLinesText + "]", 68F, 219F, 436F, 72F, 12F, true);
+            lots.CanGrow = false;
+            lots.Multiline = true;
+
+            AddBound(detail, "[" + FvnLabelPrintTable.ColMetaText + "]", 14F, 300F, 490F, 65F, 9F, false);
+        }
+
+        private static void AddRule(DetailBand band, float x1, float y1, float x2, float y2)
+        {
+            var line = new XRLine
+            {
+                LocationFloat = new DevExpress.Utils.PointFloat(x1, y1),
+                SizeF = new SizeF(Math.Max(1F, x2 - x1), Math.Max(1F, y2 - y1)),
+                LineDirection = x1 == x2 ? LineDirection.Vertical : LineDirection.Horizontal,
+                LineWidth = 1,
+                ForeColor = Color.Black
+            };
+            band.Controls.Add(line);
         }
 
         /// <summary>Gắn bảng từ <see cref="FvnLabelPrintTable"/> làm nguồn dữ liệu và trả report sẵn sàng in/xem trước.</summary>

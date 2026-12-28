@@ -36,6 +36,14 @@ namespace PCTP.Shared.Labels
             report.PageHeight = pageHeight;
             report.Margins = new DXMargins(margin, margin, margin, margin);
 
+            // MarginBand có HeightF=10 trong report gốc nhưng trang đã có Margins riêng.
+            // Cộng cả hai sẽ ăn mất 20 đơn vị chiều cao: hàng tem thứ tư bị đẩy sang trang kế tiếp.
+            foreach (Band pageBand in report.Bands)
+            {
+                if (pageBand is TopMarginBand || pageBand is BottomMarginBand)
+                    pageBand.HeightF = 0F;
+            }
+
             float printableWidth = pageWidth - margin * 2F;
             float printableHeight = pageHeight - margin * 2F;
             foreach (DetailBand band in Detail(report))
