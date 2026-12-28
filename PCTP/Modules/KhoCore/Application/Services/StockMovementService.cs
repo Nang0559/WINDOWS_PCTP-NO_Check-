@@ -101,67 +101,87 @@ namespace PCTP.Modules.KhoCore.Application.Services
         public StockMovementResult Move(StockMovementRequest request)
         {
             if (request != null) request.PerformedBy = AuthorizationGuard.ActorCode;
-            AuthorizationGuard.DemandActionAndScope("WAREHOUSE.MOVE", "CONFIRM", "SITE", _balance.SiteCode, _balance.SiteCode);
+            try
+            {
+                AuthorizationGuard.DemandActionAndScope("WAREHOUSE.MOVE", "CONFIRM", "SITE", _balance.SiteCode, _balance.SiteCode);
+            }
+            catch
+            {
+                RollbackMove();
+                throw;
+            }
             if (request == null)
-                return StockMovementResult.Fail("Stock movement request không được null.");
+                return MoveFail("Stock movement request không được null.");
             if (!request.SlotLotId.HasValue || request.SlotLotId.Value <= 0)
-                return StockMovementResult.Fail("SlotLotId không hợp lệ.");
+                return MoveFail("SlotLotId không hợp lệ.");
             if (!request.TargetSlotId.HasValue || request.TargetSlotId.Value <= 0)
-                return StockMovementResult.Fail("TargetSlotId không hợp lệ.");
+                return MoveFail("TargetSlotId không hợp lệ.");
             if (request.Quantity <= 0)
-                return StockMovementResult.Fail("Quantity phải lớn hơn 0.");
+                return MoveFail("Quantity phải lớn hơn 0.");
+            // MOVE không tự mở/commit transaction: workflow caller sở hữu UnitOfWork.
+            // Không cho phép ghi ledger rồi cập nhật SlotLot ngoài cùng transaction.
+            if (_uow == null || !_uow.IsInTransaction)
+                return MoveFail("MOVE phải chạy trong UnitOfWork đang mở; caller phải rollback khi thao tác thất bại.");
 
-            // Quyền theo Kho + Khu vực của CẢ Slot nguồn lẫn Slot đích (trước khi đọc/ghi tồn). Ném UnauthorizedAccessException, không bị nuốt thành Fail.
-            string crossAreaError = DemandMoveScope(request.SlotLotId.Value, request.TargetSlotId.Value);
-            if (crossAreaError != null)
-                return StockMovementResult.Fail(crossAreaError);
+            try
+            {
+                string crossAreaError = DemandMoveScope(request.SlotLotId.Value, request.TargetSlotId.Value);
+                if (crossAreaError != null)
+                    return MoveFail(crossAreaError);
+            }
+            catch
+            {
+                RollbackMove();
+                throw;
+            }
 
             try
             {
                 byte sourceStatus = _slots.GetPhieuStatus(request.SlotLotId.Value);
                 if (sourceStatus != 0)
-                    return StockMovementResult.Fail($"Không thể di chuyển SlotLot {request.SlotLotId.Value}: trạng thái {sourceStatus} không phải Active; hàng NG cách ly không được xuất hoặc di chuyển như tồn khả dụng.");
+                    return MoveFail($"Không thể di chuyển SlotLot {request.SlotLotId.Value}: trạng thái {sourceStatus} không phải Active; hàng NG cách ly không được xuất hoặc di chuyển như tồn khả dụng.");
 
                 var sourceDetails = _slots.GetLotDetails(request.SlotLotId.Value);
                 if (sourceDetails == null)
-                    return StockMovementResult.Fail($"Không tìm thấy SlotLot nguồn {request.SlotLotId.Value}.");
+                    return MoveFail($"Không tìm thấy SlotLot nguồn {request.SlotLotId.Value}.");
                 string sourceLotNo = sourceDetails.LotNo;
                 string sourceItemCode = sourceDetails.ItemCode;
 
-                var sourceValidation = ValidateSourceLotIdentity(
-                    request,
-                    sourceLotNo,
-                    sourceItemCode,
-                    "Move");
+                var sourceValidation = ValidateSourceLotIdentity(request, sourceLotNo, sourceItemCode, "Move");
                 if (!sourceValidation.Success)
+                {
+                    RollbackMove();
                     return sourceValidation;
+                }
 
                 int available = _slots.GetLotQuantity(request.SlotLotId.Value);
                 if (available < request.Quantity)
-                    return StockMovementResult.Fail(
-                        string.Format("SlotLot {0} chỉ còn {1}, không đủ {2}.",
-                            request.SlotLotId.Value, available, request.Quantity));
+                    return MoveFail(string.Format("SlotLot {0} chỉ còn {1}, không đủ {2}.",
+                        request.SlotLotId.Value, available, request.Quantity));
 
                 if (!TryClaimRequest(request, false))
-                    return StockMovementResult.AlreadyProcessed("Mã tham chiếu di chuyển kho đã được xử lý trước đó.");
+                    return MoveAlreadyProcessed("Mã tham chiếu di chuyển kho đã được xử lý trước đó.");
 
                 string itemCode = request.ItemCode;
                 if (string.IsNullOrWhiteSpace(itemCode))
                     itemCode = sourceItemCode;
                 if (string.IsNullOrWhiteSpace(itemCode))
-                    return StockMovementResult.Fail("Không xác định được ItemCode của SlotLot nguồn.");
+                    return MoveFail("Không xác định được ItemCode của SlotLot nguồn.");
 
                 string lotNo = request.LotNo;
                 if (string.IsNullOrWhiteSpace(lotNo))
                     lotNo = sourceLotNo;
+                if (string.IsNullOrWhiteSpace(lotNo))
+                    return MoveFail("Không xác định được LOT của SlotLot nguồn; từ chối chuyển số lượng không có định danh LOT.");
 
                 // MES ledger là nguồn tồn: MOVE (SiteCode, PartNo, MaterialLotId) từ Slot nguồn sang Slot đích.
                 var moveKey = _balance.ResolveLot(itemCode, sourceLotNo, false);
                 if (moveKey == null)
-                    return StockMovementResult.Fail($"LOT [{sourceLotNo}] của mã [{itemCode}] chưa có trong MES.FVN_MaterialLot tại site {_balance.SiteCode}.");
+                    return MoveFail($"LOT [{sourceLotNo}] của mã [{itemCode}] chưa có trong MES.FVN_MaterialLot tại site {_balance.SiteCode}.");
                 int? moveFromSlot = _slots.GetSlotId(request.SlotLotId.Value);
                 if (!moveFromSlot.HasValue || moveFromSlot.Value <= 0)
-                    return StockMovementResult.Fail("Không xác định được Slot nguồn của SlotLot.");
+                    return MoveFail("Không xác định được Slot nguồn của SlotLot.");
+
                 long moveTxn = _balance.Post(new StockLedgerEntry
                 {
                     MovementType = "MOVE",
@@ -177,32 +197,51 @@ namespace PCTP.Modules.KhoCore.Application.Services
                 });
 
                 _slots.DecreaseLotQuantity(request.SlotLotId.Value, request.Quantity);
-
-                if (!string.IsNullOrWhiteSpace(lotNo))
+                _slots.AddLot(request.TargetSlotId.Value, new StockSlotLot
                 {
-                    _slots.AddLot(request.TargetSlotId.Value, new StockSlotLot
-                    {
-                        LotNo = lotNo,
-                        ItemCode = itemCode,
-                        Quantity = request.Quantity,
-                        // Giữ QR/tem chỉ khi chuyển toàn bộ dòng; chuyển một phần không được nhân bản tem.
-                        TemCode = request.Quantity == available ? sourceDetails.TemCode : null,
-                        RawQr = request.Quantity == available ? sourceDetails.RawQr : null,
-                        ImportDate = sourceDetails.ImportDate ?? request.OccurredAt ?? DateTime.Now,
-                        PhieuStatus = 0
-                    });
-                }
-                else
-                {
-                    _slots.AddQuantity(request.TargetSlotId.Value, request.Quantity, itemCode);
-                }
+                    LotNo = lotNo,
+                    ItemCode = itemCode,
+                    Quantity = request.Quantity,
+                    // Chỉ chuyển QR/tem khi chuyển toàn bộ dòng; không nhân bản định danh cho MOVE một phần.
+                    TemCode = request.Quantity == available ? sourceDetails.TemCode : null,
+                    RawQr = request.Quantity == available ? sourceDetails.RawQr : null,
+                    ImportDate = sourceDetails.ImportDate ?? request.OccurredAt ?? DateTime.Now,
+                    NgaySX = sourceDetails.NgaySX,
+                    SoPhieuTong = sourceDetails.SoPhieuTong,
+                    MaPhieu = sourceDetails.MaPhieu,
+                    ParentSoPhieu = sourceDetails.ParentSoPhieu,
+                    PhieuStatus = 0
+                });
 
+                // Caller commit UnitOfWork khi kết quả Success; mọi đường Fail bên trên đã rollback toàn bộ UoW.
                 return StockMovementResult.Ok("Đã di chuyển tồn kho.").WithTransaction(moveTxn);
             }
             catch (Exception ex)
             {
+                RollbackMove();
                 return StockMovementResult.Fail("Lỗi di chuyển tồn kho: " + ex.Message);
             }
+        }
+
+        private StockMovementResult MoveFail(string message)
+        {
+            RollbackMove();
+            return StockMovementResult.Fail(message);
+        }
+
+        private StockMovementResult MoveAlreadyProcessed(string message)
+        {
+            RollbackMove();
+            return StockMovementResult.AlreadyProcessed(message);
+        }
+
+        private void RollbackMove()
+        {
+            try
+            {
+                if (_uow != null && _uow.IsInTransaction) _uow.Rollback();
+            }
+            catch { /* giữ nguyên lỗi nghiệp vụ gốc; caller sẽ đối soát UnitOfWork */ }
         }
 
         /// <summary>
@@ -339,6 +378,10 @@ namespace PCTP.Modules.KhoCore.Application.Services
                     TemCode = lot.TemCode,
                     RawQr = lot.RawQr,
                     ImportDate = lot.ImportDate,
+                    NgaySX = lot.NgaySX,
+                    SoPhieuTong = lot.SoPhieuTong,
+                    MaPhieu = lot.MaPhieu,
+                    ParentSoPhieu = lot.ParentSoPhieu,
                     PhieuStatus = lot.PhieuStatus
                 });
                 // Hàng chờ giao chưa bị trừ STOCKTP; huỷ pick chỉ hoàn SlotLot, không cộng STOCKTP.

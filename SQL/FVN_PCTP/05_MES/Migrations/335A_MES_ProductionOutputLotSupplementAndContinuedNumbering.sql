@@ -1,5 +1,5 @@
 /*
- Migration 335: lot increase A -> B (supplement record) + continued Pallet numbering.
+ Migration 335A: lot increase A -> B (supplement record) + continued Pallet numbering.
 
  Business rules
    1. A finished-product LOT whose first output (run 1) is already distributed / received can be increased by a
@@ -18,22 +18,22 @@ SET XACT_ABORT ON;
 SET QUOTED_IDENTIFIER ON;
 GO
 IF DB_NAME()<>N'FVN_PCTP'
-    THROW 59500,N'Migration 335 chỉ chạy trong FVN_PCTP.',1;
+    THROW 59500,N'Migration 335A chỉ chạy trong FVN_PCTP.',1;
 IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='334')
-    THROW 59501,N'Cần chạy migration 334 trước migration 335.',1;
-IF EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='335')
-    THROW 59502,N'Migration 335 đã được ghi nhận; không chạy lại.',1;
+    THROW 59501,N'Cần chạy migration 334 trước migration 335A.',1;
+IF EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='335A')
+    THROW 59502,N'Migration 335A đã được ghi nhận; không chạy lại.',1;
 IF OBJECT_ID(N'MES.FVN_ProductionOutputDistribution',N'U') IS NULL
    OR OBJECT_ID(N'MES.FVN_ProductionOutputDistributionLine',N'U') IS NULL
    OR OBJECT_ID(N'MES.FVN_ProductionOutputPalletVoucher',N'U') IS NULL
    OR OBJECT_ID(N'MES.FVN_ProductionOutputPallet',N'U') IS NULL
    OR OBJECT_ID(N'MES.usp_FVN_ProductionOutput_PackageBuild',N'P') IS NULL
    OR OBJECT_ID(N'dbo.usp_FVN_PCTP_PostStockMovement',N'P') IS NULL
-    THROW 59503,N'Thiếu nền phân chia / package / sổ kho cần cho migration 335.',1;
+    THROW 59503,N'Thiếu nền phân chia / package / sổ kho cần cho migration 335A.',1;
 IF COL_LENGTH(N'MES.FVN_ProductionOutputDistribution',N'HandedOverAtUtc') IS NULL
-    THROW 59504,N'Cần migration 319 (bàn giao ở mức phân chia) trước migration 335.',1;
+    THROW 59504,N'Cần migration 319 (bàn giao ở mức phân chia) trước migration 335A.',1;
 IF COL_LENGTH(N'MES.FVN_ProductionOutputDistributionLine',N'LabelMode') IS NULL
-    THROW 59505,N'Cần migration 257 (LabelMode) trước migration 335.',1;
+    THROW 59505,N'Cần migration 257 (LabelMode) trước migration 335A.',1;
 GO
 
 /* 1. Supplement header. RunNo 1 is the original output; supplements start at 2. */
@@ -476,7 +476,7 @@ BEGIN
 END;
 GO
 
-IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='335')
+IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='335A')
     INSERT MES.FVN_SchemaMigration(MigrationVersion,MigrationName)
-    VALUES('335',N'Production output LOT supplement (A to B) and continued Pallet numbering');
+    VALUES('335A',N'Production output LOT supplement (A to B) and continued Pallet numbering');
 GO

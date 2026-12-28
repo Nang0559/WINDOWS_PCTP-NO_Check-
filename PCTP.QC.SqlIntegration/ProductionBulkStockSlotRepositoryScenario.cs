@@ -130,6 +130,16 @@ INSERT INTO #DeliveryState VALUES(1,0,0);");
                     "QC-METADATA-LOT") == 1,
                     "KhoCore AddLot did not persist the complete receiving QR/production/receipt metadata.");
                 Console.WriteLine("PASS: receiving SlotLot metadata persisted by KhoCore within the caller transaction.");
+                int metadataSlotLotId = Convert.ToInt32(Scalar(uow,
+                    "SELECT TOP 1 SlotLotId FROM #SlotLot WHERE LotNo=@lot", "QC-METADATA-LOT"));
+                StockSlotLot metadataReadBack = bulk.GetLotDetails(metadataSlotLotId);
+                Require(metadataReadBack != null
+                    && metadataReadBack.NgaySX == "2026-10-24"
+                    && metadataReadBack.SoPhieuTong == "QC-TONG-001"
+                    && metadataReadBack.MaPhieu == "QC-PHIEU-001"
+                    && metadataReadBack.ParentSoPhieu == "QC-PARENT-001",
+                    "BulkStockSlotRepository.GetLotDetails did not read back the complete receiving/production lineage.");
+                Console.WriteLine("PASS: StockMovement source details expose all four receiving/production lineage fields.");
 
                 uow.Rollback();
                 Console.WriteLine("PASS: production BulkStockSlotRepository FIFO, PhieuStatus current-stock filtering, STOCKTP reconciliation and cross-ledger rollback using session-local # fixtures.");

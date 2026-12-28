@@ -1,5 +1,5 @@
 /*
- Migration 335: make the stocktake ledger fence Slot-aware after migration 334.
+ Migration 335B: make the stocktake ledger fence Slot-aware after migration 334.
  Root cause: migration 206 freezes by (SiteCode, LocationNo). Migration 334 adds physical
  SlotId to inventory balances and transactions, but leaves the 206 trigger at Location granularity.
  If multiple physical Slots share one MES LocationNo, freezing one warehouse/Slot blocks movements
@@ -16,11 +16,11 @@ BEGIN TRY
  BEGIN TRANSACTION;
 
  IF DB_NAME()<>N'FVN_PCTP'
-  THROW 59490,N'Migration 335 chỉ chạy trong FVN_PCTP.',1;
+  THROW 59490,N'Migration 335B chỉ chạy trong FVN_PCTP.',1;
 
  IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='206')
     OR NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='334')
-  THROW 59491,N'Cần migration 206 và 334 trước migration 335.',1;
+  THROW 59491,N'Cần migration 206 và 334 trước migration 335B.',1;
 
  IF OBJECT_ID(N'MES.FVN_StocktakeFreeze',N'U') IS NULL
     OR OBJECT_ID(N'dbo.FVN_SlotMesLocation',N'U') IS NULL
@@ -99,13 +99,13 @@ BEGIN TRY
    THROW 58500,N''Kho đang đóng để kiểm kê tại Slot này: không ghi được giao dịch tồn cho đến khi mở kho (MES.usp_FVN_Stocktake_Unfreeze).'',1;
  END;');
 
- IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='335')
+ IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='335B')
   INSERT MES.FVN_SchemaMigration(MigrationVersion,MigrationName)
-  VALUES('335',N'Slot-aware stocktake freeze fence');
+  VALUES('335B',N'Slot-aware stocktake freeze fence');
 
  SELECT MigrationVersion,MigrationName
  FROM MES.FVN_SchemaMigration
- WHERE MigrationVersion='335';
+ WHERE MigrationVersion='335B';
 
  SELECT f.StocktakeId,f.SiteCode,f.AreaCode,f.WarehouseId,f.FrozenAtUtc,f.FrozenBy,
         z.LocationNo,z.SlotId,w.Name AS WarehouseName,h.Status AS StocktakeStatus

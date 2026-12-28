@@ -23,5 +23,8 @@ namespace PCTP.Modules.KhoCore.Models
         public byte PhieuStatus { get; set; }   // 0 = Active, 3 = NG cách ly
         public string RawQr { get; set; }
         public DateTime? ImportDate { get; set; }
+        public string NgaySX { get; set; }
+        public string SoPhieuTong { get; set; }
+        public string MaPhieu { get; set; }
     }
 }

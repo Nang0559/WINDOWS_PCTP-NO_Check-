@@ -1,9 +1,9 @@
-﻿/* 412 - Guard tách/ghép (L2-01, L2-02, L2-03). Chỉ thêm trigger; không sửa proc, không đổi trạng thái HU. Chạy lại được. */
+﻿/* 412B - Guard tách/ghép (L2-01, L2-02, L2-03). Chỉ thêm trigger; không sửa proc, không đổi trạng thái HU. Chạy lại được. */
 SET NOCOUNT ON; SET XACT_ABORT ON; SET ANSI_NULLS ON; SET QUOTED_IDENTIFIER ON;
 GO
-IF DB_NAME()<>N'FVN_PCTP' THROW 68430,N'Migration 412 chỉ chạy trong FVN_PCTP.',1;
+IF DB_NAME()<>N'FVN_PCTP' THROW 68438,N'Migration 412B chỉ chạy trong FVN_PCTP.',1;
 IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='411')
-    THROW 68437,N'Cần migration 411 trước 412.',1;
+    THROW 68437,N'Cần migration 411 trước 412B.',1;
 BEGIN TRY
 BEGIN TRANSACTION;
 IF OBJECT_ID(N'MES.tr_FVN_HUOperation_PostSourceGuard',N'TR') IS NULL EXEC(N'CREATE TRIGGER MES.tr_FVN_HUOperation_PostSourceGuard ON MES.FVN_HandlingUnitOperation AFTER UPDATE AS RETURN;');
@@ -65,8 +65,8 @@ BEGIN
       WHERE ol.HandlingUnitId=x.HandlingUnitId AND ol.LineRole=''OUTPUT'' AND o.OperationStatus<>''POSTED''))
   THROW 68436,N''HU đầu ra của chứng từ tách/ghép chưa ghi sổ; không được xuất CORQ.'',1;
 END;');
-IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='412')
-    INSERT MES.FVN_SchemaMigration(MigrationVersion,MigrationName) VALUES('412',N'HU split/merge source and draft output guards');
+IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='412B')
+    INSERT MES.FVN_SchemaMigration(MigrationVersion,MigrationName) VALUES('412B',N'HU split/merge source and draft output guards');
 COMMIT TRANSACTION;
 END TRY
 BEGIN CATCH

@@ -9,6 +9,7 @@ using System.Windows.Forms;
 using DevExpress.XtraEditors;
 using DevExpress.XtraReports.UI;
 using PCTP.Modules.GiaoHangKhach.Services;
+using PCTP.Infrastructure.Security;
 using PCTP.Shared.Common;
 using PCTP.Shared.Labels;
 using PCTP.Shared.MesControls;
@@ -18,8 +19,9 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
 {
     /// <summary>
     /// Ghép LOT thủ công (WP4, chứng từ HU chung). Không cần đơn hàng: quét QR thùng FG từ tồn; FIFO chỉ cảnh báo.
-    /// Quy tắc nghiệp vụ: mỗi HU nguồn chỉ chứa MỘT LOT; nếu một LOT có nhiều HU nguồn thì tất cả phải là thùng lẻ
-    /// sau khi tách. Thùng cần lấy một phần được TÁCH và in HU mới trước khi ghép. Kết quả là MỘT HU MỚI nhiều LOT (QR mới)
+    /// Quy tắc nghiệp vụ: mỗi HU nguồn chỉ chứa MỘT LOT; nếu một LOT có nhiều HU nguồn thì các HU nguồn gốc
+    /// phải là thùng lẻ trước khi lập chứng từ (không được tự tách thùng nguyên để lách điều kiện). Với LOT khác nhau,
+    /// phần lấy lẻ được TÁCH và in HU mới trước khi ghép. Kết quả là MỘT HU MỚI nhiều LOT (QR mới)
     /// qua chứng từ MERGE;
     /// các tem thùng nguồn bị khóa (RETIRED) khi chứng từ được ghi sổ, và chỉ ghi sổ sau khi tem mới đã in xong.
     /// Điều kiện ghép nhiều LOT và trạng thái sẵn sàng được kiểm tra tập trung bởi HandlingUnitOperationService/SQL; màn hình không tự bật/tắt theo cờ cấu hình legacy.
@@ -60,9 +62,6 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
         private string _pendingQr = string.Empty;
         /// <summary>Giữ nguyên qua các lần thử lại của cùng một phiếu để không ghi trùng.</summary>
         private string _commitKey = Guid.NewGuid().ToString("N");
-
-        /// <summary>A3: thủ tục lập phương án ghép đã bị loại bỏ (migration 380). Khóa màn hình tới khi có luồng thay thế.</summary>
-        private static readonly bool CombinePlanAvailable = false;
 
         private static new string Site { get { return AppSettingsSiteContext.Default.SiteCode; } }
 
@@ -124,12 +123,28 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
         /// Báo ngay điều kiện bật HU nhiều LOT thay vì để người vận hành quét, xác nhận rồi mới bị DB từ chối;
         /// chỉ hiện nút phiếu kiểu cũ khi thật sự còn phiếu 305 cần xử lý.
         /// </summary>
+        private bool CanUseMerge()
+        {
+            try
+            {
+                AuthorizationGuard.DemandActionAndScope("HU.FG.MERGE", "CREATE", "SITE", Site, Site);
+                AuthorizationGuard.DemandActionAndScope("HU.FG", "PRINT", "SITE", Site, Site);
+                return true;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
         private void RefreshState()
         {
-            _commitButton.Enabled = _scan.Enabled = _usePack.Enabled = CombinePlanAvailable;
-            _banner.Text = CombinePlanAvailable ? string.Empty
-                : "Chức năng ghép LOT thủ công đang tạm khóa. Sổ vòng đời HU vẫn dùng được.";
-            _banner.Visible = !CombinePlanAvailable;
+            bool enabled = CanUseMerge();
+            _commitButton.Enabled = _scan.Enabled = _usePack.Enabled = enabled;
+            _target.Enabled = enabled && !_usePack.Checked;
+            _banner.Text = enabled ? string.Empty
+                : "Chức năng ghép LOT thủ công cần quyền HU.FG.MERGE/CREATE và HU.FG/PRINT tại Site hiện tại. Sổ vòng đời HU vẫn dùng quyền riêng.";
+            _banner.Visible = !enabled;
         }
 
         private void AddColumn(string name, bool readOnly, bool visible)
@@ -309,20 +324,22 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
             if (_plan == null) return;
             string problem = Convert.ToString(_plan["Problem"]);
             if (problem.Length > 0) throw new InvalidOperationException(problem);
-            int lotCount = Convert.ToInt32(_plan["LotCount"], CultureInfo.InvariantCulture);
-
-            List<DataGridViewRow> picked = Rows().ToList();
-            if (picked.Count < 2) throw new InvalidOperationException("Ghép cần ít nhất 2 thùng.");
+            // Chỉ các dòng có TakeQty > 0 mới thuộc chứng từ ghép; các thùng dư được giữ nguyên.
+            List<DataGridViewRow> picked = Rows().Where(r =>
+            {
+                decimal take;
+                return decimal.TryParse(CellText(r, ColTake), NumberStyles.Number, CultureInfo.InvariantCulture, out take) && take > 0M;
+            }).ToList();
+            if (picked.Count < 2) throw new InvalidOperationException("Ghép cần ít nhất 2 thùng có số lượng lấy lớn hơn 0.");
             decimal pack = _plan["PackQty"] == DBNull.Value ? 0M : Convert.ToDecimal(_plan["PackQty"], CultureInfo.InvariantCulture);
             var duplicateLots = picked.GroupBy(r => CellText(r, ColLot), StringComparer.OrdinalIgnoreCase).Where(g => g.Count() > 1).ToList();
             foreach (var group in duplicateLots)
-                if (pack <= 0M || group.Any(r =>
-                {
-                    decimal take;
-                    return !decimal.TryParse(CellText(r, ColTake), NumberStyles.Number, CultureInfo.InvariantCulture, out take)
-                        || take <= 0M || take >= pack;
-                }))
-                    throw new InvalidOperationException("Cùng LOT chỉ được ghép các HU lẻ sau tách (SL đưa vào ghép phải nhỏ hơn quy cách). Nếu đang có thùng nguyên, hãy chọn SL lấy nhỏ hơn quy cách để hệ thống tách và in HU mới trước khi ghép.");
+            {
+                if (pack <= 0M) throw new InvalidOperationException("Không xác định được quy cách đóng gói.");
+                string sameLotProblem = PCTP.Modules.MesPlanning.CartonMergeRules.CheckSameLot(
+                    group.Key, pack, group.Select(r => decimal.Parse(CellText(r, ColQty), CultureInfo.InvariantCulture)));
+                if (sameLotProblem != null) throw new InvalidOperationException(sameLotProblem);
+            }
 
             foreach (DataGridViewRow r in picked)
             {
