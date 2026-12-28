@@ -352,12 +352,17 @@ WHERE DeliverySessionId=@DeliverySessionId
             if (maxSessions < 1 || maxSessions > 500) throw new ArgumentOutOfRangeException(nameof(maxSessions));
             if (string.IsNullOrWhiteSpace(actor)) throw new ArgumentException("Actor không được rỗng.", nameof(actor));
             if (actor.Length > 128) throw new ArgumentException("Actor vượt 128 ký tự.", nameof(actor));
-            if (siteCode != null && siteCode.Length > 30) throw new ArgumentException("SiteCode vượt 30 ký tự.", nameof(siteCode));
+            // M-06: SQL hiểu @SiteCode NULL là MỌI site. Không bao giờ gửi NULL: bỏ trống thì dùng site đang cấu hình.
+            if (string.IsNullOrWhiteSpace(siteCode))
+                siteCode = PCTP.Shared.Common.AppSettingsSiteContext.Default.SiteCode;
+            if (string.IsNullOrWhiteSpace(siteCode)) throw new InvalidOperationException("Chưa cấu hình SiteCode; không giải phóng session.");
+            siteCode = siteCode.Trim();
+            if (siteCode.Length > 30) throw new ArgumentException("SiteCode vượt 30 ký tự.", nameof(siteCode));
             return _db.ExecuteStoredProcedure("MES.usp_FVN_Delivery_ReleaseStaleSessions",
                 new SqlParameter("@IdleHours", SqlDbType.Int) { Value = idleHours },
                 new SqlParameter("@Actor", SqlDbType.NVarChar, 128) { Value = actor },
                 new SqlParameter("@MaxSessions", SqlDbType.Int) { Value = maxSessions },
-                new SqlParameter("@SiteCode", SqlDbType.NVarChar, 30) { Value = string.IsNullOrWhiteSpace(siteCode) ? (object)DBNull.Value : siteCode });
+                new SqlParameter("@SiteCode", SqlDbType.NVarChar, 30) { Value = siteCode });
         }
 
         // ---- migration 161 helpers -------------------------------------------------------------

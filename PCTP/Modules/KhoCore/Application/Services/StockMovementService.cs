@@ -276,6 +276,10 @@ namespace PCTP.Modules.KhoCore.Application.Services
                     return StockMovementResult.AlreadyProcessed("Mã tham chiếu điều chỉnh tồn đã được xử lý trước đó.");
                 }
 
+                // H-05: tạo/resolve MaterialLot TRƯỚC khi ghi SlotLot để dòng mới có MaterialLotId.
+                StockLotKey adjustKey = _balance.ResolveLot(request.ItemCode, request.LotNo, request.Quantity > 0);
+                if (adjustKey == null)
+                    throw new InvalidOperationException($"LOT [{request.LotNo}] chưa có trong MES.FVN_MaterialLot; không thể điều chỉnh giảm.");
                 if (request.Quantity > 0)
                 {
                     _slots.AddLot(request.SlotId.Value, new StockSlotLot
@@ -294,9 +298,6 @@ namespace PCTP.Modules.KhoCore.Application.Services
                     _slots.TakeLot(request.SlotId.Value, request.LotNo, request.ItemCode, Math.Abs(request.Quantity));
                 }
 
-                StockLotKey adjustKey = _balance.ResolveLot(request.ItemCode, request.LotNo, request.Quantity > 0);
-                if (adjustKey == null)
-                    throw new InvalidOperationException($"LOT [{request.LotNo}] chưa có trong MES.FVN_MaterialLot; không thể điều chỉnh giảm.");
                 bool adjustIn = request.Quantity > 0;
                 long adjustTxn = _balance.Post(new StockLedgerEntry
                 {

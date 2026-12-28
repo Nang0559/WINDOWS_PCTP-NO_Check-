@@ -453,11 +453,25 @@ WHERE SiteCode=@site AND SlotId = @SlotId;";
             table.Columns.Add("SoPhieuTong", typeof(string));
             table.Columns.Add("MaPhieu", typeof(string));
 
+            // H-03: chỉ dòng PhieuStatus=0 được thay (migration 431 giữ nguyên dòng cách ly).
+            // LotInfo không mang đủ NgaySX/SoPhieuTong nên lấy lại từ dòng đang có để không ghi NULL đè lên.
+            var metadata = LoadActiveLotMetadata(slotId);
+
             foreach (var lot in lots)
             {
                 string itemCode = lot.QRInfo?.ItemCode;
                 if (string.IsNullOrWhiteSpace(itemCode))
                     throw new ArgumentException("ItemCode không được rỗng (FVN_SlotLot.ItemCode là NOT NULL).", nameof(lots));
+
+                string ngaySx = lot.QRInfo?.NgaySX;
+                string soPhieuTong = null;
+                Queue<Tuple<string, string>> kept;
+                if (metadata.TryGetValue(LotMetadataKey(itemCode, lot.LotNo, lot.TemCode, lot.QRInfo?.RawQr), out kept) && kept.Count > 0)
+                {
+                    Tuple<string, string> old = kept.Dequeue();
+                    if (!string.IsNullOrWhiteSpace(old.Item1)) ngaySx = old.Item1;
+                    soPhieuTong = old.Item2;
+                }
 
                 table.Rows.Add(
                     itemCode,
@@ -466,8 +480,8 @@ WHERE SiteCode=@site AND SlotId = @SlotId;";
                     (object)lot.TemCode ?? DBNull.Value,
                     (object)lot.QRInfo?.RawQr ?? DBNull.Value,
                     (object)lot.QRInfo?.ImportDate ?? DateTime.Now,
-                    string.IsNullOrWhiteSpace(lot.QRInfo?.NgaySX) ? (object)DBNull.Value : lot.QRInfo.NgaySX,
-                    DBNull.Value,
+                    string.IsNullOrWhiteSpace(ngaySx) ? (object)DBNull.Value : ngaySx,
+                    string.IsNullOrWhiteSpace(soPhieuTong) ? (object)DBNull.Value : soPhieuTong,
                     (object)lot.QRInfo?.MaPhieu ?? DBNull.Value);
             }
 
@@ -479,6 +493,34 @@ WHERE SiteCode=@site AND SlotId = @SlotId;";
                     TypeName = "dbo.FVN_SlotLotTableType",
                     Value = table
                 });
+        }
+
+        private static string LotMetadataKey(string itemCode, string lotNo, string temCode, string qrData)
+        {
+            return string.Join("\u001F", (itemCode ?? "").Trim(), (lotNo ?? "").Trim(),
+                (temCode ?? "").Trim(), (qrData ?? "").Trim()).ToUpperInvariant();
+        }
+
+        private Dictionary<string, Queue<Tuple<string, string>>> LoadActiveLotMetadata(int slotId)
+        {
+            DataTable dt = LoadData(
+                @"SELECT ItemCode, LotNo, TemCode, QrData, NgaySX, SoPhieuTong
+                  FROM dbo.FVN_SlotLot
+                  WHERE SiteCode=@site AND SlotId=@SlotId AND PhieuStatus=0
+                  ORDER BY SlotLotId;",
+                SiteParam(), new SqlParameter("@SlotId", SqlDbType.Int) { Value = slotId });
+
+            var result = new Dictionary<string, Queue<Tuple<string, string>>>(StringComparer.Ordinal);
+            if (dt == null) return result;
+            foreach (DataRow row in dt.Rows)
+            {
+                string key = LotMetadataKey(Convert.ToString(row["ItemCode"]), Convert.ToString(row["LotNo"]),
+                    Convert.ToString(row["TemCode"]), Convert.ToString(row["QrData"]));
+                Queue<Tuple<string, string>> queue;
+                if (!result.TryGetValue(key, out queue)) result[key] = queue = new Queue<Tuple<string, string>>();
+                queue.Enqueue(Tuple.Create(Convert.ToString(row["NgaySX"]), Convert.ToString(row["SoPhieuTong"])));
+            }
+            return result;
         }
 
         public void AppendLot(
@@ -912,7 +954,7 @@ ORDER BY w.Name, r.RackName, s.SlotNumber;";
                     {
                         affected = ExecuteNonQuery(
                             "UPDATE dbo.FVN_SlotLot SET Quantity = Quantity - @Q WHERE SiteCode=@site AND SlotLotId = @Id AND Quantity >= @Q;",
-                            new SqlParameter("@Id", SqlDbType.Int) { Value = cand.SlotLotId },
+                            SiteParam(), new SqlParameter("@Id", SqlDbType.Int) { Value = cand.SlotLotId },
                             new SqlParameter("@Q", SqlDbType.Int) { Value = take });
                     }
 

@@ -9,6 +9,7 @@ using PCTP.Shared.Models;
 using System;
 using System.Data;
 using System.Data.SqlClient;
+using System.Threading;
 
 namespace PCTP.Modules.GiaoHangKhach.Services
 {
@@ -22,6 +23,9 @@ namespace PCTP.Modules.GiaoHangKhach.Services
         private readonly IEventBus _bus;
         private bool _fifoInitialized;
         private readonly string _lockConnectionString;
+        // Cho phép gọi lồng trên cùng luồng (handler của event bus chạy đồng bộ khi đang giữ khóa).
+        private readonly ThreadLocal<bool> _holdsScanLock = new ThreadLocal<bool>();
+        private const string ScanBusyMessage = "Trạm khác đang quét. Hãy thử lại.";
 
         public bool IsBanSP => _session.IsBanSP;
         public bool IsBanOType => _session.IsBanOType;
@@ -42,6 +46,7 @@ namespace PCTP.Modules.GiaoHangKhach.Services
             // YMVN (CoGear): mỗi Gear có hàng đợi FIFO riêng.
             _fifoState = new FifoSessionState { PerGear = cfg.Delivery.CoGear };
             _engine = new DocQRScanEngine(repo, bus, cfg, _session);
+            _engine.FifoGate = CheckFifo;
             _bus.Subscribe<KhoUpdatedEvent>(OnKhoUpdated);
         }
 
@@ -79,19 +84,29 @@ namespace PCTP.Modules.GiaoHangKhach.Services
 
         public void XoaDong(int stt)
         {
-            _fifoState.Release(stt);
-            _engine.XoaDong(stt);
+            WithScanLock(() =>
+            {
+                _engine.XoaDong(stt);
+                _fifoState.Release(stt);
+            });
         }
 
         public void XoaToanBo()
         {
-            _engine.XoaToanBo();
-            ResetFifo();
+            WithScanLock(() =>
+            {
+                _engine.XoaToanBo();
+                ResetFifo();
+            });
         }
 
         public void CapNhapSlHvn(int stt, int slMoi)
         {
-            EnsureFifoInitialized();
+            WithScanLock(() => CapNhapSlHvnLocked(stt, slMoi));
+        }
+
+        private void CapNhapSlHvnLocked(int stt, int slMoi)
+        {
             DataTable current = _engine.LoadAll();
             DataRow row = null;
             foreach (DataRow item in current.Rows)
@@ -146,6 +161,20 @@ namespace PCTP.Modules.GiaoHangKhach.Services
         /// <summary>Tuần tự hóa cả chuỗi kiểm tra -> cấp STT -> ghi giữa các trạm dùng chung bảng DOCQR.</summary>
         private ScanResult Locked(Func<ScanResult> scan)
         {
+            return RunUnderScanLock(scan, () => ScanResult.Fail(ScanBusyMessage));
+        }
+
+        private void WithScanLock(Action action)
+        {
+            RunUnderScanLock<bool>(
+                () => { action(); return true; },
+                () => { throw new InvalidOperationException(ScanBusyMessage); });
+        }
+
+        private T RunUnderScanLock<T>(Func<T> body, Func<T> busy)
+        {
+            if (_holdsScanLock.Value) return body();
+
             using (var cn = new SqlConnection(_lockConnectionString))
             using (var cmd = new SqlCommand("sys.sp_getapplock", cn) { CommandType = CommandType.StoredProcedure })
             {
@@ -157,10 +186,28 @@ namespace PCTP.Modules.GiaoHangKhach.Services
                 var rc = cmd.Parameters.Add("@rc", SqlDbType.Int);
                 rc.Direction = ParameterDirection.ReturnValue;
                 cmd.ExecuteNonQuery();
-                if ((int)rc.Value < 0) return ScanResult.Fail("Trạm khác đang quét. Hãy quét lại.");
-                EnsureFifoInitialized();
-                return ApplyRamFifo(scan());
+                if ((int)rc.Value < 0) return busy();
+
+                _holdsScanLock.Value = true;
+                try
+                {
+                    // H-04: cache FIFO trong RAM chỉ đúng tại thời điểm nạp; trạm khác có thể đã ghi thêm.
+                    // Nạp lại SAU KHI giữ applock, trước khi kiểm tra và ghi.
+                    ReloadFifo();
+                    return body();
+                }
+                finally
+                {
+                    _holdsScanLock.Value = false;
+                }
             }
+        }
+
+        private void ReloadFifo()
+        {
+            _fifoInitialized = false;   // nạp lỗi thì lần sau phải nạp lại, không dùng cache dở dang
+            _fifoState.Reset();
+            EnsureFifoInitialized();
         }
 
         private void EnsureFifoInitialized()
@@ -170,20 +217,17 @@ namespace PCTP.Modules.GiaoHangKhach.Services
             _fifoInitialized = true;
         }
 
-        private ScanResult ApplyRamFifo(ScanResult result)
+        /// <summary>
+        /// M-03: kiểm FIFO trên tem FCC TRƯỚC khi ghi DB (không còn ghi rồi xóa).
+        /// Trả null = được phép ghi. Bước ghép tem khách không đi qua đây (tem FCC đã được kiểm).
+        /// </summary>
+        private ScanResult CheckFifo(DocQRCode item)
         {
-            if (result == null || !result.IsOK || result.Pending == null) return result;
-
-            DocQRCode item = result.Pending;
-            string maHang = !string.IsNullOrWhiteSpace(item.MaHangFCC) ? item.MaHangFCC : item.MaHangHVN;
-            string lot = !string.IsNullOrWhiteSpace(item.LotFCC) ? item.LotFCC : item.LotHVN;
             int quantity = item.SlTemFCC > 0 ? item.SlTemFCC : item.SlTemHVN;
 
             string message;
-            if (_fifoState.TryConsume(item.STT, maHang, lot, quantity, out message)) return result;
+            if (_fifoState.TryConsume(item.STT, item.MaHangFCC, item.LotFCC, quantity, out message)) return null;
 
-            _engine.XoaDong(item.STT);
-            // Refresh the current QR grid after the rejected row has been removed.
             _bus.Publish(new QRScannedEvent(item, "FIFO_REJECTED"));
             return ScanResult.FifoFail(item, message);
         }

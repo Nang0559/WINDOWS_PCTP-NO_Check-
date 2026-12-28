@@ -472,8 +472,17 @@ namespace PCTP.Presentation.Presenters
                 return;
 
             int stt = _v.GetFocusedDocQRStt();
+            try
+            {
+                // Xóa DB trước: nếu khóa bận / SQL từ chối thì lưới giữ nguyên.
+                if (stt > 0) _c.QrSvc.XoaDong(stt);
+            }
+            catch (Exception ex)
+            {
+                _v.ShowError("Không xóa được dòng QR: " + ex.Message);
+                return;
+            }
             _v.DeleteFocusedDocQRRow();
-            if (stt > 0) _c.QrSvc.XoaDong(stt);
         }
 
         private void OnXoaToanBoQR(object sender, EventArgs e)
@@ -487,7 +496,15 @@ namespace PCTP.Presentation.Presenters
             if (_awaitingSlMismatchConfirmation || _scanBlocking)
                 return;
 
-            _c.QrSvc.XoaToanBo();
+            try
+            {
+                _c.QrSvc.XoaToanBo();
+            }
+            catch (Exception ex)
+            {
+                _v.ShowError("Không xóa được dữ liệu QR: " + ex.Message);
+                return;
+            }
             _v.ClearDocQRRows();
             _c.IsBanQR = false;
             _c.QrSvc.SetCheDoBan("");

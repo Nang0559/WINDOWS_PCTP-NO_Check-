@@ -23,9 +23,12 @@ namespace PCTP.Modules.KhoVatLy.Repositories
         private readonly bool _useQcTempTables;
         private readonly string _qcTablePrefix = string.Empty;
 
-        public BulkStockSlotRepository(PhieuSqlExecutor db, IUnitOfWork uow, string movementGuardTable = "dbo.PCTPStockMovementGuard", bool useQcTempTables = false, string qcTablePrefix = null)
+        private readonly ISiteContext _site;
+
+        public BulkStockSlotRepository(PhieuSqlExecutor db, IUnitOfWork uow, string movementGuardTable = "dbo.PCTPStockMovementGuard", bool useQcTempTables = false, string qcTablePrefix = null, ISiteContext site = null)
             : base(db, uow)
         {
+            _site = site ?? AppSettingsSiteContext.Default;
             _useQcTempTables = useQcTempTables;
             if (!string.IsNullOrWhiteSpace(qcTablePrefix) &&
                 !System.Text.RegularExpressions.Regex.IsMatch(qcTablePrefix, @"^##PCTP_QC_[A-Fa-f0-9]{32}_$"))
@@ -349,16 +352,15 @@ VALUES
             if (lot.Quantity <= 0) throw new ArgumentOutOfRangeException(nameof(lot.Quantity));
             if (!HasTransaction) throw new InvalidOperationException("AddLot phải chạy trong transaction để SlotLot và Slot header được cập nhật nguyên tử.");
 
-            ExecuteNonQuery(
-                @"INSERT INTO SlotLot
-                  (SlotId, ItemCode, LotNo, Quantity, TemCode, QrData, ImportDate, CreatedDate,
-                   NgaySX, SoPhieuTong, MaPhieu, ParentSoPhieu, PhieuStatus)
-                  VALUES
-                  (@slot,@item,@lot,@q,@tem,@qr,@date,GETDATE(),
-                   @ngaySx,@soPhieuTong,@maPhieu,@parentSoPhieu,@status)",
+            // H-05: bảng thật phải có đủ cột khóa SiteCode + MaterialLotId (trim 430 dựa vào đó).
+            // Fixture QC (#SlotLot) không có hai cột này nên giữ câu lệnh cũ.
+            string keyColumns = _useQcTempTables ? string.Empty : "SiteCode, MaterialLotId, ";
+            string keyValues = _useQcTempTables ? string.Empty : "@site, dbo.ufn_FVN_ResolveMaterialLotId(@site, @item, @lot, 1), ";
+            var parameters = new List<SqlParameter>
+            {
                 new SqlParameter("@slot", slotId),
-                new SqlParameter("@item", (object)lot.ItemCode ?? DBNull.Value),
-                new SqlParameter("@lot", lot.LotNo),
+                new SqlParameter("@item", SqlDbType.NVarChar, 100) { Value = (object)lot.ItemCode?.Trim() ?? DBNull.Value },
+                new SqlParameter("@lot", SqlDbType.NVarChar, 200) { Value = lot.LotNo.Trim() },
                 new SqlParameter("@q", lot.Quantity),
                 new SqlParameter("@tem", (object)lot.TemCode ?? DBNull.Value),
                 new SqlParameter("@qr", (object)lot.RawQr ?? DBNull.Value),
@@ -367,7 +369,21 @@ VALUES
                 new SqlParameter("@soPhieuTong", (object)lot.SoPhieuTong ?? DBNull.Value),
                 new SqlParameter("@maPhieu", (object)lot.MaPhieu ?? DBNull.Value),
                 new SqlParameter("@parentSoPhieu", (object)lot.ParentSoPhieu ?? DBNull.Value),
-                new SqlParameter("@status", SqlDbType.TinyInt) { Value = lot.PhieuStatus });
+                new SqlParameter("@status", SqlDbType.TinyInt) { Value = lot.PhieuStatus }
+            };
+            if (!_useQcTempTables)
+            {
+                if (string.IsNullOrWhiteSpace(_site.SiteCode))
+                    throw new InvalidOperationException("Chưa cấu hình SiteCode; không ghi SlotLot.");
+                parameters.Add(new SqlParameter("@site", SqlDbType.NVarChar, 30) { Value = _site.SiteCode });
+            }
+
+            ExecuteNonQuery(
+                "INSERT INTO SlotLot (" + keyColumns + @"SlotId, ItemCode, LotNo, Quantity, TemCode, QrData, ImportDate, CreatedDate,
+                   NgaySX, SoPhieuTong, MaPhieu, ParentSoPhieu, PhieuStatus)
+                  VALUES (" + keyValues + @"@slot,@item,@lot,@q,@tem,@qr,@date,GETDATE(),
+                   @ngaySx,@soPhieuTong,@maPhieu,@parentSoPhieu,@status)",
+                parameters.ToArray());
             UpdateSlotHeaderBySlotId(slotId);
         }
 

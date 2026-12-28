@@ -30,6 +30,9 @@ namespace PCTP.Modules.GiaoHangKhach.Services
         private readonly CustomerConfig _cfg;
         private readonly DocQRSessionState _session;
 
+        /// <summary>Kiểm FIFO trước khi ghi tem FCC; null = cho phép.</summary>
+        internal Func<DocQRCode, ScanResult> FifoGate { get; set; }
+
         private string DocQRTable => _session.DocQrTable;
         private string TmpTable => _session.TmpTable;
         private bool IsBanSP => _session.IsBanSP;
@@ -170,6 +173,8 @@ namespace PCTP.Modules.GiaoHangKhach.Services
                 return ScanResult.Fail($"Tổng số lượng mã khách [{customerPartNo}] vượt số lượng trên đơn.");
             int sttBan = _repo.GetMaxStt(DocQRTable) + 1;
             var item = new DocQRCode { STT = sttBan, LotFCC = lotFcc, MaHangFCC = maHangThuc, MaFCC = maHangThuc, SlTemFCC = slTem, LotHVN = lotFcc, MaHangHVN = customerPartNo, SlTemHVN = slTem, KetQua = "OK", Gio = "" };
+            ScanResult fifoRejected = FifoGate?.Invoke(item);
+            if (fifoRejected != null) return fifoRejected;
             _repo.InsertFCC(item, DocQRTable);
             _repo.UpdateHVN(item, DocQRTable);
             _bus.Publish(new QRScannedEvent(item, "FCC_SP"));
@@ -191,6 +196,8 @@ namespace PCTP.Modules.GiaoHangKhach.Services
             if (!kiemTraSl(maHangThuc, slTem)) return ScanResult.Fail("Số lượng bắn đang vượt quá số lượng giao!");
             int sttBan = _repo.GetMaxStt(DocQRTable) + 1;
             var item = new DocQRCode { STT = sttBan, LotFCC = lotFcc, MaHangFCC = maHangThuc, MaFCC = maHangThuc, SlTemFCC = slTem, Gio = "" };
+            ScanResult fifoRejected = FifoGate?.Invoke(item);
+            if (fifoRejected != null) return fifoRejected;
             _repo.InsertFCC(item, DocQRTable);
             _bus.Publish(new QRScannedEvent(item, "FCC"));
             return ScanResult.OK(item);
@@ -265,6 +272,8 @@ namespace PCTP.Modules.GiaoHangKhach.Services
             int maxStt = _repo.GetMaxStt(docQRTable);
             var item = new DocQRCode { STT = maxStt + 1, LotFCC = lotFcc, MaHangFCC = maHang, MaFCC = temCode, SlTemFCC = slTem, Gio = soTT, Gear = gearName, SoPhieu = soTT };
             if (!kiemTraSlDaBan(maHang, slTem)) return ScanResult.SlKhongKhop(item);
+            ScanResult fifoRejected = FifoGate?.Invoke(item);
+            if (fifoRejected != null) return fifoRejected;
             _repo.InsertFCC(item, docQRTable, _cfg.Delivery.CoGear);
             _bus.Publish(new QRScannedEvent(item, _cfg.CustomerNo));
             return ScanResult.OK(item);
@@ -329,6 +338,8 @@ namespace PCTP.Modules.GiaoHangKhach.Services
             if (!kiemTraSl(maHang, slTem)) return ScanResult.Fail("Số lượng bắn vượt quá số lượng giao!");
             int sttBan = _repo.GetMaxStt(DocQRTable) + 1;
             var item = new DocQRCode { STT = sttBan, LotFCC = lotFcc, MaHangFCC = maHang, MaFCC = maHang.Replace("-", ""), SlTemFCC = slTem, Gear = gear, Gio = "", SoPhieu = counter };
+            ScanResult fifoRejected = FifoGate?.Invoke(item);
+            if (fifoRejected != null) return fifoRejected;
             _repo.InsertFCC(item, DocQRTable, _cfg.Delivery.CoGear);
             _bus.Publish(new QRScannedEvent(item, "FCC_YMVN"));
             return ScanResult.OK(item);
@@ -423,6 +434,8 @@ namespace PCTP.Modules.GiaoHangKhach.Services
                 return ScanResult.Fail($"Tổng số lượng mã khách [{customerPartNo}] vượt số lượng trên đơn.");
             int sttBan = _repo.GetMaxStt(DocQRTable) + 1;
             var item = new DocQRCode { STT = sttBan, LotFCC = lotFcc, MaHangFCC = maHang, MaFCC = maHang, SlTemFCC = slTem, LotHVN = lotFcc, MaHangHVN = customerPartNo, SlTemHVN = slTem, KetQua = "OK", Gio = "", SoPhieu = soPhieu };
+            ScanResult fifoRejected = FifoGate?.Invoke(item);
+            if (fifoRejected != null) return fifoRejected;
             _repo.InsertFCC(item, DocQRTable);
             _repo.UpdateHVN(item, DocQRTable);
             _bus.Publish(new QRScannedEvent(item, "FCC_TONG"));

@@ -712,10 +712,22 @@ namespace PCTP.Infrastructure.Repositories
                 using (var tx = cn.BeginTransaction())
                 {
                     ExecuteCanonicalQrInsert(cn, tx, item, site, stream, partNoFcc, partNoHvn, _cfg.CustomerNo, GetCanonicalDeliveryKind(docQrTable));
+                    // M-02: tem tổng/SP đã đủ cả hai phía thì ghi legacy đủ cặp trong CÙNG transaction với canonical.
+                    bool paired = !string.IsNullOrWhiteSpace(item.LotHVN) && !string.IsNullOrWhiteSpace(item.MaHangHVN);
+                    string columns = "STT,LOTFCC,MAHANGFCC,MAFCC,SLTEMFCC,GIO,SOPHIEU" +
+                        (paired ? ",LOTHVN,MAHANGHVN,SLTEMHVN,STATUS,KETQUA" : "");
+                    string values = "@stt,@lot,@part,@mafcc,@qty,@gio,@sophieu" +
+                        (paired ? ",@lothvn,@customer,@qtyhvn,1,@result" : "");
                     using (var cmd = new SqlCommand(
-                        $"INSERT INTO {QValidated(docQrTable)} (STT,LOTFCC,MAHANGFCC,MAFCC,SLTEMFCC,GIO,SOPHIEU) " +
-                        "VALUES (@stt,@lot,@part,@mafcc,@qty,@gio,@sophieu)", cn, tx))
+                        $"INSERT INTO {QValidated(docQrTable)} ({columns}) VALUES ({values})", cn, tx))
                     {
+                        if (paired)
+                        {
+                            cmd.Parameters.Add("@lothvn", SqlDbType.NVarChar, 500).Value = item.LotHVN;
+                            cmd.Parameters.Add("@customer", SqlDbType.NVarChar, 100).Value = item.MaHangHVN;
+                            cmd.Parameters.Add("@qtyhvn", SqlDbType.Int).Value = item.SlTemHVN;
+                            cmd.Parameters.Add("@result", SqlDbType.NVarChar, 30).Value = (object)item.KetQua ?? "OK";
+                        }
                         cmd.Parameters.Add("@stt", SqlDbType.Int).Value = item.STT;
                         cmd.Parameters.Add("@lot", SqlDbType.NVarChar, 1000).Value = (object)item.LotFCC ?? DBNull.Value;
                         cmd.Parameters.Add("@part", SqlDbType.NVarChar, 100).Value = (object)item.MaHangFCC ?? DBNull.Value;
