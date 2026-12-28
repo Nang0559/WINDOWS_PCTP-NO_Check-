@@ -189,11 +189,27 @@ namespace PCTP.Modules.KhoLinhKien
             if (XtraMessageBox.Show(owner, ask, "In tem HU gửi nhà cung cấp",
                 MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return null;
 
+            // REQUESTED không được tự hết hạn hoặc tự đổi trạng thái: phải có xác nhận vật lý của người vận hành.
+            HashSet<string> reconciledPrinted = ReconcilePendingPoRequests(owner, labels, purchaseOrderId, poNo);
+            if (reconciledPrinted == null) return null; // Người dùng chọn giữ nguyên các REQUESTED chưa rõ kết quả.
+            if (reconciledPrinted.Count > 0)
+            {
+                DataTable remaining = labels.Clone();
+                foreach (DataRow row in labels.Rows)
+                {
+                    string qr = Convert.ToString(row["QrPayload"], CultureInfo.InvariantCulture);
+                    if (!reconciledPrinted.Contains(qr)) remaining.ImportRow(row);
+                }
+                labels = remaining;
+            }
+            if (labels.Rows.Count == 0)
+                return "PO " + poNo + ": các yêu cầu in đang chờ đã được đối soát PRINTED; không còn tem cần in.";
+
             var printIds = new List<long>();
-            // Tem từng in hỏng (FAILED, chưa lần nào PRINTED) giữ nguyên QR nhưng SQL chỉ nhận REPRINT, không nhận ORIGINAL.
+            // Mọi QR đã có lần PRINTED/FAILED đều phải đi theo REPRINT, không tạo ORIGINAL lần hai.
             var retryQrs = new HashSet<string>(labels.Rows.Cast<DataRow>()
                 .Select(r => Convert.ToString(r["QrPayload"], CultureInfo.InvariantCulture))
-                .Where(qr => HasOnlyFailedPrint(qr) || LatestSuccessfulPrintIsLegacy(qr)), StringComparer.OrdinalIgnoreCase);
+                .Where(HasPreviousPrintAttempt), StringComparer.OrdinalIgnoreCase);
             string retryDisposition = null;
             try
             {
@@ -211,7 +227,7 @@ namespace PCTP.Modules.KhoLinhKien
                     bool retry = retryQrs.Contains(qr);
                     long lotId = Convert.ToInt64(row["ComponentLotId"], CultureInfo.InvariantCulture);
                     HandlingUnitLabelService.EnsureLabelIdentityForPrint(qr);
-                    long? replacesLabelPrintId = retry && LatestSuccessfulPrintIsLegacy(qr) ? LatestSuccessfulPrintId(qr) : (long?)null;
+                    long? replacesLabelPrintId = retry ? LatestSuccessfulPrintId(qr) : (long?)null;
                     DataTable request = HandlingUnitLabelService.RequestLabelPrint(
                         qr, retry ? "REPRINT" : "ORIGINAL", retry ? "PRINT_ERROR" : null,
                         retry ? retryDisposition : null, replacesLabelPrintId,
@@ -253,15 +269,103 @@ namespace PCTP.Modules.KhoLinhKien
         }
 
 
-        private static bool HasOnlyFailedPrint(string qrPayload)
+        private static bool HasPreviousPrintAttempt(string qrPayload)
         {
             HandlingUnitLabelService.EnsureLabelIdentityForPrint(qrPayload);
-            DataTable history = HandlingUnitLabelService.LabelPrintHistory(qrPayload);
-            if (!history.Columns.Contains("PrintStatus")) return false;
-            var statuses = history.Rows.Cast<DataRow>()
-                .Select(r => Convert.ToString(r["PrintStatus"], CultureInfo.InvariantCulture)).ToList();
-            return statuses.Contains("FAILED", StringComparer.OrdinalIgnoreCase)
-                && !statuses.Contains("PRINTED", StringComparer.OrdinalIgnoreCase);
+            return HandlingUnitLabelService.NeedsReprint(HandlingUnitLabelService.LabelPrintHistory(qrPayload));
+        }
+
+        /// <summary>
+        /// Đối soát REQUESTED theo từng HU trước khi mở batch mới. Không dùng timeout, không tự hủy,
+        /// và chỉ xử lý request có đúng subject/QR/PO/LOT do chính luồng in bộ tem PO tạo ra.
+        /// Yes = người vận hành xác nhận tem vật lý đã in đủ, đọc được; No = xác nhận chắc chắn không có tem vật lý.
+        /// Cancel/đóng hộp thoại giữ nguyên REQUESTED để điều tra tiếp.
+        /// </summary>
+        private static HashSet<string> ReconcilePendingPoRequests(
+            IWin32Window owner, DataTable labels, long purchaseOrderId, string poNo)
+        {
+            var printedQrs = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            string template = FvnLabelCatalog.CartonCode;
+
+            foreach (DataRow row in labels.Rows)
+            {
+                string qr = Convert.ToString(row["QrPayload"], CultureInfo.InvariantCulture);
+                long huId = Convert.ToInt64(row["HandlingUnitId"], CultureInfo.InvariantCulture);
+                long lotId = Convert.ToInt64(row["ComponentLotId"], CultureInfo.InvariantCulture);
+                DataTable history = HandlingUnitLabelService.LabelPrintHistory(qr);
+                if (history == null || !history.Columns.Contains("PrintStatus")) continue;
+
+                var pending = history.Rows.Cast<DataRow>()
+                    .Where(h => string.Equals(Convert.ToString(h["PrintStatus"], CultureInfo.InvariantCulture),
+                        "REQUESTED", StringComparison.OrdinalIgnoreCase)).ToList();
+                if (pending.Count == 0) continue;
+                if (pending.Count != 1)
+                    throw new InvalidOperationException("HU " + huId + " có " + pending.Count
+                        + " yêu cầu REQUESTED đồng thời. Dừng in và đối soát lịch sử theo LabelPrintId.");
+
+                DataRow request = pending[0];
+                long subjectId = request.Table.Columns.Contains("LabelSubjectId")
+                    ? Convert.ToInt64(request["LabelSubjectId"], CultureInfo.InvariantCulture) : 0L;
+                string subjectType = request.Table.Columns.Contains("LabelSubjectType")
+                    ? Convert.ToString(request["LabelSubjectType"], CultureInfo.InvariantCulture) : string.Empty;
+                string qrSnapshot = request.Table.Columns.Contains("QrPayloadSnapshot")
+                    ? Convert.ToString(request["QrPayloadSnapshot"], CultureInfo.InvariantCulture) : string.Empty;
+                string key = request.Table.Columns.Contains("IdempotencyKey")
+                    ? Convert.ToString(request["IdempotencyKey"], CultureInfo.InvariantCulture) : string.Empty;
+                string expectedKeyPrefix = "COMPONENT-PO-" + purchaseOrderId.ToString(CultureInfo.InvariantCulture)
+                    + "-LOT-" + lotId.ToString(CultureInfo.InvariantCulture) + "-";
+
+                bool belongsToThisPoBatch =
+                    string.Equals(subjectType, "HU", StringComparison.OrdinalIgnoreCase)
+                    && subjectId == huId
+                    && string.Equals(qrSnapshot, qr, StringComparison.Ordinal)
+                    && key.StartsWith(expectedKeyPrefix, StringComparison.OrdinalIgnoreCase)
+                    && request.Table.Columns.Contains("LabelTemplateCode")
+                    && string.Equals(Convert.ToString(request["LabelTemplateCode"], CultureInfo.InvariantCulture),
+                        template, StringComparison.OrdinalIgnoreCase)
+                    && request.Table.Columns.Contains("CopyCount")
+                    && Convert.ToInt32(request["CopyCount"], CultureInfo.InvariantCulture) == 1;
+
+                if (!belongsToThisPoBatch)
+                {
+                    long pendingId = request.Table.Columns.Contains("LabelPrintId")
+                        ? Convert.ToInt64(request["LabelPrintId"], CultureInfo.InvariantCulture) : 0L;
+                    throw new InvalidOperationException("HU " + huId + " đang có REQUESTED LabelPrintId="
+                        + pendingId + " nhưng không khớp khóa PO/LOT hoặc mẫu in của batch này. Không tự đối soát; mở lịch sử in tem để kiểm tra.");
+                }
+
+                long labelPrintId = Convert.ToInt64(request["LabelPrintId"], CultureInfo.InvariantCulture);
+                DialogResult decision = XtraMessageBox.Show(owner,
+                    "HU " + huId + " / LOT " + Convert.ToString(row["LotNo"], CultureInfo.InvariantCulture)
+                    + " đang có yêu cầu in REQUESTED (LabelPrintId=" + labelPrintId + ").\r\n\r\n"
+                    + "YES: Bạn đã kiểm tra và xác nhận tem vật lý của yêu cầu này đã in đủ, QR đọc được → ghi PRINTED và không in lại tem này.\r\n"
+                    + "NO: Bạn đã kiểm tra máy in/khay giấy và xác nhận chắc chắn không có tem vật lý → ghi FAILED có lý do, sau đó mới tạo yêu cầu REPRINT.\r\n"
+                    + "CANCEL: Chưa xác định được kết quả → giữ nguyên REQUESTED và dừng batch.\r\n\r\n"
+                    + "Không chọn YES/NO nếu chưa kiểm tra tem thực tế.",
+                    "Đối soát yêu cầu in đang chờ - PO " + poNo,
+                    MessageBoxButtons.YesNoCancel, MessageBoxIcon.Warning);
+
+                if (decision == DialogResult.Cancel) return null;
+                if (decision == DialogResult.Yes)
+                {
+                    HandlingUnitLabelService.CompleteLabelPrint(labelPrintId, "PRINTED",
+                        HandlingUnitLabelService.GetDefaultPrinterName(), Environment.MachineName,
+                        "Đối soát thủ công PO " + poNo + ": người vận hành xác nhận tem vật lý đã in đủ và QR đọc được.");
+                    printedQrs.Add(qr);
+                }
+                else if (decision == DialogResult.No)
+                {
+                    HandlingUnitLabelService.CompleteLabelPrint(labelPrintId, "FAILED", null,
+                        Environment.MachineName,
+                        "Đối soát thủ công PO " + poNo + ": người vận hành xác nhận chắc chắn yêu cầu này không tạo tem vật lý; được phép tiếp tục bằng REPRINT.");
+                }
+                else
+                {
+                    return null;
+                }
+            }
+
+            return printedQrs;
         }
 
         private static bool LatestSuccessfulPrintIsLegacy(string qrPayload)
