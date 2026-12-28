@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Security.Cryptography;
+using System.Text;
 
 namespace PCTP.Modules.MesPlanning
 {
@@ -39,5 +41,45 @@ namespace PCTP.Modules.MesPlanning
 
         /// <summary>Kế hoạch từ 2 LOT trở lên (hoặc nhiều thùng) cần chứng từ MERGE để ra tem ghép; một thùng thì dùng thẳng thùng đó.</summary>
         public static bool NeedsMerge(int sourceHuCount) { return sourceHuCount > 1; }
+    }
+
+    /// <summary>Quy tắc khóa chống lặp của chứng từ tách/ghép HU (N-06). Thuần C# để kiểm thử.</summary>
+    public static class OperationKeyRules
+    {
+        /// <summary>Độ dài tối đa của khóa gốc khi lập chứng từ; chừa chỗ cho hậu tố -R&lt;n&gt; trong nvarchar(180).</summary>
+        public const int MaxDraftBaseLength = 170;
+        /// <summary>Độ dài tối đa của khóa gốc ở <c>ResolveAttemptKey</c> (tham số tra cứu nvarchar(150)).</summary>
+        public const int MaxAttemptBaseLength = 150;
+
+        /// <summary>
+        /// Không bao giờ cắt cụt khóa: khóa dài hơn <paramref name="max"/> giữ phần đầu (để trigger còn nhận tiền tố LOTPLAN-&lt;id&gt;-)
+        /// và nối SHA-256 của TOÀN BỘ khóa. Khóa đủ ngắn giữ nguyên.
+        /// </summary>
+        public static string Bound(string key, int max)
+        {
+            if (key == null) throw new ArgumentNullException("key");
+            if (max < 100) throw new ArgumentOutOfRangeException("max");
+            string value = key.Trim();
+            if (value.Length <= max) return value;
+            using (SHA256 sha = SHA256.Create())
+            {
+                string hash = BitConverter.ToString(sha.ComputeHash(Encoding.UTF8.GetBytes(value))).Replace("-", string.Empty);
+                return value.Substring(0, max - hash.Length - 1) + "#" + hash;
+            }
+        }
+
+        /// <summary>
+        /// Chọn khóa khi lập chứng từ. <paramref name="attempts"/> là (khóa, trạng thái) của các lần trước, cũ nhất đứng đầu.
+        /// Còn chứng từ chưa hủy: dùng lại khóa của nó (giữ hành vi phát lại, kể cả bản nháp đã in tem).
+        /// Mọi lần trước đều CANCELLED: cấp hậu tố -R&lt;n&gt; vì chứng từ đã hủy không ghi sổ được nữa.
+        /// </summary>
+        public static string ForDraft(string baseKey, IList<KeyValuePair<string, string>> attempts)
+        {
+            if (attempts == null || attempts.Count == 0) return baseKey;
+            for (int i = attempts.Count - 1; i >= 0; i--)
+                if (!string.Equals((attempts[i].Value ?? string.Empty).Trim(), "CANCELLED", StringComparison.OrdinalIgnoreCase))
+                    return attempts[i].Key;
+            return baseKey + "-R" + attempts.Count;
+        }
     }
 }

@@ -1,0 +1,29 @@
+﻿/* Rollback 426: trả lại định nghĩa đã lưu trước khi vá (bản đang lỗi). */
+SET NOCOUNT ON; SET XACT_ABORT ON; SET ANSI_NULLS ON; SET QUOTED_IDENTIFIER ON;
+GO
+BEGIN TRY
+IF DB_NAME()<>N'FVN_PCTP' THROW 66260,N'Migration 426 chỉ chạy trong FVN_PCTP.',1;
+BEGIN TRANSACTION;
+IF OBJECT_ID(N'MES.FVN_MigrationBackup426',N'U') IS NOT NULL
+BEGIN
+ DECLARE @d nvarchar(max),@h int;
+ DECLARE c CURSOR LOCAL FAST_FORWARD FOR SELECT Definition FROM MES.FVN_MigrationBackup426;
+ OPEN c; FETCH NEXT FROM c INTO @d;
+ WHILE @@FETCH_STATUS=0
+ BEGIN
+  SET @h=PATINDEX(N'%CREATE%',@d);
+  SET @d=STUFF(@d,@h,6,N'ALTER');
+  EXEC sys.sp_executesql @d;
+  FETCH NEXT FROM c INTO @d;
+ END;
+ CLOSE c; DEALLOCATE c;
+ DROP TABLE MES.FVN_MigrationBackup426;
+END;
+DELETE MES.FVN_SchemaMigration WHERE MigrationVersion='426' AND MigrationName=N'Restore 365 LotPlan hold exemptions';
+COMMIT TRANSACTION;
+END TRY
+BEGIN CATCH
+ IF XACT_STATE()<>0 ROLLBACK TRANSACTION;
+ THROW;
+END CATCH;
+GO

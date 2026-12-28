@@ -374,16 +374,8 @@ ORDER BY MES.ufn_FVN_FgLotFifoKey(ml.LotNo),ml.LotNo,c.MaterialLotId;",
         {
             if (string.IsNullOrWhiteSpace(site)) throw new ArgumentException("Thiếu Site.", nameof(site));
             if (string.IsNullOrWhiteSpace(baseKey)) throw new ArgumentException("Thiếu khóa gốc.", nameof(baseKey));
-            DataTable t = QueryText(@"
-SELECT OperationId,OperationStatus,IdempotencyKey
-FROM MES.FVN_HandlingUnitOperation
-WHERE SiteCode=@Site AND (IdempotencyKey=@Key OR IdempotencyKey LIKE @Key+N'-R%')
-ORDER BY OperationId;",
-                cmd =>
-                {
-                    cmd.Parameters.Add("@Site", SqlDbType.NVarChar, 30).Value = site.Trim();
-                    cmd.Parameters.Add("@Key", SqlDbType.NVarChar, 150).Value = baseKey.Trim();
-                });
+            string key = OperationKeyRules.Bound(baseKey, OperationKeyRules.MaxAttemptBaseLength);
+            DataTable t = LoadAttempts(site, key);
             foreach (DataRow r in t.Rows)
             {
                 string status = Convert.ToString(r["OperationStatus"], CultureInfo.InvariantCulture).Trim().ToUpperInvariant();
@@ -393,7 +385,7 @@ ORDER BY OperationId;",
                     throw new InvalidOperationException("Thao tác giống hệt (cùng thùng nguồn, cùng phần) đã có chứng từ " + id.ToString(CultureInfo.InvariantCulture)
                         + " ở trạng thái " + status + ". Làm mới kế hoạch trước khi thử lại, không làm lần hai.");
             }
-            return PCTP.Modules.GiaoHangKhach.Services.FgDeliveryKeys.WithAttempt(baseKey.Trim(), t.Rows.Count);
+            return PCTP.Modules.GiaoHangKhach.Services.FgDeliveryKeys.WithAttempt(key, t.Rows.Count);
         }
 
         public static void Cancel(long operationId, string reason)
@@ -586,14 +578,32 @@ FROM MES.FVN_MaterialLot ml WHERE ml.MaterialLotId=@MaterialLotId;",
             return Convert.ToDecimal(t.Rows[0]["PackQty"], CultureInfo.InvariantCulture);
         }
 
+        /// <summary>Các chứng từ cùng khóa gốc (kể cả hậu tố -R). So bằng LEFT, không dùng LIKE vì khóa chứa QR có thể có [ % _.</summary>
+        private static DataTable LoadAttempts(string site, string baseKey)
+        {
+            return QueryText(@"
+SELECT OperationId,OperationStatus,IdempotencyKey
+FROM MES.FVN_HandlingUnitOperation
+WHERE SiteCode=@Site AND (IdempotencyKey=@Key OR LEFT(IdempotencyKey,LEN(@Key)+2)=@Key+N'-R')
+ORDER BY OperationId;",
+                cmd =>
+                {
+                    cmd.Parameters.Add("@Site", SqlDbType.NVarChar, 30).Value = site.Trim();
+                    cmd.Parameters.Add("@Key", SqlDbType.NVarChar, 180).Value = baseKey;
+                });
+        }
+
         private static long CreateOperation(string site, string type, string reason, string key)
         {
+            string baseKey = OperationKeyRules.Bound(key, OperationKeyRules.MaxDraftBaseLength);
+            string attemptKey = OperationKeyRules.ForDraft(baseKey, LoadAttempts(site, baseKey).Rows.Cast<DataRow>()
+                .Select(r => new KeyValuePair<string, string>(Text(r, "IdempotencyKey"), Text(r, "OperationStatus"))).ToList());
             DataTable t = Query("MES.usp_FVN_HandlingUnitOperation_Create", cmd =>
             {
                 cmd.Parameters.Add("@SiteCode", SqlDbType.NVarChar, 30).Value = site.Trim();
                 cmd.Parameters.Add("@OperationType", SqlDbType.VarChar, 12).Value = type;
                 cmd.Parameters.Add("@Reason", SqlDbType.NVarChar, 400).Value = Truncate(reason.Trim(), 400);
-                cmd.Parameters.Add("@IdempotencyKey", SqlDbType.NVarChar, 180).Value = Truncate(key.Trim(), 180);
+                cmd.Parameters.Add("@IdempotencyKey", SqlDbType.NVarChar, 180).Value = attemptKey;
                 cmd.Parameters.Add("@ActorCode", SqlDbType.NVarChar, 128).Value = Actor();
                 var op = cmd.Parameters.Add("@OperationId", SqlDbType.BigInt); op.Direction = ParameterDirection.Output;
             });
