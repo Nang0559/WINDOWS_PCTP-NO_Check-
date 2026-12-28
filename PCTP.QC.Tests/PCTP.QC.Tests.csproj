@@ -172,6 +172,7 @@
     <None Include="../PCTP/Modules/MesPlanning/UI/FormDieuHanhSanXuat.cs" Link="FormDieuHanhSanXuat.source.cs" CopyToOutputDirectory="Always" />
     <None Include="../PCTP/Modules/MesPlanning/UI/FormProductionOutputExecutionPicker.cs" Link="FormProductionOutputExecutionPicker.source.cs" CopyToOutputDirectory="Always" />
     <Compile Include="../PCTP/Modules/MesPlanning/ProductionLabels/ProductionOutputPrintData.cs" Link="Sut/ProductionOutputPrintData.cs" />
+    <None Include="../SQL/FVN_PCTP/05_MES/Migrations/294_MES_HandlingUnitLabelPrintWorkflow.sql" Link="294_MES_HandlingUnitLabelPrintWorkflow.sql" CopyToOutputDirectory="Always" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/296_MES_SharedLabelPrintIdentity.sql" Link="296_MES_SharedLabelPrintIdentity.sql" CopyToOutputDirectory="Always" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/Diagnostics/296_PRECHECK_READONLY.sql" Link="296_PRECHECK_READONLY.sql" CopyToOutputDirectory="Always" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/297_MES_HandlingUnitMultiLotAndLifecycleRules.sql" Link="297_MES_HandlingUnitMultiLotAndLifecycleRules.sql" CopyToOutputDirectory="Always" />
@@ -830,5 +831,12 @@
   </ItemGroup>
   <ItemGroup>
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/094_PCTP_NhapTPReceivingWorklistView.sql" Link="094_PCTP_NhapTPReceivingWorklistView.sql" CopyToOutputDirectory="Always" />
+  </ItemGroup>
+
+  <ItemGroup>
+
+    <None Include="../SQL/FVN_PCTP/05_MES/Migrations/414_MES_ReceiptAllocationKeepTemNo.sql" Link="414_MES_ReceiptAllocationKeepTemNo.sql" CopyToOutputDirectory="Always" />
+    <None Include="../SQL/FVN_PCTP/05_MES/Migrations/423_MES_ReceiptRequirePrintedTem.sql" Link="423_MES_ReceiptRequirePrintedTem.sql" CopyToOutputDirectory="Always" />
+    <None Include="../SQL/FVN_PCTP/05_MES/Diagnostics/ComponentPoLabelPrintPending_READONLY.sql" Link="ComponentPoLabelPrintPending_READONLY.sql" CopyToOutputDirectory="Always" />
   </ItemGroup>
 </Project>
