@@ -185,7 +185,7 @@ namespace PCTP.Modules.KhoCore.UI
             filters.Controls.Add(_warehouse);
 
             var create = new SimpleButton { Text = "Tạo đợt kiểm kê", Width = 130 };
-            create.Click += (s, e) => CreateStocktake();
+            create.Click += (s, e) => RunActionWithFeedback("Tạo đợt kiểm kê", CreateStocktake);
             _createButton = create;
             create.ToolTip = "Bước 1: tạo đợt kiểm kê mới cho Area / Kho đang chọn và chụp snapshot tồn MES (trạng thái COUNTING).";
             filters.Controls.Add(create);
@@ -406,8 +406,29 @@ namespace PCTP.Modules.KhoCore.UI
             var button = new SimpleButton { Text = caption, Width = width, ToolTip = tip };
             _actionButtons[caption] = button;
             _actionTips[caption] = tip;
-            button.Click += (s, e) => action();
+            button.Click += (s, e) => RunActionWithFeedback(caption, action);
             panel.Controls.Add(button);
+        }
+
+        // Mọi thao tác nghiệp vụ phải có phản hồi nổi bật; không để lỗi chỉ nằm ở status bar dưới cùng.
+        private void RunActionWithFeedback(string caption, Action action)
+        {
+            _status.Text = string.Empty;
+            try { action(); }
+            catch (Exception ex) { SetStatus(ex.Message); }
+
+            string message = (_status.Text ?? string.Empty).Trim();
+            if (message.Length == 0)
+                message = "Thao tác đã kết thúc nhưng không có kết quả được ghi nhận. Hãy bấm Làm mới và kiểm tra trạng thái đợt kiểm kê.";
+
+            bool warning = message.StartsWith("⚠", StringComparison.Ordinal)
+                || message.IndexOf("không ", StringComparison.OrdinalIgnoreCase) >= 0
+                || message.IndexOf("chưa ", StringComparison.OrdinalIgnoreCase) >= 0
+                || message.IndexOf("lỗi", StringComparison.OrdinalIgnoreCase) >= 0
+                || message.IndexOf("bắt buộc", StringComparison.OrdinalIgnoreCase) >= 0
+                || message.IndexOf("không đủ", StringComparison.OrdinalIgnoreCase) >= 0;
+            MessageBox.Show(this, message, caption, MessageBoxButtons.OK,
+                warning ? MessageBoxIcon.Warning : MessageBoxIcon.Information);
         }
 
         private string AreaCode
@@ -725,9 +746,21 @@ namespace PCTP.Modules.KhoCore.UI
                 DemandStocktakeScope(submitted ? "APPROVE" : "EDIT");
                 if (_selectedId <= 0) throw new InvalidOperationException("Chọn đợt kiểm kê.");
                 if (string.IsNullOrWhiteSpace(_reason.Text)) throw new InvalidOperationException("Nhập lý do huỷ.");
-                _repository.Cancel(_selectedId, _actor, _reason.Text);
+                string stocktakeNo = header != null && header.Table.Columns.Contains("StocktakeNo")
+                    ? Convert.ToString(header["StocktakeNo"]) : "#" + _selectedId;
+                string warning = "Xác nhận HUỶ đợt kiểm kê " + stocktakeNo + "?\n\n"
+                    + "Lý do: " + _reason.Text.Trim() + "\n\n"
+                    + "Đợt kiểm kê sẽ chuyển sang CANCELLED. Nếu đợt đang đóng kho, hệ thống sẽ xử lý mở kho theo quy tắc SQL. "
+                    + "Thao tác này được ghi vào lịch sử và không thể tiếp tục đếm trên đợt đã huỷ.";
+                if (MessageBox.Show(this, warning, "Xác nhận huỷ kiểm kê",
+                    MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes)
+                {
+                    SetStatus("Đã giữ nguyên đợt kiểm kê; không thực hiện huỷ.");
+                    return;
+                }
+                _repository.Cancel(_selectedId, _actor, _reason.Text.Trim());
                 LoadHeaders();
-                SetStatus("Đã huỷ đợt kiểm kê.");
+                SetStatus("Đã huỷ đợt kiểm kê " + stocktakeNo + ".");
             }
             catch (Exception ex) { SetStatus(ex.Message); }
         }
