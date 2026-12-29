@@ -171,23 +171,25 @@ namespace PCTP.Modules.KhoLinhKien.Reports
     }
 
     /// <summary>
-    /// PHIẾU XUẤT LINH KIỆN (A4 dọc) theo mẫu bản giấy: đầu phiếu + bảng SỐ LƯỢNG YÊU CẦU / SỐ LƯỢNG CUNG CẤP + 4 chữ ký.
+    /// PHIẾU XUẤT LINH KIỆN (A4 ngang, vừa 1 trang theo chiều rộng) theo mẫu bản giấy: đầu phiếu + bảng SỐ LƯỢNG YÊU CẦU / SỐ LƯỢNG CUNG CẤP + 4 chữ ký.
     /// Mã QR = số phiếu xuất (IssueNo). DataSource: ComponentSlipData.PrepareIssueRows (cột chuỗi, đã ẩn lặp lại ở các lô sau).
     /// </summary>
     public sealed class ComponentIssueSlipReport : XtraReport
     {
-        private static readonly float[] LW = { 105, 125, 70, 38, 50, 50 };          // 438
-        private static readonly float[] RW = { 32, 150, 55, 92 };                    // 329
+        // A4 ngang 1169 - lề 25 x 2 = 1119. Hai khối YÊU CẦU / CUNG CẤP chia đôi bằng nhau.
+        private const float PageW = 1119f, HalfW = PageW / 2f;                         // 559.5
+        private static readonly float[] LW = { 120, 155, 115, 40, 64, 65.5f };         // = HalfW
+        private static readonly float[] RW = { 40, 210, 80, 229.5f };                  // = HalfW
 
         public ComponentIssueSlipReport(DataTable rows, ComponentIssueSlipHeader h)
         {
             PaperKind = DevExpress.Drawing.Printing.DXPaperKind.A4;
-            Landscape = false;
-            Margins = new Margins(30, 30, 30, 30);
+            Landscape = true;
+            Margins = new Margins(25, 25, 25, 25);
             DisplayName = "Phiếu xuất linh kiện";
             DataSource = rows;
 
-            var head = new ReportHeaderBand { HeightF = 345 };
+            var head = new ReportHeaderBand { HeightF = 220 };
 
             var logo = new XRPictureBox
             {
@@ -204,7 +206,7 @@ namespace PCTP.Modules.KhoLinhKien.Reports
             head.Controls.Add(SlipReportKit.Label("Fax: +84-243-955 0031", 76, 53, 380, 16, 9));
 
             // Khung duyệt góc phải trên
-            float[] aw = { 28, 62, 48, 54, 52, 53 }; // 297
+            float[] aw = { 32, 88, 70, 160, 85, 85 }; // 520
             string[] ah = { "STT", "Ngày lập", "Lý do", "Người lập", "Xác nhận", "Duyệt" };
             string[] av = { "1", h.IssuedDate, "Lập mới", h.IssuedBy, "", "" };
             var hc = new XRTableCell[6]; var vc = new XRTableCell[6];
@@ -212,18 +214,19 @@ namespace PCTP.Modules.KhoLinhKien.Reports
             {
                 hc[i] = SlipReportKit.Cell(ah[i], aw[i], true, TextAlignment.MiddleCenter, null, false, 7.5f);
                 vc[i] = SlipReportKit.Cell(av[i], aw[i], false, TextAlignment.MiddleCenter, null, false, 7.5f);
+                hc[i].CanGrow = vc[i].CanGrow = true; // chữ dài thì xuống dòng, không bị cắt
             }
-            head.Controls.Add(SlipReportKit.Table(470, 0, 18, hc));
-            head.Controls.Add(SlipReportKit.Table(470, 18, 20, vc));
+            head.Controls.Add(SlipReportKit.Table(PageW - 520, 0, 20, hc));
+            head.Controls.Add(SlipReportKit.Table(PageW - 520, 20, 24, vc));
 
             // QR số phiếu xuất
-            head.Controls.Add(SlipReportKit.Qr(h.IssueNo, 697, 44, 70));
-            head.Controls.Add(SlipReportKit.Label(h.IssueNo, 560, 116, 207, 16, 8, false, TextAlignment.MiddleRight));
+            head.Controls.Add(SlipReportKit.Qr(h.IssueNo, PageW - 70, 48, 70));
+            head.Controls.Add(SlipReportKit.Label(h.IssueNo, PageW - 260, 120, 260, 16, 8, false, TextAlignment.MiddleRight));
 
-            head.Controls.Add(SlipReportKit.Label(string.IsNullOrEmpty(h.Title) ? "PHIẾU XUẤT LINH KIỆN" : h.Title, 0, 100, 767, 34, h.Title != null && h.Title.Length > 30 ? 14f : 20f, true, TextAlignment.MiddleCenter));
+            head.Controls.Add(SlipReportKit.Label(string.IsNullOrEmpty(h.Title) ? "PHIẾU XUẤT LINH KIỆN" : h.Title, (PageW - 609) / 2f, 84, 609, 34, h.Title != null && h.Title.Length > 30 ? 14f : 20f, true, TextAlignment.MiddleCenter));
 
             // Thông tin chung
-            float y = 148;
+            float y = 124;
             string[,] left = { { "Model:", h.Model }, { "Mã SP:", h.ProductPartNo }, { "Tên SP:", h.ProductName }, { "Số lượng:", h.Quantity } };
             string[,] right = (h.RightLabels != null && h.RightLabels.Length == 4 && h.RightValues != null && h.RightValues.Length == 4)
                 ? new string[,] { { h.RightLabels[0], h.RightValues[0] }, { h.RightLabels[1], h.RightValues[1] },
@@ -233,31 +236,34 @@ namespace PCTP.Modules.KhoLinhKien.Reports
             for (int i = 0; i < 4; i++)
             {
                 head.Controls.Add(SlipReportKit.Label(left[i, 0], 0, y + i * 22, 70, 20, 10));
-                head.Controls.Add(SlipReportKit.Label(left[i, 1], 72, y + i * 22, 300, 20, 10, true));
-                head.Controls.Add(SlipReportKit.Label(right[i, 0], 390, y + i * 22, 110, 20, 10));
-                head.Controls.Add(SlipReportKit.Label(right[i, 1], 502, y + i * 22, 265, 20, 10, true));
+                head.Controls.Add(SlipReportKit.Label(left[i, 1], 72, y + i * 22, 480, 20, 10, true));
+                head.Controls.Add(SlipReportKit.Label(right[i, 0], 570, y + i * 22, 110, 20, 10));
+                head.Controls.Add(SlipReportKit.Label(right[i, 1], 682, y + i * 22, PageW - 682, 20, 10, true));
             }
 
-            // Hai khối tiêu đề
-            y = 244;
-            head.Controls.Add(SlipReportKit.Table(0, y, 22,
-                SlipReportKit.Cell("SỐ LƯỢNG YÊU CẦU", 438, true, TextAlignment.MiddleCenter, null, true, 10),
-                SlipReportKit.Cell("SỐ LƯỢNG CUNG CẤP", 329, true, TextAlignment.MiddleCenter, null, false, 10)));
-            head.Controls.Add(SlipReportKit.Table(0, y + 22, 20,
-                SlipReportKit.Cell("Ngày phát hành:   " + h.IssuedDate, 438, false, TextAlignment.MiddleLeft, null, true, 9),
-                SlipReportKit.Cell("Ngày phát hành:   " + h.IssuedDate, 329, false, TextAlignment.MiddleLeft, null, false, 9)));
-            head.Controls.Add(SlipReportKit.Table(0, y + 42, 20,
-                SlipReportKit.Cell("Ngày yêu cầu:   " + h.NeededDate + (string.IsNullOrEmpty(h.Shift) ? string.Empty : "          Ca: " + h.Shift), 438, false, TextAlignment.MiddleLeft, null, true, 9),
-                SlipReportKit.Cell("Ngày yêu cầu:   " + h.NeededDate + (string.IsNullOrEmpty(h.Shift) ? string.Empty : "          Ca: " + h.Shift), 329, false, TextAlignment.MiddleLeft, null, false, 9)));
+            Bands.Add(head);
+
+            // Hai khối tiêu đề + tên cột: đặt ở PageHeader để lặp lại trên mọi trang
+            var columns = new PageHeaderBand { HeightF = 94 };
+            y = 0;
+            columns.Controls.Add(SlipReportKit.Table(0, y, 22,
+                SlipReportKit.Cell("SỐ LƯỢNG YÊU CẦU", HalfW, true, TextAlignment.MiddleCenter, null, true, 10),
+                SlipReportKit.Cell("SỐ LƯỢNG CUNG CẤP", HalfW, true, TextAlignment.MiddleCenter, null, false, 10)));
+            columns.Controls.Add(SlipReportKit.Table(0, y + 22, 20,
+                SlipReportKit.Cell("Ngày phát hành:   " + h.IssuedDate, HalfW, false, TextAlignment.MiddleLeft, null, true, 9),
+                SlipReportKit.Cell("Ngày phát hành:   " + h.IssuedDate, HalfW, false, TextAlignment.MiddleLeft, null, false, 9)));
+            columns.Controls.Add(SlipReportKit.Table(0, y + 42, 20,
+                SlipReportKit.Cell("Ngày yêu cầu:   " + h.NeededDate + (string.IsNullOrEmpty(h.Shift) ? string.Empty : "          Ca: " + h.Shift), HalfW, false, TextAlignment.MiddleLeft, null, true, 9),
+                SlipReportKit.Cell("Ngày yêu cầu:   " + h.NeededDate + (string.IsNullOrEmpty(h.Shift) ? string.Empty : "          Ca: " + h.Shift), HalfW, false, TextAlignment.MiddleLeft, null, false, 9)));
 
             string[] lh = { "Mã linh kiện", "Tên linh kiện", "Nhà cung cấp", "Hệ số", "Số lượng", "Tổng" };
             string[] rh = { "STT", "Số lô", "Số lượng", "Ghi chú" };
             var hcells = new XRTableCell[10];
             for (int i = 0; i < 6; i++) hcells[i] = SlipReportKit.Cell(lh[i], LW[i], true, TextAlignment.MiddleCenter, null, true, 9);
             for (int i = 0; i < 4; i++) hcells[6 + i] = SlipReportKit.Cell(rh[i], RW[i], true, TextAlignment.MiddleCenter, null, true, 9);
-            head.Controls.Add(SlipReportKit.Table(0, y + 62, 32, hcells));
-            head.HeightF = y + 62 + 32;
-            Bands.Add(head);
+            foreach (var c in hcells) c.CanGrow = true;
+            columns.Controls.Add(SlipReportKit.Table(0, y + 62, 32, hcells));
+            Bands.Add(columns);
 
             // Dòng chi tiết: mỗi lô 1 dòng, thông tin linh kiện chỉ hiện ở dòng đầu của mã
             string[] cols = { "ComponentPartNo", "ComponentName", "Supplier", "Factor", "RequiredQtyText", "TotalQtyText",
@@ -268,11 +274,12 @@ namespace PCTP.Modules.KhoLinhKien.Reports
             var dcells = new XRTableCell[10];
             for (int i = 0; i < 10; i++)
                 dcells[i] = SlipReportKit.Cell("", i < 6 ? LW[i] : RW[i - 6], false, al[i], cols[i], false, 9);
-            var detail = new DetailBand { HeightF = 22 };
+            foreach (var c in dcells) c.CanGrow = true; // tên linh kiện / NCC / số lô dài: dòng tự cao lên
+            var detail = new DetailBand { HeightF = 22, KeepTogether = true };
             detail.Controls.Add(SlipReportKit.Table(0, 0, 22, dcells));
             Bands.Add(detail);
 
-            var foot = new ReportFooterBand { HeightF = 190 };
+            var foot = new ReportFooterBand { HeightF = 145 };
             string[] st = (h.SignTitles != null && h.SignTitles.Length == 4) ? h.SignTitles
                 : new[] { "Người xác nhận", "Người cung cấp", "Người kiểm tra", "Người nhận hàng" };
             string[] sd = (h.SignDepts != null && h.SignDepts.Length == 4) ? h.SignDepts
@@ -280,16 +287,16 @@ namespace PCTP.Modules.KhoLinhKien.Reports
                           string.IsNullOrEmpty(h.Department) ? "ASSY" : h.Department };
             for (int i = 0; i < 4; i++)
             {
-                foot.Controls.Add(SlipReportKit.Label(st[i], i * 191.75f, 14, 191.75f, 20, 10, false, TextAlignment.MiddleCenter));
-                foot.Controls.Add(SlipReportKit.Label("Bộ phận", i * 191.75f, 62, 191.75f, 18, 10, false, TextAlignment.MiddleCenter));
-                foot.Controls.Add(SlipReportKit.Label(sd[i], i * 191.75f, 80, 191.75f, 18, 10, false, TextAlignment.MiddleCenter));
+                foot.Controls.Add(SlipReportKit.Label(st[i], i * PageW / 4f, 10, PageW / 4f, 20, 10, false, TextAlignment.MiddleCenter));
+                foot.Controls.Add(SlipReportKit.Label("Bộ phận", i * PageW / 4f, 56, PageW / 4f, 18, 10, false, TextAlignment.MiddleCenter));
+                foot.Controls.Add(SlipReportKit.Label(sd[i], i * PageW / 4f, 74, PageW / 4f, 18, 10, false, TextAlignment.MiddleCenter));
             }
             foot.Controls.Add(SlipReportKit.Label(
                 "Yêu cầu:  PC: Sau khi chuẩn bị linh kiện, phải kiểm tra lại tên, mã, số lượng và ký tên vào mục CHECK(PC).",
-                0, 126, 767, 20, 9.5f, true, TextAlignment.MiddleCenter));
+                0, 100, PageW, 20, 9.5f, true, TextAlignment.MiddleCenter));
             foot.Controls.Add(SlipReportKit.Label(
                 "PD: Sau khi nhận linh kiện, phải kiểm tra lại tên, mã, số lượng và ký tên vào mục CHECK(PD).",
-                0, 148, 767, 20, 9.5f, true, TextAlignment.MiddleCenter));
+                0, 122, PageW, 20, 9.5f, true, TextAlignment.MiddleCenter));
             Bands.Add(foot);
         }
     }
