@@ -803,29 +803,33 @@ namespace PCTP.Modules.KhoCore.UI
                 DemandWarehouseFrozen("thêm dòng");
                 if (_selectedId <= 0) throw new InvalidOperationException("Chọn đợt kiểm kê.");
                 var location = new TextEdit(); var part = new TextEdit(); var lot = new TextEdit();
-                var state = new ComboBoxEdit(); var qty = new SpinEdit(); var note = new TextEdit();
+                var state = new ComboBoxEdit(); var qty = new SpinEdit(); var note = new TextEdit(); var slot = new TextEdit();
                 state.Properties.TextEditStyle = DevExpress.XtraEditors.Controls.TextEditStyles.DisableTextEditor;
                 state.Properties.Items.AddRange(new object[] { "AVAILABLE", "QUARANTINE", "WIP", "FG", "BLOCKED" });
                 state.SelectedIndex = AreaCode == "WIP" ? 2 : AreaCode == "FG" ? 3 : 0;
                 qty.Properties.IsFloatValue = true; qty.Properties.Mask.EditMask = "n3"; qty.Properties.MinValue = 0; qty.Properties.MaxValue = 1000000000000m;
                 note.Text = _reason.Text;
-                using (var dialog = new XtraForm { Text = "Thêm dòng ngoài snapshot (hàng thừa / sai vị trí)", Size = new Size(430, 330), StartPosition = FormStartPosition.CenterParent, FormBorderStyle = FormBorderStyle.FixedDialog, MaximizeBox = false, MinimizeBox = false })
+                using (var dialog = new XtraForm { Text = "Thêm dòng ngoài snapshot (hàng thừa / sai vị trí)", Size = new Size(430, 368), StartPosition = FormStartPosition.CenterParent, FormBorderStyle = FormBorderStyle.FixedDialog, MaximizeBox = false, MinimizeBox = false })
                 {
-                    string[] captions = { "Location", "PartNo", "LotNo", "Trạng thái", "SL thực đếm", "Lý do (bắt buộc)" };
-                    Control[] editors = { location, part, lot, state, qty, note };
+                    string[] captions = { "Location", "PartNo", "LotNo", "Trạng thái", "SL thực đếm", "Lý do (bắt buộc)", "SlotId (nếu cần)" };
+                    Control[] editors = { location, part, lot, state, qty, note, slot };
                     for (int i = 0; i < editors.Length; i++)
                     {
                         dialog.Controls.Add(new LabelControl { Text = captions[i], Location = new Point(16, 22 + i * 38), Width = 110 });
                         editors[i].Location = new Point(130, 18 + i * 38); editors[i].Width = 260;
                         dialog.Controls.Add(editors[i]);
                     }
-                    var ok = new SimpleButton { Text = "Thêm", DialogResult = DialogResult.OK, Location = new Point(214, 256), Width = 84 };
-                    var cancel = new SimpleButton { Text = "Đóng", DialogResult = DialogResult.Cancel, Location = new Point(306, 256), Width = 84 };
+                    var ok = new SimpleButton { Text = "Thêm", DialogResult = DialogResult.OK, Location = new Point(214, 294), Width = 84 };
+                    var cancel = new SimpleButton { Text = "Đóng", DialogResult = DialogResult.Cancel, Location = new Point(306, 294), Width = 84 };
                     dialog.Controls.Add(ok); dialog.Controls.Add(cancel);
                     dialog.AcceptButton = ok; dialog.CancelButton = cancel;
                     if (dialog.ShowDialog(this) != DialogResult.OK) return;
                 }
-                long lineId = _repository.AddLine(_selectedId, location.Text, part.Text, lot.Text, Convert.ToString(state.EditValue), qty.Value, _actor, note.Text);
+                int parsedSlot = 0;
+                if (slot.Text.Trim().Length > 0 && (!int.TryParse(slot.Text.Trim(), out parsedSlot) || parsedSlot <= 0))
+                    throw new InvalidOperationException("SlotId phải là số nguyên dương.");
+                long lineId = _repository.AddLine(_selectedId, location.Text, part.Text, lot.Text, Convert.ToString(state.EditValue), qty.Value, _actor, note.Text,
+                    parsedSlot > 0 ? (int?)parsedSlot : null);
                 LoadLines();
                 SetStatus("Đã thêm dòng ngoài snapshot #" + lineId + " (đánh dấu IsUnexpected).");
             }
@@ -1022,11 +1026,11 @@ namespace PCTP.Modules.KhoCore.UI
             DemandStocktakeScope("EDIT");
             DataTable lines = _repository.ListLines(_selectedId, _actor, false);   // phiếu kiểm luôn mù: không bao giờ xin tồn hệ thống
             var sheet = new DataTable();
-            foreach (string c in new[] { "LocationNo", "PartNo", "LotNo", "StockState", "UomCode" }) sheet.Columns.Add(c, typeof(string));
+            foreach (string c in new[] { "LocationNo", "SlotId", "PartNo", "LotNo", "StockState", "UomCode" }) sheet.Columns.Add(c, typeof(string));
             foreach (DataRow r in lines.Rows)
             {
                 if (r["InventoryTransactionId"] != DBNull.Value) continue;
-                sheet.Rows.Add(r["LocationNo"], r["PartNo"], r["LotNo"], r["StockState"], r["UomCode"]);
+                sheet.Rows.Add(r["LocationNo"], r["PostingSlotId"], r["PartNo"], r["LotNo"], r["StockState"], r["UomCode"]);
             }
             return sheet;
         }
@@ -1106,6 +1110,7 @@ namespace PCTP.Modules.KhoCore.UI
                 rows.Columns.Add("StockState", typeof(string));
                 rows.Columns.Add("CountedQty", typeof(decimal));
                 rows.Columns.Add("Note", typeof(string));
+                rows.Columns.Add("SlotId", typeof(int));
                 var parseErrors = new List<string>();
                 int blank = 0;
                 using (var package = new ExcelPackage(new FileInfo(path)))
@@ -1122,6 +1127,7 @@ namespace PCTP.Modules.KhoCore.UI
                         if (!col.ContainsKey(need)) throw new InvalidOperationException("Thiếu cột \"" + need + "\" ở dòng tiêu đề (dùng \"Xuất phiếu Excel\" làm mẫu).");
                     int stateCol = col.ContainsKey("StockState") ? col["StockState"] : 0;
                     int noteCol = col.ContainsKey("Note") ? col["Note"] : 0;
+                    int slotCol = col.ContainsKey("SlotId") ? col["SlotId"] : 0;
                     for (int r = 2; r <= ws.Dimension.End.Row; r++)
                     {
                         string location = Cell(ws, r, col["LocationNo"]), part = Cell(ws, r, col["PartNo"]), lot = Cell(ws, r, col["LotNo"]);
@@ -1143,8 +1149,12 @@ namespace PCTP.Modules.KhoCore.UI
                         if (location.Length == 0 || part.Length == 0 || lot.Length == 0) { parseErrors.Add("Dòng " + r + ": thiếu LocationNo / PartNo / LotNo."); continue; }
                         string state = Cell(ws, r, stateCol);
                         string note = Cell(ws, r, noteCol);
+                        string slotText = slotCol == 0 ? string.Empty : Cell(ws, r, slotCol);
+                        int slotId = 0;
+                        if (slotText.Length > 0 && (!int.TryParse(slotText, out slotId) || slotId <= 0))
+                        { parseErrors.Add("Dòng " + r + ": SlotId \"" + slotText + "\" không hợp lệ."); continue; }
                         rows.Rows.Add(r, location, part, lot, string.IsNullOrEmpty(state) ? (object)DBNull.Value : state, qty,
-                            string.IsNullOrEmpty(note) ? (object)DBNull.Value : note);
+                            string.IsNullOrEmpty(note) ? (object)DBNull.Value : note, slotId > 0 ? (object)slotId : DBNull.Value);
                     }
                 }
                 if (parseErrors.Count > 0)

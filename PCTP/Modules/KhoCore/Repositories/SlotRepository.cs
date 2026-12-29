@@ -388,7 +388,7 @@ WHERE SiteCode=@site AND SlotId = @SlotId;";
         public SlotLotInfo GetSlotLotById(int slotLotId)
         {
             DataTable dt = LoadData(
-                "SELECT SlotLotId, SlotId, LotNo, ItemCode, Quantity, TemCode, QrData, ImportDate, PhieuStatus " +
+                "SELECT SlotLotId, SlotId, LotNo, ItemCode, Quantity, TemCode, QrData, ImportDate, NgaySX, SoPhieuTong, MaPhieu, PhieuStatus " +
                 "FROM dbo.FVN_SlotLot WHERE SiteCode = @site AND SlotLotId = @id",
                 SiteParam(),
                 new SqlParameter("@id", slotLotId));
@@ -406,6 +406,9 @@ WHERE SiteCode=@site AND SlotId = @SlotId;";
                 TemCode = r["TemCode"] as string,
                 RawQr = r["QrData"] == DBNull.Value ? null : r["QrData"].ToString(),
                 ImportDate = r["ImportDate"] == DBNull.Value ? (DateTime?)null : Convert.ToDateTime(r["ImportDate"]),
+                NgaySX = r["NgaySX"] == DBNull.Value ? null : Convert.ToString(r["NgaySX"]),
+                SoPhieuTong = r["SoPhieuTong"] == DBNull.Value ? null : Convert.ToString(r["SoPhieuTong"]),
+                MaPhieu = r["MaPhieu"] == DBNull.Value ? null : Convert.ToString(r["MaPhieu"]),
                 PhieuStatus = r["PhieuStatus"] == DBNull.Value ? (byte)0 : Convert.ToByte(r["PhieuStatus"])
             };
         }
@@ -423,7 +426,7 @@ WHERE SiteCode=@site AND SlotId = @SlotId;";
         public void DeleteSlotLot(int slotLotId)
         {
             ExecuteNonQuery("DELETE FROM dbo.FVN_SlotLot WHERE SiteCode=@site AND SlotLotId = @id",
-                new SqlParameter("@id", slotLotId));
+                SiteParam(), new SqlParameter("@id", slotLotId));
         }
         // ============================================================
         // ✅ FIX: implement SaveLots — xoá cũ, insert lại toàn bộ
@@ -531,7 +534,10 @@ WHERE SiteCode=@site AND SlotId = @SlotId;";
             string temCode,
             string qrData,
             DateTime importDate,
-            byte phieuStatus = 0)
+            byte phieuStatus = 0,
+            string ngaySx = null,
+            string soPhieuTong = null,
+            string maPhieu = null)
         {
             if (slotId <= 0)
                 throw new ArgumentException("SlotId không hợp lệ.", nameof(slotId));
@@ -544,9 +550,11 @@ WHERE SiteCode=@site AND SlotId = @SlotId;";
 
             const string sql = @"
 INSERT INTO dbo.FVN_SlotLot
-    (SiteCode, SlotId, ItemCode, LotNo, Quantity, TemCode, QrData, ImportDate, CreatedDate, PhieuStatus, MaterialLotId)
+    (SiteCode, SlotId, ItemCode, LotNo, Quantity, TemCode, QrData, ImportDate, CreatedDate,
+     NgaySX, SoPhieuTong, MaPhieu, PhieuStatus, MaterialLotId)
 VALUES
-    (@site, @SlotId, @ItemCode, @LotNo, @Quantity, @TemCode, @QrData, @ImportDate, GETDATE(), @PhieuStatus,
+    (@site, @SlotId, @ItemCode, @LotNo, @Quantity, @TemCode, @QrData, @ImportDate, GETDATE(),
+     @NgaySX, @SoPhieuTong, @MaPhieu, @PhieuStatus,
      dbo.ufn_FVN_ResolveMaterialLotId(@site, @ItemCode, @LotNo, 1));";
 
             ExecuteNonQuery(sql,
@@ -558,7 +566,10 @@ VALUES
                 new SqlParameter("@Quantity", SqlDbType.Int) { Value = quantity },
                 new SqlParameter("@TemCode", SqlDbType.NVarChar, 100) { Value = (object)temCode ?? DBNull.Value },
                 new SqlParameter("@QrData", SqlDbType.NVarChar, -1) { Value = (object)qrData ?? DBNull.Value },
-                new SqlParameter("@ImportDate", SqlDbType.DateTime) { Value = importDate });
+                new SqlParameter("@ImportDate", SqlDbType.DateTime) { Value = importDate },
+                new SqlParameter("@NgaySX", SqlDbType.NVarChar, 80) { Value = (object)ngaySx ?? DBNull.Value },
+                new SqlParameter("@SoPhieuTong", SqlDbType.NVarChar, 100) { Value = (object)soPhieuTong ?? DBNull.Value },
+                new SqlParameter("@MaPhieu", SqlDbType.NVarChar, 100) { Value = (object)maPhieu ?? DBNull.Value });
         }
 
         public void RefreshSlotHeader(int slotId)

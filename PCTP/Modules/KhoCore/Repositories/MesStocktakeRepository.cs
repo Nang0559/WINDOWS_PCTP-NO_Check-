@@ -21,7 +21,7 @@ namespace PCTP.Modules.KhoCore.Repositories
         /// Migration tối thiểu để màn hình chạy: <see cref="ListLines"/> gọi MES.usp_FVN_Stocktake_ListLines (208), dựa trên 206 (kiểm soát / đóng kho). Quy tắc: nâng hằng số này
         /// khi ứng dụng bắt đầu ĐỌC đối tượng do migration mới tạo / đổi. 207 (cờ ExemptAddedLines) là tuỳ chọn: ứng dụng không đọc cột đó.
         /// </summary>
-        public const string RequiredMigration = "208";
+        public const string RequiredMigration = "434";
 
         /// <summary>
         /// Kiểm tra migration <see cref="RequiredMigration"/> đã cài. Trả false (kèm lý do) thay vì để lỗi SQL "Invalid object / column name" nổ ra lúc nạp dòng.
@@ -216,7 +216,7 @@ ORDER BY e.StocktakeEventId;",
 
         /// <summary>Adds a counted line for stock that was not in the snapshot (found stock). Reason is mandatory.</summary>
         public long AddLine(long stocktakeId, string locationNo, string partNo, string lotNo, string stockState,
-            decimal countedQty, string actor, string reason)
+            decimal countedQty, string actor, string reason, int? slotId = null)
         {
             using (var cn = new SqlConnection(_connectionString))
             using (var cmd = new SqlCommand("MES.usp_FVN_Stocktake_AddLine", cn) { CommandType = CommandType.StoredProcedure, CommandTimeout = 120 })
@@ -229,6 +229,7 @@ ORDER BY e.StocktakeEventId;",
                 var qty = cmd.Parameters.Add("@CountedQty", SqlDbType.Decimal); qty.Precision = 19; qty.Scale = 6; qty.Value = countedQty;
                 cmd.Parameters.Add("@ActorCode", SqlDbType.NVarChar, 100).Value = actor;
                 cmd.Parameters.Add("@Reason", SqlDbType.NVarChar, 1000).Value = reason;
+                cmd.Parameters.Add("@SlotId", SqlDbType.Int).Value = (object)slotId ?? DBNull.Value;
                 var id = cmd.Parameters.Add("@StocktakeLineId", SqlDbType.BigInt);
                 id.Direction = ParameterDirection.Output;
                 cn.Open();
@@ -280,9 +281,26 @@ ORDER BY e.StocktakeEventId;",
             {
                 cmd.Parameters.Add("@StocktakeId", SqlDbType.BigInt).Value = stocktakeId;
                 cmd.Parameters.Add("@ActorCode", SqlDbType.NVarChar, 100).Value = actor;
+                // Cột SlotId (tuỳ chọn) đi bằng TVP riêng; TVP số đếm giữ nguyên cấu trúc cũ.
+                var countRows = rows.Copy();
+                var slots = new DataTable();
+                slots.Columns.Add("RowNo", typeof(int));
+                slots.Columns.Add("SlotId", typeof(int));
+                if (countRows.Columns.Contains("SlotId"))
+                {
+                    foreach (DataRow r in countRows.Rows)
+                        if (r["SlotId"] != DBNull.Value) slots.Rows.Add(r["RowNo"], r["SlotId"]);
+                    countRows.Columns.Remove("SlotId");
+                }
                 var tvp = cmd.Parameters.Add("@Rows", SqlDbType.Structured);
                 tvp.TypeName = "MES.FVN_StocktakeCountImportRow";
-                tvp.Value = rows;
+                tvp.Value = countRows;
+                if (slots.Rows.Count > 0)   // TVP rỗng phải bỏ hẳn tham số
+                {
+                    var slotTvp = cmd.Parameters.Add("@Slots", SqlDbType.Structured);
+                    slotTvp.TypeName = "MES.FVN_StocktakeImportSlot";
+                    slotTvp.Value = slots;
+                }
                 cmd.Parameters.Add("@FileName", SqlDbType.NVarChar, 260).Value = (object)fileName ?? DBNull.Value;
                 cmd.Parameters.Add("@AllOrNothing", SqlDbType.Bit).Value = allOrNothing;
                 var applied = cmd.Parameters.Add("@Applied", SqlDbType.Int); applied.Direction = ParameterDirection.Output;
