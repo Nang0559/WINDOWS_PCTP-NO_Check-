@@ -747,7 +747,7 @@ namespace PCTP.Modules.MesPlanning.UI
                 DataTable hu = await Task.Run(() => _service.GetHandlingUnitForIssue(siteCode, raw));
                 if (IsDisposed) return;
                 if (hu == null || hu.Rows.Count == 0)
-                    throw new InvalidOperationException("Không tìm thấy thùng còn khả dụng tại 20-PART.");
+                    throw new InvalidOperationException("Không tìm thấy thùng còn khả dụng tại 20-PART." + DescribeUnavailable(siteCode, raw));
                 DataRow carton = hu.Rows[0];
                 string partNo = Txt(carton, "PartNo");
                 string lotNo = Txt(carton, "LotNo");
@@ -907,6 +907,36 @@ namespace PCTP.Modules.MesPlanning.UI
                 AddQueueRow(rejected, "ERR");
                 RebuildDisplay();
                 ScanFail(rejected.Message);
+            }
+        }
+
+        /// <summary>Chỉ đọc: nêu trạng thái thật của QR bị từ chối. Không nới điều kiện chọn thùng.</summary>
+        private static string DescribeUnavailable(string siteCode, string qr)
+        {
+            try
+            {
+                using (var cn = new System.Data.SqlClient.SqlConnection(PCTP.ClassSQL.SQLPROVIDER.GetConfiguredConnection()))
+                using (var cmd = new System.Data.SqlClient.SqlCommand(@"SELECT TOP (1) h.HandlingUnitStatus,l.LifecycleState,b.PartNotIssuedQty
+FROM MES.FVN_HandlingUnit h
+LEFT JOIN MES.FVN_HandlingUnitLifecycle l ON l.HandlingUnitId=h.HandlingUnitId
+LEFT JOIN MES.vw_FVN_HandlingUnitWipBalance b ON b.HandlingUnitId=h.HandlingUnitId
+WHERE h.SiteCode=@Site AND h.QrPayload=@Qr", cn))
+                {
+                    cmd.Parameters.AddWithValue("@Site", siteCode);
+                    cmd.Parameters.AddWithValue("@Qr", qr);
+                    cn.Open();
+                    using (var r = cmd.ExecuteReader())
+                    {
+                        if (!r.Read()) return " QR chưa đăng ký thùng (HU) tại site " + siteCode + ".";
+                        return " Trạng thái thùng: " + Convert.ToString(r[0]) + " / " + Convert.ToString(r[1]) +
+                            ", còn tại PART: " + Convert.ToString(r[2]) + ".";
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Trace.TraceWarning("DescribeUnavailable: " + ex.Message);
+                return string.Empty;
             }
         }
 
