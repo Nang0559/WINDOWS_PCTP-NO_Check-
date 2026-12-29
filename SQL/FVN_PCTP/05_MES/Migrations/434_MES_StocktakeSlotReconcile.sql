@@ -30,12 +30,19 @@ IF OBJECT_ID('tempdb..#FvnReplace') IS NOT NULL DROP PROCEDURE #FvnReplace;
 IF OBJECT_ID('tempdb..#FvnBackup') IS NOT NULL DROP PROCEDURE #FvnBackup;
 IF OBJECT_ID('tempdb..#FvnSeal') IS NOT NULL DROP PROCEDURE #FvnSeal;
 GO
-CREATE PROCEDURE #FvnReplace @Name nvarchar(400),@Old nvarchar(max),@New nvarchar(max),@N int AS
+CREATE PROCEDURE #FvnReplace @Name nvarchar(400),@Old nvarchar(max),@New nvarchar(max),@N int,@Old2 nvarchar(max)=NULL,@New2 nvarchar(max)=NULL AS
 BEGIN
     DECLARE @Def nvarchar(max)=OBJECT_DEFINITION(OBJECT_ID(@Name)),@P int,@Q int,@Msg nvarchar(2048);
     IF @Def IS NULL OR (DATALENGTH(@Def)-DATALENGTH(REPLACE(@Def,@Old,N'')))/DATALENGTH(@Old)<>@N
     BEGIN SET @Msg=LEFT(CONCAT(N'Anchor mismatch trong ',@Name,N': ',@Old),2000); THROW 68901,@Msg,1; END;
     SET @Def=REPLACE(@Def,@Old,@New);
+    /* Cặp thay thế thứ hai: dùng khi hai chỗ phải đổi trong CÙNG một ALTER (mỗi chỗ đúng 1 lần). */
+    IF @Old2 IS NOT NULL
+    BEGIN
+        IF (DATALENGTH(@Def)-DATALENGTH(REPLACE(@Def,@Old2,N'')))/DATALENGTH(@Old2)<>1
+        BEGIN SET @Msg=LEFT(CONCAT(N'Anchor mismatch trong ',@Name,N': ',@Old2),2000); THROW 68901,@Msg,1; END;
+        SET @Def=REPLACE(@Def,@Old2,@New2);
+    END;
     SET @P=CHARINDEX(N'CREATE',@Def);
     WHILE @P>0
     BEGIN
@@ -46,7 +53,12 @@ BEGIN
     END;
     IF @P=0 THROW 68902,N'Không tìm thấy header CREATE.',1;
     SET @Def=STUFF(@Def,@P,6,N'ALTER');
-    EXEC sys.sp_executesql @Def;
+    DECLARE @Rc int,@Err int;
+    EXEC @Rc=sys.sp_executesql @Def;
+    SELECT @Err=@@ERROR;
+    /* Lỗi biên dịch trong ALTER không tự dừng batch ngoài: phải tự chặn để rollback. */
+    IF @Rc<>0 OR @Err<>0
+    BEGIN SET @Msg=CONCAT(N'ALTER thất bại: ',@Name,N', lỗi ',@Err); THROW 68903,@Msg,1; END;
 END;
 GO
 CREATE PROCEDURE #FvnBackup @Ver varchar(10),@Name nvarchar(400) AS
@@ -385,8 +397,7 @@ EXEC #FvnReplace N'MES.usp_FVN_Stocktake_Create',N'IF NOT EXISTS(SELECT 1 FROM M
 EXEC #FvnReplace N'MES.usp_FVN_Stocktake_ConfirmMatch',N'l.CountedQty IS NULL AND l.IsUnexpected=0 AND d.DriftQty=0',N'l.CountedQty IS NULL AND l.IsUnexpected=0 AND d.DriftQty=0 AND l.ExpectedQty<>0',1;
 EXEC #FvnReplace N'MES.usp_FVN_Stocktake_ImportCounts',N'@ImportBatchId bigint=NULL OUTPUT',N'@ImportBatchId bigint=NULL OUTPUT,@Slots MES.FVN_StocktakeImportSlot READONLY',1;
 EXEC #FvnReplace N'MES.usp_FVN_Stocktake_ImportCounts',N'CREATE TABLE #L(StocktakeLineId bigint NOT NULL PRIMARY KEY,',N'CREATE TABLE #L(PostingSlotId int NULL,StocktakeLineId bigint NOT NULL PRIMARY KEY,',1;
-EXEC #FvnReplace N'MES.usp_FVN_Stocktake_ImportCounts',N'INSERT #L(StocktakeLineId,LocationNo,PartNo,LotNo,StockState)',N'INSERT #L(StocktakeLineId,LocationNo,PartNo,LotNo,StockState,PostingSlotId)',1;
-EXEC #FvnReplace N'MES.usp_FVN_Stocktake_ImportCounts',N'SELECT StocktakeLineId,LocationNo,PartNo,LotNo,StockState FROM MES.FVN_StocktakeLine',N'SELECT StocktakeLineId,LocationNo,PartNo,LotNo,StockState,PostingSlotId FROM MES.FVN_StocktakeLine',1;
+EXEC #FvnReplace N'MES.usp_FVN_Stocktake_ImportCounts',N'INSERT #L(StocktakeLineId,LocationNo,PartNo,LotNo,StockState)',N'INSERT #L(StocktakeLineId,LocationNo,PartNo,LotNo,StockState,PostingSlotId)',1,N'SELECT StocktakeLineId,LocationNo,PartNo,LotNo,StockState FROM MES.FVN_StocktakeLine',N'SELECT StocktakeLineId,LocationNo,PartNo,LotNo,StockState,PostingSlotId FROM MES.FVN_StocktakeLine';
 EXEC #FvnReplace N'MES.usp_FVN_Stocktake_ImportCounts',N'AND (r.StockState IS NULL OR l.StockState=r.StockState)',N'AND (r.StockState IS NULL OR l.StockState=r.StockState) AND NOT EXISTS(SELECT 1 FROM @Slots s WHERE s.RowNo=r.RowNo AND s.SlotId<>l.PostingSlotId)',1;
 EXEC #FvnReplace N'MES.usp_FVN_Stocktake_ImportCounts',N'thêm cột StockState để chọn dòng.',N'thêm cột StockState / SlotId để chọn dòng.',1;
 EXEC #FvnReplace N'MES.usp_PostInventoryMovement',N'OR ISNULL(FromSlotId,0)<>ISNULL(@FromSlotId,0) OR ISNULL(ToSlotId,0)<>ISNULL(@ToSlotId,0)',N'OR ISNULL(FromSlotId,0)<>ISNULL(@FromSlotId,0) OR ISNULL(ToSlotId,0)<>ISNULL(@ToSlotId,0) OR ReferenceType<>@ReferenceType OR ISNULL(FromStockState,'''')<>CASE WHEN @FromLocationNo IS NULL THEN '''' ELSE @FromStockState END OR ISNULL(ToStockState,'''')<>CASE WHEN @ToLocationNo IS NULL THEN '''' ELSE @ToStockState END',1;

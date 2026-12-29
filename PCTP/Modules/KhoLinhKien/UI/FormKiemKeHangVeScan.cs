@@ -847,6 +847,19 @@ namespace PCTP.Modules.KhoLinhKien.UI
             catch (Exception ex)
             {
                 SystemSounds.Hand.Play();
+                // 62910 = trigger PoOpenGuard từ chối, cả transaction đã rollback: không có chứng từ nào để phát lại.
+                // Đóng batch để quét được tem khác. Lỗi khác (timeout, mất kết nối...) vẫn giữ khóa chống trùng.
+                var sqlError = ex as System.Data.SqlClient.SqlException;
+                if (boxesProcessed == 0 && sqlError != null && sqlError.Number == 62910)
+                {
+                    _pendingPayload = null;
+                    _pendingKey = null;
+                    _pendingReceiptNo = null;
+                    _pendingDeliveryScheduleId = null;
+                    _pendingBatchTotalQty = 0m;
+                    _pendingQtyRemaining = 0m;
+                    _pendingPackQty = 0m;
+                }
                 try { LoadLots(payload); } catch { }
                 string partial = boxesProcessed > 0
                     ? string.Format("Lượt này đã xử lý {0} thùng, nhận {1:N3}. ", boxesProcessed, receivedThisAttempt)
