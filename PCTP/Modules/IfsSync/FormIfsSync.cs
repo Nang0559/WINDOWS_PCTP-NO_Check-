@@ -50,6 +50,13 @@ namespace PCTP.Modules.IfsSync
             AutoScaleMode = AutoScaleMode.Font;
             BuildLayout();
             Shown += (s, e) => RefreshHistory();
+            FormClosing += (s, e) =>
+            {
+                if (!_isRunning || e.CloseReason == CloseReason.WindowsShutDown || e.CloseReason == CloseReason.TaskManagerClosing) return;
+                e.Cancel = true;
+                XtraMessageBox.Show(this, "Đang chạy tác vụ IFS. Chờ hoàn tất rồi đóng màn hình.", Text,
+                    MessageBoxButtons.OK, MessageBoxIcon.Information);
+            };
         }
 
         private void BuildLayout()
@@ -413,7 +420,6 @@ namespace PCTP.Modules.IfsSync
                     "CUSTOMER: " + result.CustomerRows + Environment.NewLine +
                     "SALES_PART: " + result.SalesPartRows + Environment.NewLine +
                     "SALES_PART_CROSS_REF: " + result.SalesPartCrossRefRows;
-                RefreshHistory();
                 XtraMessageBox.Show(this, _details.Text, "Đồng bộ hoàn tất",
                     MessageBoxButtons.OK, MessageBoxIcon.Information);
             }
@@ -421,14 +427,18 @@ namespace PCTP.Modules.IfsSync
             {
                 _status.Text = "Đồng bộ thất bại. Xem chi tiết lỗi bên dưới.";
                 _details.Text = ex.ToString();
-                RefreshHistory();
                 XtraMessageBox.Show(this, ex.Message, "Đồng bộ IFS thất bại",
                     MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
             finally
             {
-                SetBusy(false, _status.Text);
+                // Nạp lịch sử ghi đè ô trạng thái / chi tiết: giữ lại kết quả của lần đồng bộ vừa chạy.
+                string outcome = _status.Text;
+                string outcomeDetails = _details.Text;
+                SetBusy(false, outcome);
                 RefreshHistory();
+                _status.Text = outcome + " | " + _status.Text;
+                _details.Text = outcomeDetails;
             }
         }
 

@@ -45,6 +45,9 @@ namespace PCTP.Modules.KhoCore.UI
         private string _pendingArea, _pendingNode;
         private long _pendingId;
         private bool _loaded;
+        private bool _lastWasError;
+        private readonly System.Collections.Generic.Dictionary<string, bool> _freezeRequired =
+            new System.Collections.Generic.Dictionary<string, bool>();
 
         // Đếm mù: người đếm không được thấy tồn hệ thống / chênh lệch (docs/WMS_STOCKTAKE_DESIGN.md §7.3).
         private static readonly string[] BlindLineColumns =
@@ -332,6 +335,17 @@ namespace PCTP.Modules.KhoCore.UI
             bool lineSelected = has && _lineView.GetFocusedDataRow() != null;
             bool counting = status == "COUNTING", submitted = status == "SUBMITTED", rejected = status == "REJECTED";
             bool open = counting || submitted || rejected;
+            bool requireFreeze = open && IsFreezeRequired();
+            bool blocked = requireFreeze && !frozen;   // SQL sẽ từ chối đếm / nộp / duyệt
+            const string freezeFirst = "kho chưa đóng (chính sách bắt buộc đóng kho trước).";
+            bool canCount = counting && !blocked;
+            string whyNoCount = !counting ? null : freezeFirst;
+
+            // CANCELLED: khóa ô nhập. Ô Lý do vẫn mở khi kho còn đóng vì "Mở kho" cần lý do.
+            bool cancelled = status == "CANCELLED";
+            _scan.Enabled = !cancelled;
+            _countedQty.Enabled = !cancelled;
+            _reason.Enabled = !cancelled || frozen;
 
             const string pickHeader = "chọn một đợt kiểm kê ở lưới trên.";
             Func<string, string> needStatus = needed => !has ? pickHeader : "đợt đang ở trạng thái " + status + ", cần " + needed + ".";
@@ -341,15 +355,15 @@ namespace PCTP.Modules.KhoCore.UI
             SetAction("In phiếu kiểm", has, pickHeader);
             SetAction("Xuất phiếu Excel", has, pickHeader);
 
-            SetAction("Ghi số đếm", counting && lineSelected, !counting ? needStatus("COUNTING") : "chọn một dòng LOT (hoặc quét QR) trước.");
-            SetAction("Nhập số đếm Excel", counting, needStatus("COUNTING"));
-            SetAction("Thêm dòng ngoài snapshot", counting, needStatus("COUNTING"));
-            SetAction("Xác nhận khớp (dòng chọn)", counting && lineSelected, !counting ? needStatus("COUNTING") : "chọn các dòng cần xác nhận (Ctrl/Shift).");
-            SetAction("Xác nhận khớp tất cả chưa đếm", counting, needStatus("COUNTING"));
+            SetAction("Ghi số đếm", canCount && lineSelected, !counting ? needStatus("COUNTING") : blocked ? freezeFirst : "chọn một dòng LOT (hoặc quét QR) trước.");
+            SetAction("Nhập số đếm Excel", canCount, whyNoCount ?? needStatus("COUNTING"));
+            SetAction("Thêm dòng ngoài snapshot", canCount, whyNoCount ?? needStatus("COUNTING"));
+            SetAction("Xác nhận khớp (dòng chọn)", canCount && lineSelected, !counting ? needStatus("COUNTING") : blocked ? freezeFirst : "chọn các dòng cần xác nhận (Ctrl/Shift).");
+            SetAction("Xác nhận khớp tất cả chưa đếm", canCount, whyNoCount ?? needStatus("COUNTING"));
 
-            SetAction("Nộp kiểm kê", counting, needStatus("COUNTING"));
+            SetAction("Nộp kiểm kê", canCount, whyNoCount ?? needStatus("COUNTING"));
             SetAction("Ghi lý do lệch (dòng chọn)", submitted && !IsBlind, !submitted ? needStatus("SUBMITTED") : "tắt \"Đếm mù\" (cần quyền duyệt) để thấy dòng lệch.");
-            SetAction("Duyệt & ghi sổ", submitted, needStatus("SUBMITTED"));
+            SetAction("Duyệt & ghi sổ", submitted && !blocked, submitted ? freezeFirst : needStatus("SUBMITTED"));
             SetAction("Từ chối", submitted, needStatus("SUBMITTED"));
 
             SetAction("Mở kho", has && frozen && status != "APPROVED", !has ? pickHeader : status == "APPROVED" ? "đợt đang duyệt & ghi sổ." : "kho không ở trạng thái đóng.");
@@ -359,16 +373,29 @@ namespace PCTP.Modules.KhoCore.UI
             SetAction("Lịch sử", has, pickHeader);
             SetAction("Xuất Excel", has, pickHeader);
 
-            _hint.Text = BuildHint(has, status, frozen);
+            _hint.Text = BuildHint(has, status, frozen, requireFreeze);
         }
 
-        private static string BuildHint(bool has, string status, bool frozen)
+        /// <summary>Đọc chính sách một lần cho mỗi Area đến lần nạp lại; không đọc được thì không khóa nút, để SQL quyết định.</summary>
+        private bool IsFreezeRequired()
+        {
+            string area = AreaCode;
+            if (area == null) return false;
+            bool required;
+            if (_freezeRequired.TryGetValue(area, out required)) return required;
+            try { required = _repository.RequiresFreeze(_siteCode, area); }
+            catch (Exception) { return false; }
+            _freezeRequired[area] = required;
+            return required;
+        }
+
+        private static string BuildHint(bool has, string status, bool frozen, bool requireFreeze)
         {
             if (!has) return "BƯỚC 1 → Chọn Area / Kho rồi bấm \"Tạo đợt kiểm kê\" (hoặc chọn một đợt ở lưới trên).";
             switch (status)
             {
                 case "COUNTING":
-                    return frozen
+                    return frozen || !requireFreeze
                         ? "BƯỚC 3 → Quét QR / LOT, nhập SL thực đếm rồi \"Ghi số đếm\" (hoặc \"Nhập số đếm Excel\"). Đếm xong mọi dòng → \"Nộp kiểm kê\"."
                         : "BƯỚC 2 → Kho chưa đóng: bấm \"Đóng kho (khoá GD)\" (cần quyền). Nếu tồn đã đổi từ lúc tạo đợt, bấm thêm \"Đồng bộ lại tồn\". Sau đó mới đếm.";
                 case "SUBMITTED":
@@ -414,19 +441,16 @@ namespace PCTP.Modules.KhoCore.UI
         private void RunActionWithFeedback(string caption, Action action)
         {
             _status.Text = string.Empty;
+            _lastWasError = false;
             try { action(); }
-            catch (Exception ex) { SetStatus(ex.Message); }
+            catch (Exception ex) { SetError(ex.Message); }
 
             string message = (_status.Text ?? string.Empty).Trim();
-            if (message.Length == 0)
+            bool noResult = message.Length == 0;
+            if (noResult)
                 message = "Thao tác đã kết thúc nhưng không có kết quả được ghi nhận. Hãy bấm Làm mới và kiểm tra trạng thái đợt kiểm kê.";
 
-            bool warning = message.StartsWith("⚠", StringComparison.Ordinal)
-                || message.IndexOf("không ", StringComparison.OrdinalIgnoreCase) >= 0
-                || message.IndexOf("chưa ", StringComparison.OrdinalIgnoreCase) >= 0
-                || message.IndexOf("lỗi", StringComparison.OrdinalIgnoreCase) >= 0
-                || message.IndexOf("bắt buộc", StringComparison.OrdinalIgnoreCase) >= 0
-                || message.IndexOf("không đủ", StringComparison.OrdinalIgnoreCase) >= 0;
+            bool warning = noResult || _lastWasError || message.StartsWith("⚠", StringComparison.Ordinal);
             MessageBox.Show(this, message, caption, MessageBoxButtons.OK,
                 warning ? MessageBoxIcon.Warning : MessageBoxIcon.Information);
         }
@@ -443,6 +467,7 @@ namespace PCTP.Modules.KhoCore.UI
         private void LoadData()
         {
             if (string.IsNullOrWhiteSpace(AreaCode)) return;
+            _freezeRequired.Clear();
             try
             {
                 AuthorizationGuard.DemandScope("WAREHOUSE.STOCK_VIEW", "AREA", AreaCode, _siteCode);
@@ -469,7 +494,7 @@ namespace PCTP.Modules.KhoCore.UI
                 _warehouse.EditValueChanged += Warehouse_EditValueChanged;
                 LoadHeaders();
             }
-            catch (Exception ex) { SetStatus(ex.Message); }
+            catch (Exception ex) { SetError(ex.Message); }
         }
 
         private void Warehouse_EditValueChanged(object sender, EventArgs e) { LoadHeaders(); }
@@ -477,6 +502,7 @@ namespace PCTP.Modules.KhoCore.UI
         private void LoadHeaders()
         {
             if (string.IsNullOrWhiteSpace(AreaCode)) return;
+            _freezeRequired.Clear();
             try
             {
                 AuthorizationGuard.DemandScope("WAREHOUSE.STOCK_VIEW", "AREA", AreaCode, _siteCode);
@@ -488,7 +514,7 @@ namespace PCTP.Modules.KhoCore.UI
                 UpdateActionStates();
                 SetStatus("Site " + _siteCode + " · Area " + AreaCode + FrozenSummary());
             }
-            catch (Exception ex) { SetStatus(ex.Message); }
+            catch (Exception ex) { SetError(ex.Message); }
         }
 
         private void LoadLines()
@@ -503,7 +529,7 @@ namespace PCTP.Modules.KhoCore.UI
                 string notice = FreezeNotice("đếm");
                 if (notice != null) SetStatus("⚠ " + notice);
             }
-            catch (Exception ex) { SetStatus(ex.Message); }
+            catch (Exception ex) { SetError(ex.Message); }
         }
 
         /// <summary>Nạp lại dòng nhưng giữ nguyên dòng đang chọn và vị trí cuộn (đợt có hàng nghìn dòng).</summary>
@@ -668,7 +694,7 @@ namespace PCTP.Modules.KhoCore.UI
                 LoadHeaders();
                 SetStatus("Đã tạo đợt kiểm kê #" + _selectedId + ". A0 ảo không nằm trong kiểm kê vật lý. Cần \"Đóng kho\" trước khi đếm.");
             }
-            catch (Exception ex) { SetStatus(ex.Message); }
+            catch (Exception ex) { SetError(ex.Message); }
         }
 
         private void CountLine()
@@ -689,7 +715,7 @@ namespace PCTP.Modules.KhoCore.UI
                 _scan.Focus();
                 SetStatus("Đã ghi số đếm cho " + Convert.ToString(row["PartNo"]) + " / " + Convert.ToString(row["LotNo"]));
             }
-            catch (Exception ex) { SetStatus(ex.Message); }
+            catch (Exception ex) { SetError(ex.Message); }
         }
 
         private void Submit()
@@ -703,7 +729,7 @@ namespace PCTP.Modules.KhoCore.UI
                 LoadHeaders();
                 SetStatus("Đã nộp đợt kiểm kê để duyệt.");
             }
-            catch (Exception ex) { SetStatus(ex.Message); }
+            catch (Exception ex) { SetError(ex.Message); }
         }
 
         private void ApproveAndPost()
@@ -719,7 +745,7 @@ namespace PCTP.Modules.KhoCore.UI
                 LoadHeaders();
                 SetStatus("Đã duyệt và ghi sổ điều chỉnh tồn MES.");
             }
-            catch (Exception ex) { SetStatus(ex.Message); }
+            catch (Exception ex) { SetError(ex.Message); }
         }
 
         private void Reject()
@@ -733,7 +759,7 @@ namespace PCTP.Modules.KhoCore.UI
                 LoadHeaders();
                 SetStatus("Đã từ chối đợt kiểm kê.");
             }
-            catch (Exception ex) { SetStatus(ex.Message); }
+            catch (Exception ex) { SetError(ex.Message); }
         }
 
         private void CancelStocktake()
@@ -762,7 +788,7 @@ namespace PCTP.Modules.KhoCore.UI
                 LoadHeaders();
                 SetStatus("Đã huỷ đợt kiểm kê " + stocktakeNo + ".");
             }
-            catch (Exception ex) { SetStatus(ex.Message); }
+            catch (Exception ex) { SetError(ex.Message); }
         }
 
         private void Reopen()
@@ -776,7 +802,7 @@ namespace PCTP.Modules.KhoCore.UI
                 LoadHeaders();
                 SetStatus("Đã mở lại đợt kiểm kê để đếm lại.");
             }
-            catch (Exception ex) { SetStatus(ex.Message); }
+            catch (Exception ex) { SetError(ex.Message); }
         }
 
         private void Rebase()
@@ -792,7 +818,7 @@ namespace PCTP.Modules.KhoCore.UI
                 LoadHeaders();
                 SetStatus(changed == 0 ? "Tồn MES không thay đổi so với snapshot." : "Đã đồng bộ lại " + changed + " dòng; cần đếm lại các dòng này.");
             }
-            catch (Exception ex) { SetStatus(ex.Message); }
+            catch (Exception ex) { SetError(ex.Message); }
         }
 
         private void AddUnexpectedLine()
@@ -833,7 +859,7 @@ namespace PCTP.Modules.KhoCore.UI
                 LoadLines();
                 SetStatus("Đã thêm dòng ngoài snapshot #" + lineId + " (đánh dấu IsUnexpected).");
             }
-            catch (Exception ex) { SetStatus(ex.Message); }
+            catch (Exception ex) { SetError(ex.Message); }
         }
 
         private void ShowHistory()
@@ -852,7 +878,7 @@ namespace PCTP.Modules.KhoCore.UI
                     dialog.ShowDialog(this);
                 }
             }
-            catch (Exception ex) { SetStatus(ex.Message); }
+            catch (Exception ex) { SetError(ex.Message); }
         }
 
         private void ExportLines()
@@ -868,7 +894,7 @@ namespace PCTP.Modules.KhoCore.UI
                     SetStatus("Đã xuất " + Path.GetFileName(dialog.FileName));
                 }
             }
-            catch (Exception ex) { SetStatus(ex.Message); }
+            catch (Exception ex) { SetError(ex.Message); }
         }
 
         /// <summary>
@@ -996,7 +1022,7 @@ namespace PCTP.Modules.KhoCore.UI
                 LoadHeaders();
                 SetStatus("Đã đóng kho cho đợt #" + _selectedId + ". Nếu tồn đã đổi từ lúc tạo snapshot, bấm \"Đồng bộ lại tồn\" rồi mới đếm." + FrozenSummary());
             }
-            catch (Exception ex) { SetStatus(ex.Message); }
+            catch (Exception ex) { SetError(ex.Message); }
         }
 
         private void UnfreezeWarehouse()
@@ -1016,7 +1042,7 @@ namespace PCTP.Modules.KhoCore.UI
                 LoadHeaders();
                 SetStatus("Đã mở kho cho đợt #" + _selectedId + "." + FrozenSummary());
             }
-            catch (Exception ex) { SetStatus(ex.Message); }
+            catch (Exception ex) { SetError(ex.Message); }
         }
 
         /// <summary>Phiếu kiểm: chỉ Location / Part / LOT / ĐVT, KHÔNG có tồn hệ thống (đếm mù), cột trống để ghi tay.</summary>
@@ -1055,7 +1081,7 @@ namespace PCTP.Modules.KhoCore.UI
                 grid.ShowPrintPreview();
                 SetStatus("Phiếu kiểm " + sheet.Rows.Count + " dòng (không có tồn hệ thống).");
             }
-            catch (Exception ex) { SetStatus(ex.Message); }
+            catch (Exception ex) { SetError(ex.Message); }
         }
 
         private void ExportCountSheet()
@@ -1081,7 +1107,7 @@ namespace PCTP.Modules.KhoCore.UI
                     SetStatus("Đã xuất phiếu " + sheet.Rows.Count + " dòng. Điền cột CountedQty rồi dùng \"Nhập số đếm Excel\".");
                 }
             }
-            catch (Exception ex) { SetStatus(ex.Message); }
+            catch (Exception ex) { SetError(ex.Message); }
         }
 
         private static string Cell(ExcelWorksheet ws, int row, int col)
@@ -1173,12 +1199,13 @@ namespace PCTP.Modules.KhoCore.UI
                 SetStatus(summary);
                 if (result.Rejected > 0 || result.Applied == 0)
                 {
+                    _lastWasError = true;
                     var lines = result.Rows.AsEnumerable().Where(x => Convert.ToString(x["Status"]) != "APPLIED")
                         .Select(x => "Dòng " + x["RowNo"] + " [" + x["Status"] + "] " + x["LocationNo"] + " / " + x["PartNo"] + " / " + x["LotNo"] + ": " + x["Message"]);
                     ShowTextDialog(summary, string.Join(Environment.NewLine, lines.Take(500)));
                 }
             }
-            catch (Exception ex) { SetStatus(ex.Message); }
+            catch (Exception ex) { SetError(ex.Message); }
         }
 
         private void ShowTextDialog(string title, string body)
@@ -1223,7 +1250,7 @@ namespace PCTP.Modules.KhoCore.UI
                 LoadHeaders();
                 SetStatus("Xác nhận khớp " + r.Item1 + " dòng; bỏ qua " + r.Item2 + " dòng lệch drift (cần Đồng bộ lại tồn) và " + r.Item3 + " dòng khác (đã đếm / ngoài snapshot).");
             }
-            catch (Exception ex) { SetStatus(ex.Message); }
+            catch (Exception ex) { SetError(ex.Message); }
         }
 
         private void ConfirmMatchSelected() { ConfirmMatch(false); }
@@ -1247,9 +1274,11 @@ namespace PCTP.Modules.KhoCore.UI
                 LoadHeaders();
                 SetStatus("Đã ghi lý do cho " + updated + " dòng lệch (dòng không lệch bị bỏ qua). Chỉ ghi được khi đợt đã nộp (SUBMITTED).");
             }
-            catch (Exception ex) { SetStatus(ex.Message); }
+            catch (Exception ex) { SetError(ex.Message); }
         }
 
-        private void SetStatus(string message) { _status.Text = message ?? string.Empty; }
+        private void SetStatus(string message) { _lastWasError = false; _status.Text = message ?? string.Empty; }
+
+        private void SetError(string message) { SetStatus(message); _lastWasError = true; }
     }
 }

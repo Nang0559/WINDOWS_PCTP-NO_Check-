@@ -31,6 +31,7 @@ namespace PCTP.Modules.MesPlanning.UI
         public DateTime? NeededAt;
         public DateTime? RequestedAt;
         public string RequestedBy = string.Empty;
+        public string Status = string.Empty;   // REQUESTED / PARTIAL / ISSUED / CANCELLED (chụp lúc mở)
 
         public static ComponentIssueRequestInfo FromRow(DataRow row)
         {
@@ -48,7 +49,8 @@ namespace PCTP.Modules.MesPlanning.UI
                 PlannedQty = row.Table.Columns.Contains("PlannedQty") && row["PlannedQty"] != DBNull.Value ? Convert.ToDecimal(row["PlannedQty"]) : 0M,
                 NeededAt = Date(row, "NeededAtUtc"),
                 RequestedAt = Date(row, "RequestedAtUtc"),
-                RequestedBy = Text(row, "RequestedBy")
+                RequestedBy = Text(row, "RequestedBy"),
+                Status = Text(row, "Status")
             };
         }
 
@@ -97,6 +99,13 @@ namespace PCTP.Modules.MesPlanning.UI
         private readonly SimpleButton _closeButton = new SimpleButton();
         private readonly SimpleButton _splitTemButton = new SimpleButton();
         private FvnConsoleScreenFrame _frame;
+
+        // Stepper + dòng hướng dẫn (chỉ hiển thị, trạng thái do SyncActionStates() quyết định)
+        private static readonly string[] StepTitles =
+            { "1. Tách tem/Chuẩn bị", "2. Quét & Hàng chờ", "3. Ghép LOT/FIFO", "4. Xuất PART → WIP", "5. In phiếu/Tem" };
+        private readonly LabelControl[] _steps = new LabelControl[5];
+        private readonly LabelControl _guide = new LabelControl();
+        private string _scanLock = string.Empty;   // khác rỗng = không nhận tem, kèm lý do
 
         private DataTable _lines = new DataTable();
         private readonly DataTable _queue = BuildQueueTable();
@@ -225,30 +234,31 @@ namespace PCTP.Modules.MesPlanning.UI
                 Padding = new Padding(4, 2, 4, 2),
                 Margin = new Padding(0)
             };
-            FvnConsoleScreen.StyleButton(_postButton, "XUẤT PART → WIP", 190, PostAllClick, canIssue);
+            FvnConsoleScreen.StyleButton(_postButton, "2. XUẤT PART → WIP", 190, PostAllClick, canIssue);
             FvnConsoleScreen.StyleButton(_removeButton, "BỎ DÒNG CHỌN", 140, (s, e) => RemoveSelectedLot());
             FvnConsoleScreen.StyleButton(_clearButton, "XÓA HÀNG CHỜ", 140, (s, e) => ClearQueue());
-            FvnConsoleScreen.StyleButton(_printButton, "IN PHIẾU BÀN GIAO", 170, (s, e) => PrintHandoverSlip());
+            FvnConsoleScreen.StyleButton(_printButton, "3. IN PHIẾU BÀN GIAO", 180, (s, e) => PrintHandoverSlip());
             FvnConsoleScreen.StyleButton(_mergeButton, "GHÉP BÙ THÙNG (FIFO)", 180, MergeCartons, canIssue);
             FvnConsoleScreen.StyleButton(_closeButton, "ĐÓNG", 100, (s, e) => Close());
-            FvnConsoleScreen.StyleButton(_planButton, "GHÉP LOT TỰ ĐỘNG", 170, AutoPlanClick, canIssue);
+            FvnConsoleScreen.StyleButton(_planButton, "1. GHÉP LOT TỰ ĐỘNG", 180, AutoPlanClick, canIssue);
             FvnConsoleScreen.StyleButton(_lotLabelButton, "IN TEM GHÉP LOT", 150, (s, e) => PrintLotChainLabels());
             FvnConsoleScreen.StyleButton(_splitTemButton, "TÁCH TEM", 110, (s, e) => OpenSplitTem(), canIssue);
-            _queueInfo.AutoSizeMode = LabelAutoSizeMode.None;
-            _queueInfo.Width = 640;
-            _queueInfo.Height = 34;
-            _queueInfo.Padding = new Padding(8, 7, 0, 0);
-            _queueInfo.Margin = new Padding(4, 0, 0, 0);
+            _clearButton.Appearance.ForeColor = Color.FromArgb(176, 0, 32);
+            _clearButton.Appearance.Options.UseForeColor = true;
+            // Luồng chính 1 → 2 → 3 | công cụ tem/thùng | sửa/xóa hàng chờ | đóng
             bar.Controls.Add(_planButton);
             bar.Controls.Add(_postButton);
-            bar.Controls.Add(_removeButton);
-            bar.Controls.Add(_clearButton);
             bar.Controls.Add(_printButton);
+            bar.Controls.Add(Separator());
+            bar.Controls.Add(_splitTemButton);
             bar.Controls.Add(_mergeButton);
             bar.Controls.Add(_lotLabelButton);
-            bar.Controls.Add(_splitTemButton);
+            bar.Controls.Add(Separator());
+            bar.Controls.Add(new LabelControl { Text = "Sửa/Xóa:", Margin = new Padding(3, 11, 3, 0) });
+            bar.Controls.Add(_removeButton);
+            bar.Controls.Add(_clearButton);
+            bar.Controls.Add(Separator());
             bar.Controls.Add(_closeButton);
-            bar.Controls.Add(_queueInfo);
             var barCard = new FvnCardPanel
             {
                 Dock = DockStyle.Fill,
@@ -257,24 +267,65 @@ namespace PCTP.Modules.MesPlanning.UI
             };
             barCard.Controls.Add(bar);
 
-            var body = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 5, BackColor = FvnConsoleTheme.Background };
+            var body = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 6, BackColor = FvnConsoleTheme.Background };
+            body.RowStyles.Add(new RowStyle(SizeType.Absolute, 62));
             body.RowStyles.Add(new RowStyle(SizeType.Absolute, 150));
             body.RowStyles.Add(new RowStyle(SizeType.Absolute, 50));
             body.RowStyles.Add(new RowStyle(SizeType.Percent, 70));
             body.RowStyles.Add(new RowStyle(SizeType.Percent, 30));
             body.RowStyles.Add(new RowStyle(SizeType.Absolute, 64));
-            body.Controls.Add(headCard, 0, 0);
-            body.Controls.Add(scanCard, 0, 1);
-            body.Controls.Add(Card(_grid), 0, 2);
-            body.Controls.Add(Card(_rejectGrid), 0, 3);
-            body.Controls.Add(barCard, 0, 4);
+            body.Controls.Add(BuildStepper(), 0, 0);
+            body.Controls.Add(headCard, 0, 1);
+            body.Controls.Add(scanCard, 0, 2);
+            body.Controls.Add(Card(_grid), 0, 3);
+            body.Controls.Add(Card(_rejectGrid), 0, 4);
+            body.Controls.Add(barCard, 0, 5);
 
             _frame = FvnConsoleScreen.Compose(this,
                 "XUẤT LINH KIỆN SẢN XUẤT",
                 "Phiếu " + _info.RequestNo + " | Quét QR thùng → kiểm tra từng tem → xuất PART → WIP | Site " + _info.SiteCode,
                 null, 0, body);
             _frame.SetRuntime("Site " + _info.SiteCode, true);
+            _wipSlots.EditValueChanged += (s, e) => SyncActionStates();
+            _view.FocusedRowChanged += (s, e) => SyncActionStates();
             RefreshQueueInfo();
+        }
+
+        private Control BuildStepper()
+        {
+            var steps = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = false, Margin = new Padding(0) };
+            for (int i = 0; i < StepTitles.Length; i++)
+            {
+                if (i > 0) steps.Controls.Add(new LabelControl { Text = "→", Margin = new Padding(6, 4, 6, 0) });
+                _steps[i] = new LabelControl { Text = StepTitles[i], Padding = new Padding(8, 3, 8, 3), Margin = new Padding(0, 1, 0, 0) };
+                steps.Controls.Add(_steps[i]);
+            }
+
+            var info = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1, Margin = new Padding(0) };
+            info.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            info.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 500));
+            foreach (LabelControl label in new[] { _guide, _queueInfo })
+            {
+                label.AutoSizeMode = LabelAutoSizeMode.None;
+                label.Dock = DockStyle.Fill;
+                label.Margin = new Padding(0);
+            }
+            info.Controls.Add(_guide, 0, 0);
+            info.Controls.Add(_queueInfo, 1, 0);
+
+            var table = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2, BackColor = Color.White, Padding = new Padding(8, 2, 8, 2) };
+            table.RowStyles.Add(new RowStyle(SizeType.Percent, 55));
+            table.RowStyles.Add(new RowStyle(SizeType.Percent, 45));
+            table.Controls.Add(steps, 0, 0);
+            table.Controls.Add(info, 0, 1);
+            var card = new FvnCardPanel { Dock = DockStyle.Fill, Margin = new Padding(0, 0, 0, 4) };
+            card.Controls.Add(table);
+            return card;
+        }
+
+        private static Control Separator()
+        {
+            return new Panel { Width = 1, Height = 30, BackColor = Color.Silver, Margin = new Padding(10, 4, 10, 0) };
         }
 
         private static Control Card(Control grid)
@@ -615,6 +666,95 @@ namespace PCTP.Modules.MesPlanning.UI
             }
             _queueInfo.Text = "Hàng chờ: " + (ok + warn) + " tem hợp lệ (" + warn + " xuất một phần), tổng " + total.ToString("N3") +
                 (plan > 0 ? " | chờ quét " + plan : string.Empty) + " | lỗi " + err + " | đã xuất " + done;
+            SyncActionStates();
+        }
+
+        /// <summary>
+        /// Nơi DUY NHẤT quyết định Enabled / khóa quét / bước hiện tại. Trạng thái phiếu suy từ số liệu dòng phiếu mới nhất:
+        /// DRAFT = chưa xuất gì (REQUESTED), PARTIAL = đã xuất một phần, CLOSED = đã xuất đủ (ISSUED) hoặc đã hủy.
+        /// Handler vẫn tự kiểm tra lại và CSDL vẫn là chốt cuối.
+        /// </summary>
+        private void SyncActionStates()
+        {
+            bool canConfirm = UserSession.Current != null && UserSession.Current.HasPermission("MES.COMPONENT_ISSUE", "CONFIRM");
+            var rows = _queue.Rows.Cast<DataRow>().ToList();
+            var lines = _lines.Rows.Cast<DataRow>().ToList();
+
+            int pending = rows.Count(q => IsPending(Txt(q, "Status")));
+            int planned = rows.Count(q => Txt(q, "Status") == "PLAN");
+            bool posted = lines.Any(l => Dec(l, "IssuedQty") > 0M) || rows.Any(q => Txt(q, "Status") == "DONE");
+
+            bool cancelled = string.Equals(_info.Status, "CANCELLED", StringComparison.OrdinalIgnoreCase);
+            bool closed = cancelled || (lines.Count > 0 && lines.All(l => Dec(l, "RequestedQty") <= Dec(l, "IssuedQty")));
+
+            // Dòng còn nhận được tem: chưa đủ sau khi trừ số đã xuất và tem đã quét (kế hoạch PLAN vẫn phải quét).
+            var open = new List<string>();
+            foreach (DataRow line in lines)
+            {
+                long lineId = Lng(line, "ComponentDemandLineId");
+                decimal need = Dec(line, "RequestedQty") - Dec(line, "IssuedQty") -
+                    rows.Where(q => Lng(q, "DemandLineId") == lineId && IsPending(Txt(q, "Status"))).Sum(q => Dec(q, "PlanQty"));
+                if (need > 0M) open.Add(Txt(line, "ComponentPartNo") + " (còn " + need.ToString("N0") + ")");
+            }
+
+            _scanLock = cancelled ? "Phiếu đã hủy: không nhận thêm tem."
+                : closed ? "Phiếu đã xuất đủ (CLOSED): không nhận thêm tem."
+                : lines.Count == 0 ? "Phiếu chưa có dòng linh kiện: chưa nhận tem."
+                : open.Count == 0 ? "Hàng chờ đã đủ số lượng. Xuất PART → WIP, hoặc bỏ dòng chờ nếu muốn đổi thùng."
+                : string.Empty;
+
+            object slot = _wipSlots.EditValue;
+            bool slotOk = slot != null && slot != DBNull.Value && _wipSlots.Properties.GetDataSourceRowByKeyValue(slot) != null;
+            bool hasIssueNo = (_issueNo.Text ?? string.Empty).Trim().StartsWith("WIP-", StringComparison.OrdinalIgnoreCase);
+            bool idle = !_posting && !_planning && !_scanRunning;
+
+            DataRow focused = _view.GetFocusedDataRow();
+            long focusedSeq = Lng(focused, "QueueSeq");
+            bool canRemove = rows.Any(q => Convert.ToInt32(q["Seq"]) == focusedSeq && IsReserved(Txt(q, "Status")));
+            bool hasLotChain = lines.Any(l => LineLotChain(Lng(l, "ComponentDemandLineId"), false).IndexOf(',') >= 0);
+
+            _scan.Properties.ReadOnly = _scanLock.Length > 0;   // không dùng Enabled=false để focus máy quét không nhảy sang nút
+            _planButton.Enabled = idle && canConfirm && !closed && open.Count > 0;
+            _postButton.Enabled = idle && canConfirm && !closed && pending > 0 && slotOk;
+            _printButton.Enabled = idle && hasIssueNo && posted;
+            _removeButton.Enabled = idle && canRemove;
+            _clearButton.Enabled = idle && rows.Any(q => Txt(q, "Status") != "DONE");
+            _splitTemButton.Enabled = idle && canConfirm;
+            _mergeButton.Enabled = idle && canConfirm;
+            _lotLabelButton.Enabled = idle && hasLotChain;
+            _closeButton.Enabled = !_posting;
+
+            string state = cancelled ? "CANCELLED" : closed ? "CLOSED" : posted ? "PARTIAL" : "DRAFT";
+            string hint;
+            if (_posting) hint = "Đang xử lý, vui lòng chờ…";
+            else if (_planning) hint = "Đang lập kế hoạch ghép LOT…";
+            else if (_scanLock.Length > 0 && pending == 0) hint = _scanLock;
+            else if (!canConfirm) hint = "Tài khoản không có quyền xác nhận xuất.";
+            else if (pending > 0 && !slotOk) hint = "Chọn Slot đích WIP hợp lệ để bật nút 2. XUẤT PART → WIP.";
+            else if (_scanLock.Length > 0) hint = _scanLock;
+            else if (planned > 0) hint = "Còn " + planned + " thùng trong kế hoạch: quét xác nhận theo lưới.";
+            else hint = (state == "PARTIAL" ? "CHỈ quét tem của: " : "Cần quét: ") + string.Join(", ", open);
+            _guide.Text = "[" + state + "] " + hint;
+            _guide.ToolTip = _guide.Text;
+            _guide.Appearance.ForeColor = state == "DRAFT" && _scanLock.Length == 0 ? Color.FromArgb(60, 60, 60) : Color.FromArgb(156, 87, 0);
+            _guide.Appearance.Options.UseForeColor = true;
+
+            int step = cancelled ? 0   // phiếu hủy: không sáng bước nào
+                : _planning ? 3
+                : _posting ? 4
+                : closed ? 5
+                : lines.Count == 0 ? 1
+                : planned > 0 ? 2
+                : pending > 0 && open.Count == 0 ? 4
+                : 2;
+            for (int i = 0; i < _steps.Length; i++)
+            {
+                bool current = i == step - 1;
+                _steps[i].Appearance.BackColor = current ? Color.FromArgb(0, 99, 177) : Color.FromArgb(238, 241, 245);
+                _steps[i].Appearance.ForeColor = current ? Color.White : Color.FromArgb(70, 70, 70);
+                _steps[i].Appearance.Options.UseBackColor = true;
+                _steps[i].Appearance.Options.UseForeColor = true;
+            }
         }
 
         private int QueuedSeqOfHandlingUnit(string qrPayload)
@@ -713,19 +853,26 @@ namespace PCTP.Modules.MesPlanning.UI
         {
             string raw = (_scan.Text ?? string.Empty).Trim();
             _scan.Text = string.Empty;
+            // Khóa trước khi tra cứu: tem không rơi vào bảng từ chối
+            if (_scanLock.Length > 0 && !_scanRunning) { ScanFail(_scanLock); return; }
             if (raw.Length == 0) return;
             _scanBacklog.Enqueue(raw);
             if (_scanRunning) return;
             _scanRunning = true;
             try
             {
+                SyncActionStates();   // khóa Xóa / Bỏ / Tách / Ghép trong lúc còn tem đang tra cứu
                 while (_scanBacklog.Count > 0 && !IsDisposed)
                     await ScanLotAsync(_scanBacklog.Dequeue());
             }
             finally
             {
                 _scanRunning = false;
-                if (!IsDisposed) _scan.Focus();
+                if (!IsDisposed)
+                {
+                    SyncActionStates();
+                    _scan.Focus();
+                }
             }
         }
 
@@ -735,6 +882,7 @@ namespace PCTP.Modules.MesPlanning.UI
             {
                 if (_posting) { ScanFail("Đang xuất hàng chờ, chờ xong rồi quét tiếp."); return; }
                 if (_planning) { ScanFail("Đang lập kế hoạch ghép LOT, chờ xong rồi quét tiếp."); return; }
+                if (_scanLock.Length > 0) { ScanFail(_scanLock); return; }   // tem còn trong hàng đợi khi phiếu vừa đủ
                 if (!WarehouseVoucherRules.IsHandlingUnitQr(raw))
                     throw new InvalidOperationException("QR không hợp lệ. Kho phải quét QR thùng (" + WarehouseVoucherRules.QrFormatHint + "), không quét LOT rời.");
 
@@ -942,7 +1090,7 @@ WHERE h.SiteCode=@Site AND h.QrPayload=@Qr", cn))
 
         private void OpenSplitTem()
         {
-            if (_posting) return;
+            if (_posting || _planning || _scanRunning) return;
             try
             {
                 using (var form = new FormTachTemLinhKien(_service, _info.SiteCode))
@@ -993,7 +1141,7 @@ WHERE h.SiteCode=@Site AND h.QrPayload=@Qr", cn))
 
         private void RemoveSelectedLot()
         {
-            if (_posting) return;
+            if (_posting || _planning || _scanRunning) return;
             DataRow shown = _view.GetFocusedDataRow();
             string qrPayload = Txt(shown, "HandlingUnitQrPayload");
             if (qrPayload.Length == 0) { SetStatus("Chọn dòng có mã thùng cần bỏ.", true); return; }
@@ -1013,7 +1161,7 @@ WHERE h.SiteCode=@Site AND h.QrPayload=@Qr", cn))
 
         private void ClearQueue()
         {
-            if (_posting) return;
+            if (_posting || _planning || _scanRunning) return;
             if (HasPending() && XtraMessageBox.Show(this, "Xóa toàn bộ tem chưa xuất (phải quét lại)?", Text,
                     MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
             for (int i = _queue.Rows.Count - 1; i >= 0; i--)
@@ -1025,16 +1173,7 @@ WHERE h.SiteCode=@Site AND h.QrPayload=@Qr", cn))
         private void SetPosting(bool posting)
         {
             _posting = posting;
-            _postButton.Enabled = !posting && UserSession.Current != null && UserSession.Current.HasPermission("MES.COMPONENT_ISSUE", "CONFIRM");
-            _removeButton.Enabled = !posting;
-            _clearButton.Enabled = !posting;
-            _closeButton.Enabled = !posting;
-            _printButton.Enabled = !posting;
-            _planButton.Enabled = !posting && UserSession.Current != null && UserSession.Current.HasPermission("MES.COMPONENT_ISSUE", "CONFIRM");
-            _lotLabelButton.Enabled = !posting;
-            bool canConfirm = UserSession.Current != null && UserSession.Current.HasPermission("MES.COMPONENT_ISSUE", "CONFIRM");
-            _splitTemButton.Enabled = !posting && canConfirm;
-            _mergeButton.Enabled = !posting && UserSession.Current != null && UserSession.Current.HasPermission("MES.COMPONENT_ISSUE", "CONFIRM");
+            SyncActionStates();
             UseWaitCursor = posting;
         }
 
@@ -1054,7 +1193,13 @@ WHERE h.SiteCode=@Site AND h.QrPayload=@Qr", cn))
                     if (IsPending(Txt(r, "Status"))) { pending.Add(r); total += Dec(r, "PlanQty"); }
                 if (pending.Count == 0) { SetStatus("Chưa có tem hợp lệ để xuất.", true); return; }
 
-                if (_wipSlots.EditValue == null || _wipSlots.EditValue == DBNull.Value)
+                if (string.Equals(_info.Status, "CANCELLED", StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidOperationException("Phiếu đã hủy: không được xuất.");
+                if (_lines.Rows.Count > 0 && _lines.Rows.Cast<DataRow>().All(l => Dec(l, "RequestedQty") <= Dec(l, "IssuedQty")))
+                    throw new InvalidOperationException("Phiếu đã xuất đủ: không được xuất thêm.");
+
+                if (_wipSlots.EditValue == null || _wipSlots.EditValue == DBNull.Value
+                    || _wipSlots.Properties.GetDataSourceRowByKeyValue(_wipSlots.EditValue) == null)
                     throw new InvalidOperationException("Chọn Slot đích WIP trước khi xuất.");
                 string issueNo = (_issueNo.Text ?? string.Empty).Trim();
                 if (issueNo.Length == 0) throw new InvalidOperationException("Nhập Số phiếu xuất.");
@@ -1165,6 +1310,7 @@ WHERE h.SiteCode=@Site AND h.QrPayload=@Qr", cn))
             try
             {
                 _planning = true;
+                SyncActionStates();
                 UseWaitCursor = true;
                 var demands = new List<ComponentLotDemand>();
                 foreach (DataRow line in _lines.Rows)
@@ -1265,6 +1411,7 @@ WHERE h.SiteCode=@Site AND h.QrPayload=@Qr", cn))
                 _planning = false;
                 if (!IsDisposed)
                 {
+                    SyncActionStates();
                     UseWaitCursor = false;
                     _scan.Focus();
                 }
@@ -1314,7 +1461,7 @@ WHERE h.SiteCode=@Site AND h.QrPayload=@Qr", cn))
 
         private void MergeCartons(object sender, EventArgs e)
         {
-            if (_posting) return;
+            if (_posting || _planning || _scanRunning) return;
             if (UserSession.Current == null || !UserSession.Current.HasPermission("MES.COMPONENT_ISSUE", "CONFIRM"))
             {
                 SetStatus("Bạn không có quyền ghép thùng linh kiện.", true);
