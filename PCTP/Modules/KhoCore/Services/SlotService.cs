@@ -275,7 +275,10 @@ namespace PCTP.Modules.KhoVatLy.Application.Services
             string temCode,
             string qrData,
             DateTime? importDate,
-            byte phieuStatus = 0)
+            byte phieuStatus = 0,
+            string ngaySx = null,
+            string soPhieuTong = null,
+            string maPhieu = null)
         {
             DemandWarehouse("WAREHOUSE.RECEIPT", "CONFIRM", WarehouseForSlot(slotId));
             if (slotId <= 0)
@@ -283,7 +286,7 @@ namespace PCTP.Modules.KhoVatLy.Application.Services
 
             _repository.AppendLot(
                 slotId, itemCode, lotNo, quantity, temCode, qrData,
-                importDate ?? DateTime.Now, phieuStatus);
+                importDate ?? DateTime.Now, phieuStatus, ngaySx, soPhieuTong, maPhieu);
 
             _repository.RefreshSlotHeader(slotId);
         }

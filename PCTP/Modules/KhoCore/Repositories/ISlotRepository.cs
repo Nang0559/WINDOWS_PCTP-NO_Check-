@@ -77,7 +77,10 @@ namespace PCTP.Modules.KhoVatLy.Repositories
             string temCode,
             string qrData,
             DateTime importDate,
-            byte phieuStatus = 0);
+            byte phieuStatus = 0,
+            string ngaySx = null,
+            string soPhieuTong = null,
+            string maPhieu = null);
 
         /// <summary>
         /// Tính lại header Slot (Quantity/IsOccupied/ItemCode/ImportDate) bằng 1 câu UPDATE

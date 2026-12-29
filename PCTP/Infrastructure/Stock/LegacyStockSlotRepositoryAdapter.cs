@@ -64,6 +64,9 @@ namespace PCTP.Infrastructure.Stock
                 TemCode = lot.TemCode,
                 RawQr = lot.RawQr,
                 ImportDate = lot.ImportDate,
+                NgaySX = lot.NgaySX,
+                SoPhieuTong = lot.SoPhieuTong,
+                MaPhieu = lot.MaPhieu,
                 PhieuStatus = (byte)lot.PhieuStatus
             };
         }
@@ -145,6 +148,10 @@ namespace PCTP.Infrastructure.Stock
             if (lot.Quantity <= 0)
                 throw new ArgumentOutOfRangeException(nameof(lot.Quantity));
 
+            // Legacy dbo.FVN_SlotLot chưa có ParentSoPhieu; không được âm thầm làm mất lineage khi adapter cũ được dùng.
+            if (!string.IsNullOrWhiteSpace(lot.ParentSoPhieu))
+                throw new InvalidOperationException("Storage legacy dbo.FVN_SlotLot chưa hỗ trợ ParentSoPhieu; dùng BulkStockSlotRepository để giữ đầy đủ metadata.");
+
             _legacy.AppendLot(
                 slotId,
                 lot.ItemCode,
@@ -153,7 +160,10 @@ namespace PCTP.Infrastructure.Stock
                 lot.TemCode,
                 lot.RawQr,
                 lot.ImportDate,
-                lot.PhieuStatus);
+                lot.PhieuStatus,
+                lot.NgaySX,
+                lot.SoPhieuTong,
+                lot.MaPhieu);
         }
 
         /// <summary>

@@ -6,7 +6,7 @@ namespace PCTP.QC.Tests
 {
     /// <summary>
     /// Contracts for the FG receiving screen (2 tabs, auto receive, auto close) and the LOT supplement flow (A -> B,
-    /// migration 335): same LotNo, Pallet numbering continues per LOT + customer + receiving Location.
+    /// migration 335A): same LotNo, Pallet numbering continues per LOT + customer + receiving Location.
     /// </summary>
     public sealed class ProductionOutputLotSupplementContractTests
     {
@@ -44,7 +44,7 @@ namespace PCTP.QC.Tests
         [Fact]
         public void SupplementKeepsTheOriginalExecutionAndLotAndContinuesPalletNumbering()
         {
-            string sql = Source("335_MES_ProductionOutputLotSupplementAndContinuedNumbering.sql");
+            string sql = Source("335A_MES_ProductionOutputLotSupplementAndContinuedNumbering.sql");
             Assert.Contains("MES.FVN_ProductionOutputSupplement", sql);
             Assert.Contains("MES.usp_FVN_ProductionOutputSupplement_Record", sql);
             Assert.Contains("UQ_FVN_OutputDistribution_Anchor", sql);
@@ -56,7 +56,7 @@ namespace PCTP.QC.Tests
             Assert.Contains("sm2.LocationNo=@LocationNo", sql);
             Assert.Contains("sp_getapplock", sql);
             Assert.Contains("v.RunNo AS [Lần]", sql);
-            Assert.Contains("MigrationVersion='335'", sql);
+            Assert.Contains("MigrationVersion='335A'", sql);
         }
 
         [Fact]

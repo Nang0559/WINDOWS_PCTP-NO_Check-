@@ -331,9 +331,10 @@ public sealed class StockMovementServiceTests : System.IDisposable
         var slots = new FakeSlots
         {
             Status = 0, LotQuantity = 10,
-            Details = new StockSlotLot { LotNo = "LOT-00000001", ItemCode = "PART-01", Quantity = 10, TemCode = "TEM-01", RawQr = "QR-01" }
+            Details = new StockSlotLot { LotNo = "LOT-00000001", ItemCode = "PART-01", Quantity = 10, TemCode = "TEM-01", RawQr = "QR-01", NgaySX = "2026-12-01", SoPhieuTong = "PO-01", MaPhieu = "PH-01", ParentSoPhieu = "PARENT-01" }
         };
-        var service = Create(slots);
+        var uow = new FakeUnitOfWork();
+        var service = CreateMove(slots, uow);
 
         var result = service.Move(new StockMovementRequest { SlotLotId = 11, TargetSlotId = 12, Quantity = 4 });
 
@@ -341,7 +342,13 @@ public sealed class StockMovementServiceTests : System.IDisposable
         Assert.Equal(4, slots.AddedLots[0].Quantity);
         Assert.Null(slots.AddedLots[0].TemCode);
         Assert.Null(slots.AddedLots[0].RawQr);
+        Assert.Equal("2026-12-01", slots.AddedLots[0].NgaySX);
+        Assert.Equal("PO-01", slots.AddedLots[0].SoPhieuTong);
+        Assert.Equal("PH-01", slots.AddedLots[0].MaPhieu);
+        Assert.Equal("PARENT-01", slots.AddedLots[0].ParentSoPhieu);
         Assert.Equal(1, slots.DecreaseCalls);
+        Assert.Equal(0, uow.RollbackCalls);
+        uow.Commit();
     }
 
     [Fact]
@@ -350,15 +357,26 @@ public sealed class StockMovementServiceTests : System.IDisposable
         var slots = new FakeSlots
         {
             Status = 0, LotQuantity = 10,
-            Details = new StockSlotLot { LotNo = "LOT-00000001", ItemCode = "PART-01", Quantity = 10, TemCode = "TEM-01", RawQr = "QR-01" }
+            Details = new StockSlotLot
+            {
+                LotNo = "LOT-00000001", ItemCode = "PART-01", Quantity = 10, TemCode = "TEM-01", RawQr = "QR-01",
+                NgaySX = "2026-12-01", SoPhieuTong = "PO-01", MaPhieu = "PH-01", ParentSoPhieu = "PARENT-01"
+            }
         };
-        var service = Create(slots);
+        var uow = new FakeUnitOfWork();
+        var service = CreateMove(slots, uow);
 
         var result = service.Move(new StockMovementRequest { SlotLotId = 11, TargetSlotId = 12, Quantity = 10 });
 
         Assert.True(result.Success);
         Assert.Equal("TEM-01", slots.AddedLots[0].TemCode);
         Assert.Equal("QR-01", slots.AddedLots[0].RawQr);
+        Assert.Equal("2026-12-01", slots.AddedLots[0].NgaySX);
+        Assert.Equal("PO-01", slots.AddedLots[0].SoPhieuTong);
+        Assert.Equal("PH-01", slots.AddedLots[0].MaPhieu);
+        Assert.Equal("PARENT-01", slots.AddedLots[0].ParentSoPhieu);
+        Assert.Equal(0, uow.RollbackCalls);
+        uow.Commit();
     }
 
     [Fact]
@@ -371,11 +389,13 @@ public sealed class StockMovementServiceTests : System.IDisposable
         };
         slots.Areas[1] = "PART";   // FakeSlots.GetSlotId luôn trả về Slot nguồn = 1
         slots.Areas[12] = "WIP";
-        var service = Create(slots);
+        var uow = new FakeUnitOfWork();
+        var service = CreateMove(slots, uow);
 
         var result = service.Move(new StockMovementRequest { SlotLotId = 11, TargetSlotId = 12, Quantity = 4 });
 
         Assert.False(result.Success);
+        Assert.Equal(1, uow.RollbackCalls);
         Assert.Equal(0, slots.DecreaseCalls);
         Assert.Empty(slots.AddedLots);
     }
@@ -391,10 +411,12 @@ public sealed class StockMovementServiceTests : System.IDisposable
             Details = new StockSlotLot { LotNo = "LOT-00000001", ItemCode = "PART-01", Quantity = 10 }
         };
         slots.UnassignedSlots.Add(unassignedSlot);
-        var service = Create(slots);
+        var uow = new FakeUnitOfWork();
+        var service = CreateMove(slots, uow);
 
         Assert.Throws<UnauthorizedAccessException>(() =>
             service.Move(new StockMovementRequest { SlotLotId = 11, TargetSlotId = 12, Quantity = 4 }));
+        Assert.Equal(1, uow.RollbackCalls);
         Assert.Equal(0, slots.DecreaseCalls);
         Assert.Empty(slots.AddedLots);
     }
@@ -409,23 +431,50 @@ public sealed class StockMovementServiceTests : System.IDisposable
         };
         slots.Areas[1] = "PART";
         slots.Areas[12] = "PART";
-        var service = Create(slots);
+        var uow = new FakeUnitOfWork();
+        var service = CreateMove(slots, uow);
 
         var result = service.Move(new StockMovementRequest { SlotLotId = 11, TargetSlotId = 12, Quantity = 4 });
 
         Assert.True(result.Success);
         Assert.Equal(1, slots.DecreaseCalls);
+        uow.Commit();
+    }
+
+    [Fact]
+    public void Move_RollsBackUnitOfWorkWhenDestinationSlotLotInsertFails()
+    {
+        var slots = new FakeSlots
+        {
+            Status = 0, LotQuantity = 10, ThrowOnAddLot = true,
+            Details = new StockSlotLot { LotNo = "LOT-00000001", ItemCode = "PART-01", Quantity = 10 }
+        };
+        slots.Areas[1] = "PART";
+        slots.Areas[12] = "PART";
+        var balance = new FakeBalance();
+        var uow = new FakeUnitOfWork();
+        var service = CreateMove(slots, uow, balance);
+
+        var result = service.Move(new StockMovementRequest { SlotLotId = 11, TargetSlotId = 12, Quantity = 10 });
+
+        Assert.False(result.Success);
+        Assert.Equal(1, uow.RollbackCalls);
+        Assert.Equal(1, balance.Posted.Count);
+        Assert.Equal(1, slots.DecreaseCalls);
+        Assert.Empty(slots.AddedLots);
     }
 
     [Fact]
     public void Move_RejectsQuarantinedLotBeforeMutation()
     {
         var slots = new FakeSlots { Status = 3, LotQuantity = 10 };
-        var service = Create(slots);
+        var uow = new FakeUnitOfWork();
+        var service = CreateMove(slots, uow);
 
         var result = service.Move(new StockMovementRequest { SlotLotId = 11, TargetSlotId = 12, Quantity = 2 });
 
         Assert.False(result.Success);
+        Assert.Equal(1, uow.RollbackCalls);
         Assert.Equal(0, slots.DecreaseCalls);
         Assert.Empty(slots.AddedLots);
     }
@@ -466,6 +515,23 @@ public sealed class StockMovementServiceTests : System.IDisposable
 
     private static StockMovementService Create(FakeSlots slots, FakeBalance balance = null)
         => new StockMovementService(balance ?? new FakeBalance(), slots);
+
+    private static StockMovementService CreateMove(FakeSlots slots, FakeUnitOfWork uow, FakeBalance balance = null)
+    {
+        uow.Begin();
+        return new StockMovementService(balance ?? new FakeBalance(), slots, null, uow);
+    }
+
+    private sealed class FakeUnitOfWork : IUnitOfWork
+    {
+        public bool IsInTransaction { get; private set; }
+        public int RollbackCalls { get; private set; }
+        public int CommitCalls { get; private set; }
+        public void Begin() { IsInTransaction = true; }
+        public void Commit() { CommitCalls++; IsInTransaction = false; }
+        public void Rollback() { RollbackCalls++; IsInTransaction = false; }
+        public void Dispose() { }
+    }
 
     private sealed class FakeBalance : IStockBalanceRepository, IStockWipBalanceRepository
     {
@@ -525,7 +591,12 @@ public sealed class StockMovementServiceTests : System.IDisposable
         public void LockSlotForUpdate(int slotId) { }
         public void DecreaseLotQuantity(int slotLotId, int quantity) => DecreaseCalls++;
         public void AddQuantity(int slotId, int quantity, string itemCode) { }
-        public void AddLot(int slotId, StockSlotLot lot) => AddedLots.Add(lot);
+        public bool ThrowOnAddLot { get; set; }
+        public void AddLot(int slotId, StockSlotLot lot)
+        {
+            if (ThrowOnAddLot) throw new InvalidOperationException("Injected AddLot failure");
+            AddedLots.Add(lot);
+        }
         public bool TryRegisterMovement(string referenceType, string referenceId, string qrData, string temCode, bool checkExistingQr)
         {
             if (!string.IsNullOrWhiteSpace(referenceType) || !string.IsNullOrWhiteSpace(referenceId))

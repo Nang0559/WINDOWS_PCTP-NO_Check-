@@ -76,7 +76,10 @@ namespace PCTP.Modules.KhoVatLy.Application.Interfaces
             string temCode,
             string qrData,
             DateTime? importDate,
-            byte phieuStatus = 0);
+            byte phieuStatus = 0,
+            string ngaySx = null,
+            string soPhieuTong = null,
+            string maPhieu = null);
 
         /// <summary>
         /// Lấy hàng FIFO theo LOT + ItemCode, chỉ UPDATE/DELETE đúng các dòng SlotLot bị lấy,

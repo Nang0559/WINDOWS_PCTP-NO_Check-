@@ -35,5 +35,19 @@ namespace PCTP.QC.Tests
                 .Where(g => g.Count() > 1).Select(g => string.Join(" | ", g)).ToArray();
             Assert.True(dups.Length == 0, "Trùng số: " + string.Join("; ", dups));
         }
+
+        [Fact]
+        public void Former_335_412_413_collisions_are_explicitly_suffixed()
+        {
+            var versions = Files().Where(f => Name.IsMatch(f))
+                .Select(f => Name.Match(f).Groups[1].Value.ToUpperInvariant()).ToArray();
+
+            foreach (var required in new[] { "335A", "335B", "412A", "412B", "413A", "413B" })
+                Assert.Contains(required, versions);
+
+            Assert.DoesNotContain("335", versions);
+            Assert.DoesNotContain("412", versions);
+            Assert.DoesNotContain("413", versions);
+        }
     }
 }

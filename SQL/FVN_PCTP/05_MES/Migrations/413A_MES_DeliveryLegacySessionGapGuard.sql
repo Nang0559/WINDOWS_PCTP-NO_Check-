@@ -1,10 +1,11 @@
-/* 413 - Khóa GAP luồng giao cũ <-> DeliverySession. Fence 147 và SourceLineKey giữ nguyên.
+/* 413A - Khóa GAP luồng giao cũ <-> DeliverySession. Fence 147 và SourceLineKey giữ nguyên.
    Khóa đối chiếu (không dùng STT): Site, khách, ngày, mã khách, cửa, truyền, giờ; PO_NO/PO_ITEM khi cả hai bên có. */
 SET NOCOUNT ON; SET XACT_ABORT ON; SET ANSI_NULLS ON; SET QUOTED_IDENTIFIER ON;
 GO
-IF DB_NAME()<>N'FVN_PCTP' THROW 68428,N'Migration 413 chỉ chạy trong FVN_PCTP.',1;
-IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='412')
-    THROW 68429,N'Cần migration 412 trước 413.',1;
+IF DB_NAME()<>N'FVN_PCTP' THROW 68428,N'Migration 413A chỉ chạy trong FVN_PCTP.',1;
+IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='412A')
+   OR NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='412B')
+    THROW 68429,N'Cần migrations 412A và 412B trước 413A.',1;
 BEGIN TRY
 BEGIN TRANSACTION;
 IF OBJECT_ID(N'MES.vw_FVN_DeliveryLineLegacyShipped',N'V') IS NULL EXEC(N'CREATE VIEW MES.vw_FVN_DeliveryLineLegacyShipped AS SELECT 1 AS Stub;');
@@ -69,8 +70,8 @@ BEGIN
    WHERE v.SessionStatus IN(''CONFIRMED'',''CLOSED'') AND v.ShippedQty>0)
   THROW 68434,N''Đơn đã giao qua MES Delivery Session đã CONFIRMED, không được ConfirmStock lại.'',1;
 END;');
-IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='413')
-    INSERT MES.FVN_SchemaMigration(MigrationVersion,MigrationName) VALUES('413',N'Close gap between legacy delivery and delivery session');
+IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='413A')
+    INSERT MES.FVN_SchemaMigration(MigrationVersion,MigrationName) VALUES('413A',N'Close gap between legacy delivery and delivery session');
 COMMIT TRANSACTION;
 END TRY
 BEGIN CATCH

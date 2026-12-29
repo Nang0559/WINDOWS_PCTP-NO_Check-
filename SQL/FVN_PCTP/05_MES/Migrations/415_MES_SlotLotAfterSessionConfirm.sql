@@ -30,7 +30,7 @@ IF EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion IN('416',
    OR CHARINDEX(N'FromSlotId',ISNULL(OBJECT_DEFINITION(OBJECT_ID(N'dbo.usp_FVN_SlotLot_TrimAfterDelivery')),N''))>0
     THROW 68312,N'Đã có 416/430: không được chạy lại 415.',1;
 IF EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='415') THROW 68313,N'415 đã chạy.',1;
-IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='413') THROW 68301,N'Cần migration 413.',1;
+IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='413A') THROW 68301,N'Cần migration 413A.',1;
 BEGIN TRANSACTION;
 IF OBJECT_ID(N'dbo.usp_FVN_SlotLot_TrimAfterDelivery',N'P') IS NULL EXEC(N'CREATE PROCEDURE dbo.usp_FVN_SlotLot_TrimAfterDelivery AS RETURN 0;');
 EXEC(N'ALTER PROCEDURE dbo.usp_FVN_SlotLot_TrimAfterDelivery @DeliverySessionId uniqueidentifier

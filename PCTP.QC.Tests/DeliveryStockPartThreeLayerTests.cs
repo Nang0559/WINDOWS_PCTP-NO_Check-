@@ -281,7 +281,7 @@ public sealed class DeliveryStockPartThreeLayerTests
         Assert.Contains("KiemTraCustomerPartOrderQuantity(string customerPartNo", repository);
         Assert.Contains("KiemTraCustomerPartFccQuantity(string customerPartNo", repository);
         Assert.Contains("SUM(ISNULL(SLTEMFCC, 0)) AS Qty", repository);
-        Assert.Contains("_repo.KiemTraCustomerPartFccQuantity(partNo, pendingFcc.SlTemFCC, _cfg.Delivery.DocQRTable, TmpTable)", scan);
+        Assert.Contains("_repo.KiemTraCustomerPartFccQuantity(partNo, pendingFcc.SlTemFCC, DocQRTable, TmpTable)", scan);
         Assert.Contains("KiemTraCustomerPartFccQuantity(partNo, pendingFcc.SlTemFCC", scan);
         Assert.Contains("NO_SALES_PART", repository);
         Assert.Contains("CATALOG_AMBIGUOUS", repository);
@@ -297,7 +297,7 @@ public sealed class DeliveryStockPartThreeLayerTests
         Assert.Contains("GetDeliveryPartCheckStatus(partNo, pendingFcc.MaHangFCC)", yamaha);
         Assert.Contains("KiemTraCustomerPartInOrder(partNo, orderNo, TmpTable)", yamaha);
         Assert.Contains("KiemTraCustomerPartOrderQuantity(partNo, orderNo, slTem, TmpTable)", yamaha);
-        Assert.Contains("KiemTraCustomerPartFccQuantity(partNo, pendingFcc.SlTemFCC, _cfg.Delivery.DocQRTable, TmpTable)", yamaha);
+        Assert.Contains("KiemTraCustomerPartFccQuantity(partNo, pendingFcc.SlTemFCC, DocQRTable, TmpTable)", yamaha);
         Assert.Contains("MaHangHVN = partNo", yamaha);
         int legacyYmvStart = scan.IndexOf("private ScanResult ScanYMVN(", StringComparison.Ordinal);
         int legacyYmvEnd = scan.IndexOf("private ScanResult ScanFCC_TongTem(", legacyYmvStart, StringComparison.Ordinal);

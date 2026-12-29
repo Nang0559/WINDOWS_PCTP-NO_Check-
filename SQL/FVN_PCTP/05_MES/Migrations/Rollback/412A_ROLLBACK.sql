@@ -2,6 +2,6 @@ SET NOCOUNT ON; SET XACT_ABORT ON;
 BEGIN TRANSACTION;
 IF OBJECT_ID(N'MES.tr_FVN_HUDeliveryClaim_CorqGuard',N'TR') IS NOT NULL DROP TRIGGER MES.tr_FVN_HUDeliveryClaim_CorqGuard;
 IF OBJECT_ID(N'MES.tr_FVN_CorqHuIssue_DeliveryClaimGuard',N'TR') IS NOT NULL DROP TRIGGER MES.tr_FVN_CorqHuIssue_DeliveryClaimGuard;
-DELETE MES.FVN_SchemaMigration WHERE MigrationVersion='412';
+DELETE MES.FVN_SchemaMigration WHERE MigrationVersion='412A';
 COMMIT TRANSACTION;
 GO

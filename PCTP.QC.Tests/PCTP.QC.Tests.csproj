@@ -20,6 +20,19 @@
     </PackageReference>
       <Compile Include="../PCTP/Modules/MesPlanning/ProductionPlanImportRow.cs" Link="Sut/ProductionPlanImportRow.cs" />
     <Compile Include="../PCTP/Modules/BaoCao/Infrastructure/Repositories/ComponentLotLineagePolicy.cs" Link="Sut/ComponentLotLineagePolicy.cs" />
+    <None Include="../SQL/FVN_PCTP/05_MES/Migrations/335A_MES_ProductionOutputLotSupplementAndContinuedNumbering.sql" Link="335A_MES_ProductionOutputLotSupplementAndContinuedNumbering.sql" CopyToOutputDirectory="Always" />
+    <None Include="../SQL/FVN_PCTP/05_MES/Migrations/335B_MES_StocktakeSlotAwareFreeze.sql" Link="335B_MES_StocktakeSlotAwareFreeze.sql" CopyToOutputDirectory="Always" />
+    <None Include="../SQL/FVN_PCTP/05_MES/Migrations/412A_MES_CorqIssuedHuDeliveryClaimGuard.sql" Link="412A_MES_CorqIssuedHuDeliveryClaimGuard.sql" CopyToOutputDirectory="Always" />
+    <None Include="../SQL/FVN_PCTP/05_MES/Migrations/412B_MES_HandlingUnitSplitMergeGuards.sql" Link="412B_MES_HandlingUnitSplitMergeGuards.sql" CopyToOutputDirectory="Always" />
+    <None Include="../SQL/FVN_PCTP/05_MES/Migrations/413A_MES_DeliveryLegacySessionGapGuard.sql" Link="413A_MES_DeliveryLegacySessionGapGuard.sql" CopyToOutputDirectory="Always" />
+    <None Include="../SQL/FVN_PCTP/05_MES/Migrations/413B_MES_HandlingUnitLabelLotChainDecimals.sql" Link="413B_MES_HandlingUnitLabelLotChainDecimals.sql" CopyToOutputDirectory="Always" />
+    <None Include="../SQL/FVN_PCTP/05_MES/Migrations/Rollback/335B_ROLLBACK.sql" Link="335B_ROLLBACK.sql" CopyToOutputDirectory="Always" />
+    <None Include="../SQL/FVN_PCTP/05_MES/Migrations/Rollback/412A_ROLLBACK.sql" Link="412A_ROLLBACK.sql" CopyToOutputDirectory="Always" />
+    <None Include="../SQL/FVN_PCTP/05_MES/Migrations/Rollback/412B_ROLLBACK.sql" Link="412B_ROLLBACK.sql" CopyToOutputDirectory="Always" />
+    <None Include="../SQL/FVN_PCTP/05_MES/Migrations/Rollback/413A_ROLLBACK.sql" Link="413A_ROLLBACK.sql" CopyToOutputDirectory="Always" />
+    <None Include="../SQL/FVN_PCTP/05_MES/Migrations/Rollback/413B_ROLLBACK.sql" Link="413B_ROLLBACK.sql" CopyToOutputDirectory="Always" />
+    <None Include="../PCTP/Modules/GiaoHangKhach/SubForm/FormGhepLotThuCong.cs" Link="FormGhepLotThuCong.source.cs" CopyToOutputDirectory="Always" />
+    <None Include="../PCTP/Modules/GiaoHangKhach/Services/FgManualCombineService.cs" Link="FgManualCombineService.source.cs" CopyToOutputDirectory="Always" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/336_MES_ManualPartAndBom.sql" Link="336_MES_ManualPartAndBom.sql" CopyToOutputDirectory="Always" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/337A_MES_ManualProductionPlanningDemand.sql" Link="337A_MES_ManualProductionPlanningDemand.sql" CopyToOutputDirectory="Always" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/402_MES_ManualDemandRequestIssueGuards.sql" Link="402_MES_ManualDemandRequestIssueGuards.sql" CopyToOutputDirectory="Always" />
@@ -164,7 +177,6 @@
     <None Include="../PCTP/Infrastructure/Stock/MesStockBalanceRepository.cs" Link="MesStockBalanceRepository.source.cs" CopyToOutputDirectory="Always" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/334_MES_SlotLevelInventoryLedgerAndFgReceiving.sql" Link="334_MES_SlotLevelInventoryLedgerAndFgReceiving.sql" CopyToOutputDirectory="Always" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/393_MES_ProductionOutputCartonOnlyWithoutPallet.sql" Link="393_MES_ProductionOutputCartonOnlyWithoutPallet.sql" CopyToOutputDirectory="Always" />
-    <None Include="../SQL/FVN_PCTP/05_MES/Migrations/335_MES_ProductionOutputLotSupplementAndContinuedNumbering.sql" Link="335_MES_ProductionOutputLotSupplementAndContinuedNumbering.sql" CopyToOutputDirectory="Always" />
     <None Include="../PCTP/Modules/MesPlanning/UI/FormProductionOutputSupplement.cs" Link="FormProductionOutputSupplement.source.cs" CopyToOutputDirectory="Always" />
     <None Include="../PCTP/Modules/MesPlanning/UI/FormProductionOutputWarehouseReceiving.cs" Link="FormProductionOutputWarehouseReceiving.source.cs" CopyToOutputDirectory="Always" />
     <None Include="../PCTP/Modules/NhapKho/FormNhapKhoTienTrinh.cs" Link="FormNhapKhoTienTrinh.source.cs" CopyToOutputDirectory="Always" />

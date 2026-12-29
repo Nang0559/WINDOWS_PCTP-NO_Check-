@@ -13,8 +13,8 @@ IF DB_NAME()<>N'FVN_PCTP'
     THROW 59600,N'Migration 336 chỉ chạy trong FVN_PCTP.',1;
 IF OBJECT_ID(N'MES.FVN_SchemaMigration',N'U') IS NULL
     THROW 59601,N'Thiếu MES.FVN_SchemaMigration.',1;
-IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='335')
-    THROW 59602,N'Cần migration 335 trước migration 336.',1;
+IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='335A')
+    THROW 59602,N'Cần migration 335A trước migration 336.',1;
 IF EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='336')
     RETURN;
 

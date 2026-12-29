@@ -277,6 +277,130 @@ ORDER BY MES.ufn_FVN_FgLotFifoKey(ml.LotNo),ml.LotNo,c.MaterialLotId;",
             return draft;
         }
 
+        /// <summary>
+        /// Xem trước ghép LOT thủ công bằng cùng bộ đọc HU, quyền và quy tắc nguồn như DraftMerge.
+        /// Phân bổ TakeQty theo thứ tự quét; kiểm tra điều kiện cùng LOT trên số lượng HU nguồn gốc,
+        /// trước khi màn hình tạo bất kỳ chứng từ tách nào.
+        /// </summary>
+        public static DataSet PreviewMerge(string site, IEnumerable<KeyValuePair<string, decimal>> cartons, decimal? targetQty)
+        {
+            var result = new DataSet("FgManualMergePreview");
+            var planTable = new DataTable("Plan");
+            planTable.Columns.Add("Problem", typeof(string));
+            planTable.Columns.Add("PartNo", typeof(string));
+            planTable.Columns.Add("LotChain", typeof(string));
+            planTable.Columns.Add("PackQty", typeof(decimal));
+            planTable.Columns.Add("ScannedQty", typeof(decimal));
+            planTable.Columns.Add("TargetQty", typeof(decimal));
+            planTable.Columns.Add("LotCount", typeof(int));
+            planTable.Columns.Add("FifoWarning", typeof(string));
+            var plan = planTable.NewRow();
+            plan["Problem"] = DBNull.Value;
+            plan["PartNo"] = DBNull.Value;
+            plan["LotChain"] = DBNull.Value;
+            plan["PackQty"] = DBNull.Value;
+            plan["ScannedQty"] = DBNull.Value;
+            plan["TargetQty"] = DBNull.Value;
+            plan["LotCount"] = 0;
+            plan["FifoWarning"] = string.Empty;
+            planTable.Rows.Add(plan);
+
+            var lines = new DataTable("Lines");
+            lines.Columns.Add("QrPayload", typeof(string));
+            lines.Columns.Add("TakeQty", typeof(decimal));
+            result.Tables.Add(planTable);
+            result.Tables.Add(lines);
+
+            try
+            {
+                RequireText(site, "Site");
+                List<KeyValuePair<string, decimal>> requested = cartons == null
+                    ? new List<KeyValuePair<string, decimal>>()
+                    : cartons.ToList();
+                if (requested.Count < 2 || requested.Count > 20)
+                    throw new InvalidOperationException("Ghép cần từ 2 đến 20 thùng.");
+                List<string> qrs = requested.Select(x => (x.Key ?? string.Empty).Trim()).ToList();
+                if (qrs.Any(q => q.Length == 0) || qrs.Distinct(StringComparer.Ordinal).Count() != qrs.Count)
+                    throw new InvalidOperationException("Danh sách thùng nguồn rỗng hoặc trùng QR.");
+
+                List<Source> sources = qrs.Select(q => ResolveSource(site, q)).ToList();
+                string lotType = RequireSingleLotType(sources);
+                DemandHuPermission(site, lotType, "CREATE", "MERGE");
+                DemandHuPermission(site, lotType, "PRINT");
+                if (sources.Select(x => x.PartNo).Distinct(StringComparer.OrdinalIgnoreCase).Count() != 1)
+                    throw new InvalidOperationException("Các thùng ghép phải cùng một mã hàng.");
+                if (sources.Any(x => x.Lines.Count != 1))
+                    throw new InvalidOperationException("Mỗi HU nguồn phải chứa đúng một LOT; hãy xử lý HU nhiều LOT trước.");
+
+                for (int i = 0; i < sources.Count; i++)
+                    if (requested[i].Value != sources[i].Quantity)
+                        throw new InvalidOperationException("Số lượng thùng " + sources[i].Qr + " đã thay đổi; hãy quét lại để lập phương án mới.");
+
+                decimal? packValue = ResolvePackQty(sources[0].Lines[0].MaterialLotId);
+                if (!packValue.HasValue || packValue.Value <= 0m)
+                    throw new InvalidOperationException("Không xác định được quy cách đóng gói của LOT.");
+                decimal pack = packValue.Value;
+                foreach (long lotId in sources.SelectMany(x => x.Lines).Select(x => x.MaterialLotId).Distinct())
+                {
+                    decimal? lotPack = ResolvePackQty(lotId);
+                    if (!lotPack.HasValue || lotPack.Value != pack)
+                        throw new InvalidOperationException("Các LOT được chọn không có cùng quy cách đóng gói; không thể ghép chung.");
+                }
+
+                decimal requestedTarget = targetQty.HasValue ? targetQty.Value : pack;
+                if (requestedTarget <= 0m)
+                    throw new InvalidOperationException("Số lượng ghép phải lớn hơn 0.");
+                if (requestedTarget > sources.Sum(x => x.Quantity))
+                    throw new InvalidOperationException("Tổng số lượng các thùng đã quét không đủ để ghép theo SL yêu cầu.");
+
+                decimal remaining = requestedTarget;
+                var allocations = new List<Tuple<Source, decimal>>();
+                foreach (Source source in sources)
+                {
+                    decimal take = remaining <= 0m ? 0m : Math.Min(source.Quantity, remaining);
+                    allocations.Add(Tuple.Create(source, take));
+                    lines.Rows.Add(source.Qr, take);
+                    remaining -= take;
+                }
+                if (remaining > 0m)
+                    throw new InvalidOperationException("Không phân bổ đủ số lượng ghép từ các thùng đã quét.");
+
+                List<Source> selectedSources = allocations.Where(x => x.Item2 > 0m).Select(x => x.Item1).ToList();
+                if (selectedSources.Count < 2)
+                    throw new InvalidOperationException("Ghép cần ít nhất 2 thùng có số lượng lấy lớn hơn 0.");
+
+                // Dùng đúng guard nguồn của DraftMerge: nếu một LOT xuất hiện nhiều lần,
+                // mọi HU nguồn gốc của LOT đó phải là thùng lẻ; không cho tách thùng nguyên để lách điều kiện.
+                ValidateSourceLotMergeRules(selectedSources);
+
+                var perLot = new SortedDictionary<long, decimal>();
+                foreach (var allocation in allocations.Where(x => x.Item2 > 0m))
+                {
+                    Source source = allocation.Item1;
+                    decimal take = allocation.Item2;
+                    foreach (LotLine line in source.Lines)
+                        perLot[line.MaterialLotId] = (perLot.ContainsKey(line.MaterialLotId) ? perLot[line.MaterialLotId] : 0m) + take;
+                }
+                string overPack = CartonMergeRules.CheckTotal(pack, perLot);
+                if (overPack != null) throw new InvalidOperationException(overPack);
+
+                plan["PartNo"] = sources[0].PartNo;
+                plan["LotChain"] = string.Join(", ", perLot.Select(x =>
+                    ResolveLotNo(x.Key) + "-" + x.Value.ToString("0.######", CultureInfo.InvariantCulture)));
+                plan["PackQty"] = pack;
+                plan["ScannedQty"] = sources.Sum(x => x.Quantity);
+                plan["TargetQty"] = allocations.Sum(x => x.Item2);
+                plan["LotCount"] = perLot.Count;
+                plan["FifoWarning"] = string.Empty;
+            }
+            catch (Exception ex)
+            {
+                plan["Problem"] = ex.Message;
+            }
+
+            return result;
+        }
+
         /// <summary>Kiểm tra trước lựa chọn ghép HU linh kiện theo quy tắc cùng LOT chỉ nhận thùng lẻ.</summary>
         public static void ValidateComponentMergeSelection(string site, IList<string> sourceQrs)
         {

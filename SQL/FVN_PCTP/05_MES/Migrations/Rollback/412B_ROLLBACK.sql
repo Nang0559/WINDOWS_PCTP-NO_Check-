@@ -1,0 +1,18 @@
+SET NOCOUNT ON; SET XACT_ABORT ON;
+IF DB_NAME()<>N'FVN_PCTP' THROW 68439,N'Rollback 412B chỉ chạy trong FVN_PCTP.',1;
+IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='412B')
+ THROW 68440,N'Migration 412B chưa được ghi nhận; không rollback.',1;
+BEGIN TRY
+ BEGIN TRANSACTION;
+ IF OBJECT_ID(N'MES.tr_FVN_HUOperation_PostSourceGuard',N'TR') IS NOT NULL DROP TRIGGER MES.tr_FVN_HUOperation_PostSourceGuard;
+ IF OBJECT_ID(N'MES.tr_FVN_HUEvent_DraftOutputGuard',N'TR') IS NOT NULL DROP TRIGGER MES.tr_FVN_HUEvent_DraftOutputGuard;
+ IF OBJECT_ID(N'MES.tr_FVN_HUClaim_DraftOutputGuard',N'TR') IS NOT NULL DROP TRIGGER MES.tr_FVN_HUClaim_DraftOutputGuard;
+ IF OBJECT_ID(N'MES.tr_FVN_HUCorq_DraftOutputGuard',N'TR') IS NOT NULL DROP TRIGGER MES.tr_FVN_HUCorq_DraftOutputGuard;
+ DELETE MES.FVN_SchemaMigration WHERE MigrationVersion='412B';
+ COMMIT TRANSACTION;
+END TRY
+BEGIN CATCH
+ IF XACT_STATE()<>0 ROLLBACK TRANSACTION;
+ THROW;
+END CATCH;
+GO

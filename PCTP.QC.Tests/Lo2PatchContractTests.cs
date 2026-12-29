@@ -27,7 +27,7 @@ public sealed class Lo2PatchContractTests
     [Fact]
     public void Migration412GuardsPostAndDraftOutputsWithoutTouchingStatus()
     {
-        string sql = Read("412_MES_HandlingUnitSplitMergeGuards.sql");
+        string sql = Read("412B_MES_HandlingUnitSplitMergeGuards.sql");
         foreach (string code in new[] { "68431", "68432", "68433", "68434", "68435", "68436" })
             Assert.Contains("THROW " + code, sql, StringComparison.Ordinal);
         Assert.DoesNotContain("SET HandlingUnitStatus", sql, StringComparison.OrdinalIgnoreCase);

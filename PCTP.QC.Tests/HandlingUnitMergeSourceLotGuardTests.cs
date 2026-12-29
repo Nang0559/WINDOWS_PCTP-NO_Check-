@@ -38,13 +38,17 @@ public sealed class HandlingUnitMergeSourceLotGuardTests
     }
 
     [Fact]
-    public void ManualMergeScreenValidatesThePostSplitQuantityForRepeatedLots()
+    public void ManualMergeScreenValidatesOriginalSourceQuantityForRepeatedLotsBeforeAnySplit()
     {
         string form = Read("FormGhepLotThuCong.source.cs");
+        Assert.Contains("CartonMergeRules.CheckSameLot", form, StringComparison.Ordinal);
+        Assert.Contains("CellText(r, ColQty)", form, StringComparison.Ordinal);
         Assert.Contains("Cùng LOT chỉ được ghép các HU lẻ sau tách", form, StringComparison.Ordinal);
-        Assert.Contains("decimal.TryParse(CellText(r, ColTake)", form, StringComparison.Ordinal);
-        Assert.Contains("take >= pack", form, StringComparison.Ordinal);
-        Assert.Contains("HandlingUnitOperationService.DraftMerge(", form, StringComparison.Ordinal);
+        int check = form.IndexOf("CartonMergeRules.CheckSameLot", StringComparison.Ordinal);
+        int sourceQty = form.IndexOf("CellText(r, ColQty)", check, StringComparison.Ordinal);
+        int split = form.IndexOf("HandlingUnitOperationService.DraftSplit(", sourceQty, StringComparison.Ordinal);
+        int merge = form.IndexOf("HandlingUnitOperationService.DraftMerge(", split, StringComparison.Ordinal);
+        Assert.True(check > 0 && sourceQty > check && split > sourceQty && merge > split);
     }
 
     [Fact]

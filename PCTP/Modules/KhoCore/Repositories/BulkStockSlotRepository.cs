@@ -214,7 +214,7 @@ namespace PCTP.Modules.KhoVatLy.Repositories
         public StockSlotLot GetLotDetails(int slotLotId)
         {
             DataTable dt = LoadData(
-                @"SELECT LotNo, ItemCode, Quantity, TemCode, QrData, ImportDate, PhieuStatus FROM SlotLot WHERE SlotLotId=@id",
+                @"SELECT LotNo, ItemCode, Quantity, TemCode, QrData, ImportDate, NgaySX, SoPhieuTong, MaPhieu, ParentSoPhieu, PhieuStatus FROM SlotLot WHERE SlotLotId=@id",
                 new SqlParameter("@id", slotLotId));
             if (dt.Rows.Count == 0) return null;
             DataRow r = dt.Rows[0];
@@ -226,6 +226,10 @@ namespace PCTP.Modules.KhoVatLy.Repositories
                 TemCode = r["TemCode"] == DBNull.Value ? null : Convert.ToString(r["TemCode"]),
                 RawQr = r["QrData"] == DBNull.Value ? null : Convert.ToString(r["QrData"]),
                 ImportDate = r["ImportDate"] == DBNull.Value ? (DateTime?)null : Convert.ToDateTime(r["ImportDate"]),
+                NgaySX = r["NgaySX"] == DBNull.Value ? null : Convert.ToString(r["NgaySX"]),
+                SoPhieuTong = r["SoPhieuTong"] == DBNull.Value ? null : Convert.ToString(r["SoPhieuTong"]),
+                MaPhieu = r["MaPhieu"] == DBNull.Value ? null : Convert.ToString(r["MaPhieu"]),
+                ParentSoPhieu = r["ParentSoPhieu"] == DBNull.Value ? null : Convert.ToString(r["ParentSoPhieu"]),
                 PhieuStatus = r["PhieuStatus"] == DBNull.Value ? (byte)255 : Convert.ToByte(r["PhieuStatus"])
             };
         }

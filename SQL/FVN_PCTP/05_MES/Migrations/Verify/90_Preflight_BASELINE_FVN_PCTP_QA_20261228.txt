@@ -1,0 +1,76 @@
+﻿MigrationVersion     MigrationName
+-------------------- --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+412                  Block delivery claim and CORQ issue on same HU
+413                  Close gap between legacy delivery and delivery session
+414                  Keep TemNo in receipt HU allocation
+415                  SlotLot projection after session confirm
+416                  Delivery reserve/issue and SlotLot trim per slot
+417                  Unique tem number per site and lot
+418                  Drop broken legacy tem procedures
+419                  Fix dynamic SQL LOT filter in Usp_Qrcode_Update_Stock2405
+420                  Delivery gap guard: missing payload, odd hour, status update
+421                  Legacy delivery write fence fail-closed
+422                  CORQ guard covers every non-released delivery claim
+423                  Receipt requires PRINTED source tem
+424                  LotPlanFreeHu excludes all result boxes
+425                  Stocktake role separation by account, not actor string
+426                  Restore 365 LotPlan hold exemptions
+427                  Stocktake recount reset and cancel separation
+428                  Hold and CORQ guard at HU operation posting
+429                  Atomic LotPlan finish
+430                  H-02 SlotLot trim fail-closed
+431                  N-01 N-02 SlotLot keeps PhieuStatus, per-slot reconcile
+432                  M-02 QR fence also fail-closed on DELETE
+433                  N-03 multi-LOT FIFO uses same key as single-LOT
+
+PhieuStatus SoDong      SL          NullLot
+----------- ----------- ----------- -----------
+
+SiteCode                       SlotId      ItemCode                                                                                             MaterialLotId        SlotQty     MesQty
+------------------------------ ----------- ---------------------------------------------------------------------------------------------------- -------------------- ----------- ---------------------------------------
+
+SlotId      SiteCode                       ReservedRows
+----------- ------------------------------ ------------
+
+Muc            SoDong
+-------------- -----------
+DocQrCode VN2W 0
+
+name                                                                                                                             is_disabled
+-------------------------------------------------------------------------------------------------------------------------------- -----------
+tr_FVN_ComponentIssueLine_MakeGuard                                                                                              0
+tr_FVN_ComponentLotCombine_LegacyGuard                                                                                           0
+tr_FVN_ComponentReceiptLine_PoOpenGuard                                                                                          0
+tr_FVN_ComponentTemRepack_Guard                                                                                                  0
+tr_FVN_CorqHuIssue_DeliveryClaimGuard                                                                                            0
+tr_FVN_DeliverySession_ConfirmGuard                                                                                              0
+tr_FVN_DeliverySessionLine_LegacyShippedGuard                                                                                    0
+tr_FVN_DeliveryTmpLine_SessionWriteFence                                                                                         0
+tr_FVN_DocQrCode_SessionWriteFence                                                                                               0
+tr_FVN_DocQrCodeDb_SessionWriteFence                                                                                             0
+tr_FVN_FgLotCombine_LegacyGuard                                                                                                  0
+tr_FVN_HUClaim_DraftOutputGuard                                                                                                  0
+tr_FVN_HUContent_Guard                                                                                                           0
+tr_FVN_HUCorq_DraftOutputGuard                                                                                                   0
+tr_FVN_HUDeliveryClaim_CorqGuard                                                                                                 0
+tr_FVN_HUEvent_DraftOutputGuard                                                                                                  0
+tr_FVN_HULabelPrint_TerminalGuard                                                                                                0
+tr_FVN_HULifecycle_Guard                                                                                                         0
+tr_FVN_HUMaterialEvent_CorqGuard                                                                                                 0
+tr_FVN_HUMaterialEvent_CorqSplitMergeGuard                                                                                       0
+tr_FVN_HUOperation_CommandGuard                                                                                                  0
+tr_FVN_HUOperation_Guard                                                                                                         0
+tr_FVN_HUOperation_MergePostGuard                                                                                                0
+tr_FVN_HUOperation_MergeSourceGuard                                                                                              0
+tr_FVN_HUOperation_PostSourceGuard                                                                                               0
+tr_FVN_HUOperationLine_CorqGuard                                                                                                 0
+tr_FVN_HUOperationLine_Guard                                                                                                     0
+tr_FVN_HUPhysicalStatus_Guard                                                                                                    0
+tr_FVN_HUSplitMerge_LegacyGuard                                                                                                  0
+tr_FVN_LUUPHIEUGIAOHANG_SessionShippedGuard                                                                                      0
+tr_FVN_LUUPHIEUGIAOHANG_SessionWriteFence                                                                                        0
+tr_FVN_PhieuTraHangCT_SingleLotGuard                                                                                             0
+tr_FVN_ProductionPlanLine_PartSourceGuard                                                                                        0
+
+
+Completion time: 2026-12-28T21:22:12.9519928+07:00

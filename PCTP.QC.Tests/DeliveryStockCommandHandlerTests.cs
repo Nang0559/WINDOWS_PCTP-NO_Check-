@@ -22,6 +22,7 @@ namespace PCTP.QC.Tests
 
         private sealed class World : IUnitOfWork, IStockMovementService, IDeliveryCommandLedger, IDeliveryPendingGate, IDeliveryPostStockStep
         {
+            public bool IsInTransaction { get; private set; }
             public string SiteCode => "TEST";
             public int PostCalls; public bool FailPost; public HashSet<string> PostMarks = new HashSet<string>();
             public void Run(DeliveryStockCommand c)
@@ -39,11 +40,12 @@ namespace PCTP.QC.Tests
             public int FailExportCall = -1; public int ExportCalls; public int Commits; public int Rollbacks;
             private World _snap; private int _nextId = 1;
 
-            public void Begin() { _snap = Clone(); }
-            public void Commit() { Commits++; _snap = null; }
+            public void Begin() { _snap = Clone(); IsInTransaction = true; }
+            public void Commit() { Commits++; _snap = null; IsInTransaction = false; }
             public void Rollback()
             {
                 Rollbacks++;
+                IsInTransaction = false;
                 if (_snap == null) return;
                 StockTp = _snap.StockTp; SlotLot = _snap.SlotLot; Ledger = _snap.Ledger;
                 Qr = _snap.Qr; PendingOpen = _snap.PendingOpen; Refs = _snap.Refs; PostMarks = _snap.PostMarks; _snap = null;

@@ -1,4 +1,6 @@
 # Phân lô audit Tem + Tồn kho
+> **ARCHIVE ONLY / STALE BACKUP — DO NOT USE AS SOURCE OF TRUTH.** Đây là bản chụp cũ giữ lại để đối chiếu lịch sử. Tài liệu chuẩn hiện hành là `docs/audit_lots.md`; không dùng file `.bak` để quyết định migration nào cần chạy hoặc file nguồn nào đang được áp dụng.
+
 
 ## Lô 1 - Hậu-380, LockTemNo/NextTemNo
 

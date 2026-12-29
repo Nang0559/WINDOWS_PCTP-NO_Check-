@@ -20,14 +20,16 @@ public sealed class FgMergeThroughHuOperationContractTests
     }
 
     [Fact]
-    public void SameLotMergeChecksThePostSplitPartialQuantityBeforeDrafting()
+    public void SameLotMergeChecksOriginalSourceQuantityBeforeDraftingAnySplit()
     {
         string f = Form;
-        int rule = f.IndexOf("Cùng LOT chỉ được ghép các HU lẻ sau tách", StringComparison.Ordinal);
-        int take = f.IndexOf("take >= pack", StringComparison.Ordinal);
-        int draft = f.IndexOf("HandlingUnitOperationService.DraftMerge(", StringComparison.Ordinal);
-        Assert.True(take > 0 && rule > take && draft > rule);
-        Assert.Contains("HandlingUnitOperationService.DraftSplit(", f);
+        int commit = f.IndexOf("private void Commit()", StringComparison.Ordinal);
+        int rule = f.IndexOf("CartonMergeRules.CheckSameLot", commit, StringComparison.Ordinal);
+        int sourceQty = f.IndexOf("CellText(r, ColQty)", rule, StringComparison.Ordinal);
+        int split = f.IndexOf("HandlingUnitOperationService.DraftSplit(", sourceQty, StringComparison.Ordinal);
+        int merge = f.IndexOf("HandlingUnitOperationService.DraftMerge(", split, StringComparison.Ordinal);
+        Assert.True(commit > 0 && rule > commit && sourceQty > rule && split > sourceQty && merge > split);
+        Assert.Contains("Cùng LOT chỉ được ghép các HU lẻ sau tách", f, StringComparison.Ordinal);
     }
 
     [Fact]

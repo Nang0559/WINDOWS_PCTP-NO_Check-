@@ -1,4 +1,6 @@
 ﻿# Phân lô audit Tem + Tồn kho
+> **Nguồn chuẩn:** đây là mục lục audit hiện hành. `docs/audit_lots.md.bak` chỉ là bản chụp lưu trữ cũ để đối chiếu, không dùng làm nguồn quyết định triển khai hoặc danh sách file hiện tại.
+
 
 ## Lô 1 - Hậu-380, LockTemNo/NextTemNo
 

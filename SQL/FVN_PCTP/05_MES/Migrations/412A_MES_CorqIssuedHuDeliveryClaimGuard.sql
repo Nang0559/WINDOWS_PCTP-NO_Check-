@@ -1,9 +1,9 @@
-/* 412 - HU đã xuất CORQ (chưa trả hết) và HU đang/đã giao thành phẩm loại trừ lẫn nhau. */
+/* 412A - HU đã xuất CORQ (chưa trả hết) và HU đang/đã giao thành phẩm loại trừ lẫn nhau. */
 SET NOCOUNT ON; SET XACT_ABORT ON; SET ANSI_NULLS ON; SET QUOTED_IDENTIFIER ON;
 GO
-IF DB_NAME()<>N'FVN_PCTP' THROW 68424,N'Migration 412 chỉ chạy trong FVN_PCTP.',1;
+IF DB_NAME()<>N'FVN_PCTP' THROW 68424,N'Migration 412A chỉ chạy trong FVN_PCTP.',1;
 IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='411')
-    THROW 68425,N'Cần migration 411 trước 412.',1;
+    THROW 68425,N'Cần migration 411 trước 412A.',1;
 BEGIN TRY
 BEGIN TRANSACTION;
 /* Chặn giao HU đã xuất CORQ. */
@@ -29,8 +29,8 @@ BEGIN
    WHERE c.ClaimStatus<>''RELEASED'')
   THROW 68427,N''HU đang hoặc đã giao thành phẩm, không được xuất CORQ.'',1;
 END;');
-IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='412')
-    INSERT MES.FVN_SchemaMigration(MigrationVersion,MigrationName) VALUES('412',N'Block delivery claim and CORQ issue on same HU');
+IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='412A')
+    INSERT MES.FVN_SchemaMigration(MigrationVersion,MigrationName) VALUES('412A',N'Block delivery claim and CORQ issue on same HU');
 COMMIT TRANSACTION;
 END TRY
 BEGIN CATCH
