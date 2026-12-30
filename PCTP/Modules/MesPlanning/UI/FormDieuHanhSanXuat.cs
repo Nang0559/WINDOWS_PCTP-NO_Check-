@@ -97,6 +97,10 @@ namespace PCTP.Modules.MesPlanning.UI
         private readonly TextEdit _opGoodQty = new TextEdit();
         private readonly TextEdit _opNgQty = new TextEdit();
         private readonly LookUpEdit _storeSlot = new LookUpEdit();
+        private Cmd _cmdCompleteOp;
+        private readonly LabelControl _completeBlocked = new LabelControl();
+        private readonly LabelControl _stepInfo = new LabelControl();
+        private string _qtyStepKey = string.Empty;
         private long _storeSlotLotId = -1;
         private readonly GridControl _routingSteps = new GridControl();
         private readonly GridView _routingView = FvnGridLocalizer.Attach(new GridView());
@@ -821,6 +825,7 @@ namespace PCTP.Modules.MesPlanning.UI
                 _routingStepId.Text = Convert.ToString(row["RoutingStepId"]);
                 _operationNo.Text = Convert.ToString(row["OperationNo"]);
                 RefreshOperationState();
+                SetStatus(OperationHint(), StatusKind.Info);
             };
             var aPanel = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 3 };
             aPanel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
@@ -844,6 +849,8 @@ namespace PCTP.Modules.MesPlanning.UI
             _opBadge.Appearance.TextOptions.VAlignment = VertAlignment.Center;
             _opBadge.Appearance.Font = new Font(Font, FontStyle.Bold);
             bBar.Controls.Add(_opBadge);
+            _stepInfo.Margin = new Padding(8, 8, 0, 0);
+            bBar.Controls.Add(_stepInfo);
 
             Numeric(_inputQty, "Số lượng đầu vào (InputQty)");
             Numeric(_opGoodQty, "Số lượng đạt (GoodQty)");
@@ -862,8 +869,14 @@ namespace PCTP.Modules.MesPlanning.UI
                 Row("NgQty", _opNgQty),
                 Row("Slot lưu (30-WIP)", _storeSlot));
             var bComplete = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, WrapContents = true };
-            NewCmd(null, bComplete, "XÁC NHẬN HOÀN THÀNH CÔNG ĐOẠN", "images/actions/apply_16x16.png", CompleteOperationClick,
+            _cmdCompleteOp = NewCmd(null, bComplete, "XÁC NHẬN HOÀN THÀNH CÔNG ĐOẠN", "images/actions/apply_16x16.png", CompleteOperationClick,
                 Can("CONFIRM"), Color.FromArgb(214, 230, 250), "Ghi nhận sản lượng và bàn giao theo cấu hình DIRECT/VIA_WIP.");
+            _completeBlocked.Margin = new Padding(6, 9, 12, 0);
+            _completeBlocked.Appearance.ForeColor = Color.Firebrick;
+            bComplete.Controls.Add(_completeBlocked);
+            _inputQty.TextChanged += (s, e) => ApplyCompleteState();
+            _opGoodQty.TextChanged += (s, e) => ApplyCompleteState();
+            _opNgQty.TextChanged += (s, e) => ApplyCompleteState();
             _cmdDistribution = NewCmd(null, bComplete, "LỊCH SỬ / BÀN GIAO / TẠO THÙNG", "images/print/print_16x16.png",
                 (s, e) => OpenOutputDistributionHistory(), Can("VIEW"), null,
                 "Mở lịch sử các lần hoàn thành cuối của LOT; chọn một lần để xem/phân chia, xác nhận bàn giao và tạo thùng HU. Mỗi lần hoàn thành có phân chia và mã thùng riêng.");
@@ -1429,6 +1442,88 @@ namespace PCTP.Modules.MesPlanning.UI
             }
             ApplyDistributionState();
             ApplyStoreSlotState();
+            ApplyStepInfo();
+            SuggestInputQty();
+            ApplyCompleteState();
+        }
+
+        /// <summary>Câu hướng dẫn theo trạng thái công đoạn, dùng cho thanh trạng thái đáy để khớp với nhãn trạng thái.</summary>
+        private string OperationHint()
+        {
+            string step = "Công đoạn " + _operationNo.Text + ": ";
+            switch (_operationStatus)
+            {
+                case 0: return step + "chưa bắt đầu. Bấm PREPARE, chuẩn bị tem, rồi READY và START.";
+                case 10: return step + "đang chuẩn bị. Chuẩn bị tem xong thì bấm READY.";
+                case 20: return step + "sẵn sàng. Bấm START.";
+                case 30: return step + "đang chạy. Nhập InputQty, GoodQty, NgQty rồi XÁC NHẬN HOÀN THÀNH.";
+                case 40: return step + "đang tạm dừng. Bấm RESUME.";
+                case 50: return step + "đã hoàn thành.";
+                case 900: return step + "đã hủy.";
+                default: return "Tải routing và chọn một công đoạn.";
+            }
+        }
+
+        private void ApplyStepInfo()
+        {
+            DataRow step = _routingView.GetFocusedDataRow();
+            string name = step == null ? string.Empty : Str(step, "OperationName");
+            bool draft = name.IndexOf("(DEV", StringComparison.OrdinalIgnoreCase) >= 0;
+            _stepInfo.Text = name.Length == 0 ? string.Empty
+                : draft ? "⚠ " + name + " : routing tạm, cần xác nhận trước khi dùng thật" : name;
+            _stepInfo.Appearance.ForeColor = draft ? Color.FromArgb(150, 70, 0) : Gray;
+        }
+
+        /// <summary>Gợi ý InputQty = số lượng kế hoạch, chỉ cho công đoạn đầu của LOT thuộc lệnh đang chọn. Người dùng sửa được.</summary>
+        private void SuggestInputQty()
+        {
+            DataRow step = _routingView.GetFocusedDataRow();
+            string key = _operationLotId.Text.Trim() + "|" + _routingStepId.Text.Trim();
+            if (key != _qtyStepKey)
+            {
+                _qtyStepKey = key;
+                _inputQty.Text = string.Empty;
+                _opGoodQty.Text = string.Empty;
+                _opNgQty.Text = string.Empty;
+            }
+            if (step == null || _operationStatus < 0 || _operationStatus >= 50) return;
+            if (ParseQty(_inputQty) > 0m || _operationLotId.Text.Trim() != _lotId.Text.Trim()) return;
+            if (!step.Table.Columns.Contains("SequenceNo")) return;
+            decimal sequence = Convert.ToDecimal(step["SequenceNo"]);
+            if (step.Table.Rows.Cast<DataRow>().Any(r => Convert.ToDecimal(r["SequenceNo"]) < sequence)) return;
+            long line;
+            decimal? planned = long.TryParse(_planLineId.Text.Trim(), out line) ? PlannedQtyFor(line) : null;
+            if (planned.HasValue) _inputQty.Text = planned.Value.ToString("0.######", CultureInfo.CurrentCulture);
+        }
+
+        /// <summary>Trống = 0; không đọc được = -1.</summary>
+        private static decimal ParseQty(TextEdit input)
+        {
+            string text = input.Text.Trim();
+            if (text.Length == 0) return 0m;
+            decimal value;
+            return decimal.TryParse(text, NumberStyles.Number, CultureInfo.CurrentCulture, out value) ? value : -1m;
+        }
+
+        private string CompleteBlockedReason()
+        {
+            if (_operationStatus < 0) return "Tải routing và chọn một công đoạn.";
+            if (_operationStatus != 30) return "Chỉ hoàn thành được khi công đoạn ĐANG CHẠY (đã START).";
+            if (_operationLotId.Text.Trim() == _lotId.Text.Trim() && _orderStatus != 20) return "Lệnh chưa ở trạng thái đang sản xuất.";
+            decimal input = ParseQty(_inputQty), good = ParseQty(_opGoodQty), ng = ParseQty(_opNgQty);
+            if (input <= 0m) return "InputQty phải lớn hơn 0.";
+            if (good < 0m || ng < 0m) return "GoodQty / NgQty không hợp lệ.";
+            if (good + ng <= 0m) return "Nhập GoodQty hoặc NgQty.";
+            if (good + ng > input) return "GoodQty + NgQty vượt InputQty.";
+            return null;
+        }
+
+        private void ApplyCompleteState()
+        {
+            if (_cmdCompleteOp == null) return;
+            string blocked = CompleteBlockedReason();
+            SetCmd(_cmdCompleteOp, blocked == null, blocked);
+            _completeBlocked.Text = blocked ?? string.Empty;
         }
 
         /// <summary>
@@ -1515,7 +1610,7 @@ namespace PCTP.Modules.MesPlanning.UI
                     _routingStepId.Text = Convert.ToString(step["RoutingStepId"]);
                     _operationNo.Text = Convert.ToString(step["OperationNo"]);
                     RefreshOperationState();
-                    return "Đang ở công đoạn cuối " + _operationNo.Text + ". Hoàn thành công đoạn (OK / NG) rồi in tem thùng / palet và bàn giao kho.";
+                    return OperationHint();
                 }
                 RefreshOperationState();
                 return "LOT này không có công đoạn cuối của thành phẩm trong routing. Chọn công đoạn cần thao tác.";
@@ -1839,6 +1934,7 @@ namespace PCTP.Modules.MesPlanning.UI
                     _materialLineId.Text = string.Empty;
                     _materialVirtualInfo.Text = string.Empty;
                     _componentLotId.Text = string.Empty;
+                    _finished.Checked = false;
                 }
                 if (lotChanged)
                 {
@@ -2018,8 +2114,22 @@ namespace PCTP.Modules.MesPlanning.UI
                 if (!Confirm("Tạo " + (_finished.Checked ? "LOT THÀNH PHẨM (FG)" : "LOT BÁN THÀNH PHẨM (WIP)") +
                     ", số lượng dự kiến " + lotQty.ToString("n0", CultureInfo.CurrentCulture) + "?", "Xác nhận tạo LOT"))
                     return "Đã hủy tạo LOT.";
-                var result = _service.CreateLot(orderId, at.ToUniversalTime(), lotQty, 0m, _finished.Checked,
-                    Convert.ToString(_lotPurpose.SelectedItem).Substring(0, 1), Environment.UserName);
+                bool finished = _finished.Checked;
+                DataTable result;
+                try
+                {
+                    result = _service.CreateLot(orderId, at.ToUniversalTime(), lotQty, 0m, finished,
+                        Convert.ToString(_lotPurpose.SelectedItem).Substring(0, 1), Environment.UserName);
+                }
+                catch (Exception ex)
+                {
+                    if (ex.GetBaseException().Message.IndexOf("WIP/FG policy", StringComparison.OrdinalIgnoreCase) < 0) throw;
+                    // SQL đã rollback toàn bộ. Đổi ô theo hướng còn lại để người dùng kiểm tra và tự xác nhận lại.
+                    _finished.Checked = !finished;
+                    throw new InvalidOperationException("Mã hàng không được cấu hình là " + (finished ? "FG" : "WIP") +
+                        ". Chưa tạo LOT. Đã đổi ô \"LOT thành phẩm (FG)\" sang " + (finished ? "BỎ CHỌN (WIP)" : "CHỌN (FG)") +
+                        "; kiểm tra rồi bấm TẠO LOT lại. Nếu vẫn báo lỗi này, mã hàng chưa có chính sách WIP/FG đang hiệu lực.", ex);
+                }
                 string message = "Đã tạo LOT sản xuất.";
                 if (result.Rows.Count > 0)
                 {
@@ -2110,6 +2220,21 @@ namespace PCTP.Modules.MesPlanning.UI
                     decimal? planned = long.TryParse(_planLineId.Text.Trim(), out ctxLine) ? PlannedQtyFor(ctxLine) : null;
                     if (planned.HasValue && goodQty + OptionalDecimal(_opNgQty, "NgQty") > planned.Value)
                         throw new InvalidOperationException("OK + NG vượt số lượng kế hoạch " + planned.Value.ToString("n0", CultureInfo.CurrentCulture) + ".");
+                }
+                // Đọc lại trạng thái từ SQL: màn hình có thể đã cũ so với thao tác ở máy khác.
+                _operationStatus = _workflow.GetCurrentStatus("OPERATION", productionLotId,
+                    LongValue(_routingStepId, "RoutingStepId"));
+                string blocked = CompleteBlockedReason();
+                if (blocked != null) { ApplyOperationState(); throw new InvalidOperationException(blocked); }
+                if (isFinalOutput && selectedStep.Table.Columns.Contains("TransferMode")
+                    && Str(selectedStep, "TransferMode") == "VIA_WIP" && SelectedStoreSlot() == null)
+                {
+                    var slots = _storeSlot.Properties.DataSource as System.Collections.ICollection;
+                    var table = _storeSlot.Properties.DataSource as DataTable;
+                    bool noSlot = table != null ? table.Rows.Count == 0 : slots == null || slots.Count == 0;
+                    if (!Confirm((noSlot ? "Không tải được Slot 30-WIP nào cho LOT này.\n" : "Chưa chọn Slot lưu.\n") +
+                        "Hệ thống sẽ dùng Slot WIP mặc định của mã hàng, nếu không có thì A0. Tiếp tục?", "Slot lưu (30-WIP)"))
+                        return "Đã hủy; chưa ghi sản lượng.";
                 }
                 DataTable completed = _service.CompleteOperation(productionLotId, _operationNo.Text,
                     DecimalValue(_inputQty, "InputQty", false), goodQty,
@@ -2395,8 +2520,14 @@ namespace PCTP.Modules.MesPlanning.UI
             {
                 _routingSteps.DataSource = _service.GetRoutingSteps(LongValue(_operationLotId, "ProductionLotId"));
                 _routingView.BestFitColumns();
+                DataRow row = _routingView.GetFocusedDataRow();
+                if (row != null)
+                {
+                    _routingStepId.Text = Convert.ToString(row["RoutingStepId"]);
+                    _operationNo.Text = Convert.ToString(row["OperationNo"]);
+                }
                 RefreshOperationState();
-                return "Đã tải routing theo LOT. Chọn công đoạn trong danh sách để thao tác workflow.";
+                return OperationHint();
             });
         }
 
@@ -2411,7 +2542,7 @@ namespace PCTP.Modules.MesPlanning.UI
                     AuthorizationGuard.ActorCode, "Điều hành công đoạn " + _operationNo.Text);
                 RefreshOperationState();
                 LoadWorklist();
-                return "Công đoạn " + _operationNo.Text + " đã chuyển trạng thái (" + current + " → " + targetStatus + ").";
+                return OperationHint();
             });
         }
 
