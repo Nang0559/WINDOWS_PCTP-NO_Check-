@@ -23,11 +23,15 @@ namespace PCTP.Modules.MesPlanning.UI
         private readonly LookUpEdit _slot = new LookUpEdit { Width = 220 };
         private readonly TextEdit _qty = new TextEdit { Width = 100 };
         private readonly SimpleButton _consume = new SimpleButton { Text = "GHI TIÊU HAO", Width = 140, Height = 28 };
+        private readonly SimpleButton _remnant = new SimpleButton { Text = "TEM LẺ / IN LẠI", Width = 140, Height = 28 };
         private readonly LabelControl _info = new LabelControl();
         private string _key = Guid.NewGuid().ToString("N");
         private long _lotId;
         private string _operationNo = string.Empty;
         private bool _isFinalStep;
+        private bool _stepClosed;
+
+        public long LotId { get { return _lotId; } }
         private HashSet<string> _routingOperations = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
         /// <summary>Phát sau mỗi lần tiêu hao thành công.</summary>
@@ -65,19 +69,30 @@ namespace PCTP.Modules.MesPlanning.UI
             };
             _consume.Click += (s, e) => Consume();
 
+            _remnant.Click += (s, e) =>
+            {
+                try { if (_lotId > 0) ComponentRemnantLabel.ShowList(this, _lotId); }
+                catch (Exception ex)
+                {
+                    XtraMessageBox.Show(this, ex.Message, "Tem lẻ linh kiện", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                }
+            };
+
             var bar = new FlowLayoutPanel { Dock = DockStyle.Bottom, AutoSize = true, WrapContents = true };
             bar.Controls.Add(_qr);
             bar.Controls.Add(_slot);
             bar.Controls.Add(_qty);
             bar.Controls.Add(_consume);
+            bar.Controls.Add(_remnant);
             bar.Controls.Add(_info);
             Controls.Add(_grid);
             Controls.Add(bar);
             ApplyEnabled();
         }
 
-        public void LoadFor(long lotId, string operationNo, bool isFinalStep, IEnumerable<string> routingOperations)
+        public void LoadFor(long lotId, string operationNo, bool isFinalStep, IEnumerable<string> routingOperations, bool stepClosed)
         {
+            _stepClosed = stepClosed;
             bool lotChanged = lotId != _lotId;
             _lotId = lotId;
             _operationNo = (operationNo ?? string.Empty).Trim();
@@ -185,7 +200,8 @@ namespace PCTP.Modules.MesPlanning.UI
         private void ApplyEnabled()
         {
             bool allowed = UserSession.Current != null && UserSession.Current.HasPermission("MES.PRODUCTION_EXECUTION", "CONFIRM");
-            _consume.Enabled = _qr.Enabled = _qty.Enabled = _slot.Enabled = allowed && _lotId > 0 && _view.DataRowCount > 0;
+            _remnant.Enabled = allowed && _lotId > 0; // in lại được cả khi công đoạn đã đóng
+            _consume.Enabled = _qr.Enabled = _qty.Enabled = _slot.Enabled = allowed && !_stepClosed && _lotId > 0 && _view.DataRowCount > 0;
         }
 
         private void Consume()
@@ -206,6 +222,7 @@ namespace PCTP.Modules.MesPlanning.UI
                     throw new InvalidOperationException("Đã gửi tiêu hao nhưng không nhận được kết quả để đối chiếu.");
                 _key = Guid.NewGuid().ToString("N");
                 _qr.Text = string.Empty;
+                ComponentRemnantLabel.AfterConsume(this, result, _lotId);
                 Reload();
                 _info.Text = "Đã ghi nhận tiêu hao.";
                 _qr.Focus();

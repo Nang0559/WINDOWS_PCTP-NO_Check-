@@ -190,7 +190,9 @@ namespace PCTP.Modules.MesPlanning.UI
                 bool replacesLegacy = false;
                 if (history.Columns.Contains("LabelPrintId") && history.Columns.Contains("PrintStatus"))
                     foreach (DataRow h in history.Rows)
-                        if (string.Equals(Txt(h, "PrintStatus"), "PRINTED", StringComparison.OrdinalIgnoreCase))
+                        // Lịch sử là của cả HU (gồm QR cũ trước khi dán lại tem lẻ): chỉ thay thế bản in cùng QR.
+                        if (string.Equals(Txt(h, "PrintStatus"), "PRINTED", StringComparison.OrdinalIgnoreCase)
+                            && string.Equals(Txt(h, "QrPayloadSnapshot"), qr, StringComparison.Ordinal))
                         {
                             replaces = Convert.ToInt64(h["LabelPrintId"], CultureInfo.InvariantCulture);
                             replacesLegacy = history.Columns.Contains("LegacySourceType")

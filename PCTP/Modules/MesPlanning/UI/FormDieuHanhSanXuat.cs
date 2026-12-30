@@ -1501,7 +1501,8 @@ namespace PCTP.Modules.MesPlanning.UI
             {
                 bool isFinal = step.Table.Columns.Contains("IsFinalOutput") && Convert.ToBoolean(step["IsFinalOutput"]);
                 _consumePanel.LoadFor(lotId, Str(step, "OperationNo"), isFinal,
-                    step.Table.Rows.Cast<DataRow>().Select(r => Str(r, "OperationNo")).ToList());
+                    step.Table.Rows.Cast<DataRow>().Select(r => Str(r, "OperationNo")).ToList(),
+                    _operationStatus == 50 || _operationStatus == 900);
             }
             catch (Exception ex)
             {
@@ -2222,6 +2223,18 @@ namespace PCTP.Modules.MesPlanning.UI
             _operationRoot.RowStyles[2].Height = 520;
             _operationRoot.AutoScrollMinSize = new Size(0, 1220 + ConsumePanelHeight);
             _distributionHost.Controls.Add(view);
+            var spec = new SimpleButton { Text = "QUY CÁCH ĐÓNG GÓI...", Dock = DockStyle.Top, Height = 30, Enabled = Can("APPROVE") };
+            spec.Click += (s, e) => Run(() =>
+            {
+                using (var dialog = new FormFgPackSpecDialog(productionLotId))
+                {
+                    if (dialog.ShowDialog(this) != DialogResult.OK) return "Chưa thay đổi quy cách.";
+                }
+                // Nạp lại khung phân chia để đọc quy cách mới (dòng chưa LƯU sẽ mất).
+                BeginInvoke((Action)(() => ShowDistribution(executionId, productionLotId, goodQty)));
+                return "Đã lưu quy cách và tải lại khung phân chia.";
+            });
+            _distributionHost.Controls.Add(spec);
             view.Show();
             _operationRoot.ScrollControlIntoView(_distributionHost);
         }
@@ -2289,7 +2302,8 @@ namespace PCTP.Modules.MesPlanning.UI
                         "Hệ thống sẽ dùng Slot WIP mặc định của mã hàng, nếu không có thì A0. Tiếp tục?", "Slot lưu (30-WIP)"))
                         return "Đã hủy; chưa ghi sản lượng.";
                 }
-                if (!ConfirmConsumption(DecimalValue(_inputQty, "InputQty", false)))
+                if (!ConsumeScanGate.Allow(this, _consumePanel, productionLotId, _operationNo.Text.Trim(),
+                    DecimalValue(_inputQty, "InputQty", false), Can("APPROVE")))
                     return "Đã hủy; chưa ghi sản lượng. Tiêu hao linh kiện ở khung bên dưới rồi xác nhận lại.";
                 DataTable completed = _service.CompleteOperation(productionLotId, _operationNo.Text,
                     DecimalValue(_inputQty, "InputQty", false), goodQty,
@@ -2312,22 +2326,6 @@ namespace PCTP.Modules.MesPlanning.UI
                 LoadWorklist();
                 return "Đã ghi nhận hoàn thành công đoạn và bàn giao theo cấu hình DIRECT/VIA_WIP. Workflow đã được SQL đồng bộ." + distributionMessage;
             });
-        }
-
-        /// <summary>Cảnh báo (không chặn) khi LOT chưa tiêu hao đủ linh kiện theo BOM cho InputQty đang xác nhận.</summary>
-        private bool ConfirmConsumption(decimal inputQty)
-        {
-            List<string> shortages;
-            try { shortages = _consumePanel.FindShortages(inputQty); }
-            catch (Exception ex)
-            {
-                return Confirm("Không kiểm tra được tiêu hao linh kiện: " + ex.Message + "\nVẫn xác nhận hoàn thành?",
-                    "Kiểm tra tiêu hao");
-            }
-            if (shortages.Count == 0) return true;
-            return Confirm("LOT chưa tiêu hao đủ linh kiện:\n" + string.Join("\n", shortages.Take(10)) +
-                (shortages.Count > 10 ? "\n... và " + (shortages.Count - 10) + " dòng khác" : string.Empty) +
-                "\n\nVẫn xác nhận hoàn thành?", "Kiểm tra tiêu hao");
         }
 
         private void PrepareLabelsClick(object sender, EventArgs e)
@@ -2553,6 +2551,8 @@ namespace PCTP.Modules.MesPlanning.UI
                 _componentLotId.Focus();
                 if (result == null || result.Rows.Count == 0)
                     throw new InvalidOperationException("Đã gửi tiêu hao nhưng không nhận được kết quả tồn thùng để đối chiếu.");
+                ComponentRemnantLabel.AfterConsume(this, result,
+                    LongValue(_consumeProductionLotId, "ProductionLotId"));
                 TryAutoCloseReplacements();
                 RefreshNgBadge();
                 return "Đã ghi nhận tiêu hao theo đúng thùng QR. Còn tại Slot này: " +

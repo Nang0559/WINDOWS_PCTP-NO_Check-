@@ -1236,6 +1236,7 @@
     <Compile Include="Modules\MesPlanning\UI\FormProductionPackSpecDialog.cs">
       <SubType>Form</SubType>
     </Compile>
+    <Compile Include="Modules\MesPlanning\UI\ComponentRemnantLabel.cs" />
     <Compile Include="Modules\MesPlanning\UI\OperationConsumptionPanel.cs">
       <SubType>UserControl</SubType>
     </Compile>
