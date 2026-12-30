@@ -54,6 +54,7 @@ namespace PCTP.Modules.MesPlanning.UI
         private readonly LabelControl _routingWarning = new LabelControl { AutoSizeMode = LabelAutoSizeMode.None, Dock = DockStyle.Fill };
         private readonly DataTable _lines = new DataTable();
         private SimpleButton _addLineButton;
+        private SimpleButton _packSpecButton;
         private SimpleButton _removeLineButton;
         private SimpleButton _saveButton;
         private SimpleButton _handoverButton;
@@ -292,8 +293,13 @@ namespace PCTP.Modules.MesPlanning.UI
             var summaryPanel = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1 };
             summaryPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 205));
             summaryPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            summaryPanel.ColumnCount = 3;
+            summaryPanel.ColumnStyles.Insert(1, new ColumnStyle(SizeType.Absolute, 215));
+            _packSpecButton = new SimpleButton { Text = "QUY CÁCH ĐÓNG GÓI...", Dock = DockStyle.Left, Width = 205 };
+            _packSpecButton.Click += (s, e) => OpenPackSpec();
             summaryPanel.Controls.Add(_removeLineButton, 0, 0);
-            summaryPanel.Controls.Add(_summary, 1, 0);
+            summaryPanel.Controls.Add(_packSpecButton, 1, 0);
+            summaryPanel.Controls.Add(_summary, 2, 0);
             root.Controls.Add(summaryPanel, 0, 2);
             root.Controls.Add(footer, 0, 3);
             Controls.Add(root);
@@ -409,6 +415,8 @@ namespace PCTP.Modules.MesPlanning.UI
         private void ApplyPalletSpecAvailability()
         {
             var destination = _destination.SelectedItem as Choice;
+            bool noCarton = destination != null && destination.QtyPerCarton <= 0;
+            if (_addLineButton != null) _addLineButton.Enabled = !_distributionSaved && !noCarton;
             bool noPallet = destination != null && !OutputLabelModePolicy.HasPalletSpec(destination.QtyPerPallet);
             if (noPallet)
             {
@@ -423,6 +431,44 @@ namespace PCTP.Modules.MesPlanning.UI
                 _single.Enabled = true;
                 _labelKind.Enabled = !_single.Checked;
                 if (_routingWarning.Text == OutputLabelModePolicy.NoPalletSpecNotice) _routingWarning.Text = string.Empty;
+            }
+            if (noCarton) _routingWarning.Text = "Chưa có quy cách thùng: bấm QUY CÁCH ĐÓNG GÓI.";
+        }
+
+        private void OpenPackSpec()
+        {
+            try
+            {
+                var customer = _customer.SelectedItem as Choice;
+                var sales = _salesPart.SelectedItem as Choice;
+                var destination = _destination.SelectedItem as Choice;
+                using (var dialog = new FormProductionPackSpecDialog(
+                    Convert.ToString(_info["SiteCode"]), Convert.ToString(_info["ProductPartNo"]),
+                    customer == null ? string.Empty : customer.Text,
+                    sales == null ? string.Empty : sales.Text,
+                    destination == null ? string.Empty : destination.Text))
+                {
+                    if (dialog.ShowDialog(this) != DialogResult.OK) return;
+                }
+                if (_distributionSaved) return;   // phân chia đã lưu giữ nguyên quy cách lúc lưu
+
+                // Dòng chưa lưu đang giữ SL/thùng cũ nên phải thêm lại.
+                bool cleared = _lines.Rows.Count > 0;
+                _lines.Rows.Clear();
+                long ruleId = destination == null ? 0 : destination.RuleId;
+                LoadDestinations();
+                foreach (Choice item in _destination.Properties.Items)
+                    if (item.RuleId == ruleId) { _destination.SelectedItem = item; break; }
+                ApplyPalletSpecAvailability();
+                UpdateSummary();
+                if (cleared)
+                    XtraMessageBox.Show(this, "Quy cách đã thay đổi: các dòng chưa lưu đã được xóa, hãy thêm lại.",
+                        "Quy cách đóng gói");
+            }
+            catch (Exception ex)
+            {
+                XtraMessageBox.Show(this, ex.GetBaseException().Message, "Quy cách đóng gói",
+                    MessageBoxButtons.OK, MessageBoxIcon.Warning);
             }
         }
 
