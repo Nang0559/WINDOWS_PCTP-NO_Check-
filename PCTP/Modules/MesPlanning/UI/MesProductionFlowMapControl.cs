@@ -4,7 +4,8 @@ namespace PCTP.Modules.MesPlanning.UI
 {
     /// <summary>
     /// Sơ đồ "Quy trình &amp; luồng dữ liệu điều hành sản xuất MES" 5 cột:
-    /// Khởi tạo &amp; lập kế hoạch → Phát hành lệnh → Tạo LOT sản xuất &amp; BOM → Vận hành sản xuất thực tế → Hoàn thành &amp; đóng lệnh.
+    /// Khởi tạo &amp; lập kế hoạch → Phát hành lệnh → Vận hành sản xuất thực tế → Tạo LOT sản xuất &amp; BOM → Hoàn thành &amp; đóng lệnh.
+    /// Thứ tự nghiệp vụ: RELEASE → START → TẠO LOT → TIÊU HAO → GHI OK/NG → COMPLETE → CLOSE.
     /// Mỗi ô lệnh vừa hiển thị trạng thái (đã xong / đang ở bước này / có thể bấm / chưa thể bấm) vừa là nút lệnh;
     /// các nhãn (DRAFT, RELEASED, LOT CREATED, RUNNING, PAUSED, COMPLETED, CLOSED) sáng lên theo trạng thái lệnh.
     /// Khóa ô lệnh: select, create, release, lot, consume, output, ngreturn, start, pause, resume, complete, close, history.
@@ -25,8 +26,8 @@ namespace PCTP.Modules.MesPlanning.UI
 
             AddLane("KHỞI TẠO & LẬP KẾ HOẠCH", 0, 233);
             AddLane("PHÁT HÀNH LỆNH", 233, 438);
-            AddLane("TẠO LOT SẢN XUẤT & BOM", 438, 644);
-            AddLane("VẬN HÀNH SẢN XUẤT THỰC TẾ", 644, 1059);
+            AddLane("VẬN HÀNH SẢN XUẤT THỰC TẾ", 438, 853);
+            AddLane("TẠO LOT SẢN XUẤT & BOM", 853, 1059);
             AddLane("HOÀN THÀNH & ĐÓNG LỆNH", 1059, MesFlowCanvasControl.CanvasWidth);
 
             // Cột 0
@@ -50,49 +51,46 @@ namespace PCTP.Modules.MesPlanning.UI
             AddConnector(false, 335, 232, 335, 253);
             AddConnector(true, 335, 277, 335, 303);
 
-            // Cột 2
-            AddNode("lot", "TẠO LOT SẢN XUẤT", 459, 192, 164, 40, blue);
-            AddPill("lotcreated", "LOT CREATED / ĐÃ TẠO LOT", 461, 253, 160, 24, gray, false);
-            AddBox(477, 303, 128, 25, "Tạo ProductionLotId", null);
-            AddNote(547, 342, "Component LOT", false, note);
-            AddNode("consume", "TIÊU HAO LOT\nLINH KIỆN", 459, 374, 164, 51, purple);
-            AddNote(459, 432, "Truy vấn Cấu trúc Sản phẩm BOM\n(Bill of Materials)\n•  Quét/Trừ tồn LOT linh kiện\n•  Khớp danh mục BOM vật tư", false, note);
-            AddConnector(true, 418, 212, 459, 212);
-            AddConnector(false, 541, 232, 541, 253);
-            AddConnector(true, 541, 277, 541, 303);
-            AddConnector(true, 541, 328, 541, 374);
+            // Cột 2 - vận hành (START trước khi tạo LOT)
+            AddGroup(459, 56, 374, 278, "VẬN HÀNH & THEO DÕI SẢN XUẤT", "(Production Runtime)");
+            AddPill("running", "RUNNING\nĐANG SẢN XUẤT", 583, 120, 126, 40, green, false);
+            AddNode("start", "START LỆNH", 477, 192, 126, 40, green);
+            AddNode("pause", "PAUSE LỆNH", 688, 192, 126, 40, orange);
+            AddPill("paused", "PAUSED / TẠM DỪNG", 688, 238, 126, 22, orange, false);
+            AddNode("resume", "RESUME LỆNH", 583, 271, 126, 40, blue);
+            AddConnector(true, 418, 212, 477, 212);
+            AddConnector(true, 540, 192, 540, 140, 583, 140);
+            AddConnector(true, 709, 140, 751, 140, 751, 192);
+            AddConnector(true, 751, 260, 751, 291, 709, 291);
+            AddConnector(true, 583, 291, 540, 291, 540, 232);
 
-            // Cột 3 - vận hành
-            AddGroup(665, 56, 374, 278, "VẬN HÀNH & THEO DÕI SẢN XUẤT", "(Production Runtime)");
-            AddPill("running", "RUNNING\nĐANG SẢN XUẤT", 789, 120, 126, 40, green, false);
-            AddNode("start", "START LỆNH", 683, 192, 126, 40, green);
-            AddNode("pause", "PAUSE LỆNH", 894, 192, 126, 40, orange);
-            AddPill("paused", "PAUSED / TẠM DỪNG", 894, 238, 126, 22, orange, false);
-            AddNode("resume", "RESUME LỆNH", 789, 271, 126, 40, blue);
-            AddConnector(true, 746, 192, 746, 140, 789, 140);
-            AddConnector(true, 915, 140, 957, 140, 957, 192);
-            AddConnector(true, 957, 260, 957, 291, 915, 291);
-            AddConnector(true, 789, 291, 746, 291, 746, 232);
-            AddConnector(true, 623, 212, 683, 212);
-            // nhánh từ LOT / tiêu hao sang ghi nhận sản lượng
-            AddConnector(false, 623, 399, 644, 399, 644, 212);
-            AddConnector(true, 644, 399, 644, 420, 681, 420);
+            // Cột 3 - tạo LOT & tiêu hao
+            AddNode("lot", "TẠO LOT SẢN XUẤT", 874, 192, 164, 40, blue);
+            AddPill("lotcreated", "LOT CREATED / ĐÃ TẠO LOT", 876, 253, 160, 24, gray, false);
+            AddBox(892, 303, 128, 25, "Tạo ProductionLotId", null);
+            AddNote(962, 342, "Component LOT", false, note);
+            AddNode("consume", "TIÊU HAO LOT\nLINH KIỆN", 874, 374, 164, 51, purple);
+            AddNote(874, 432, "Truy vấn Cấu trúc Sản phẩm BOM\n(Bill of Materials)\n•  Quét/Trừ tồn LOT linh kiện\n•  Khớp danh mục BOM vật tư", false, note);
+            AddConnector(true, 833, 212, 874, 212);
+            AddConnector(false, 956, 232, 956, 253);
+            AddConnector(true, 956, 277, 956, 303);
+            AddConnector(true, 956, 328, 956, 374);
 
-            // Ghi nhận sản lượng
-            AddLabeledConnector("OK/NG Qty", 809, 352, 851, 334, 851, 352, 767, 352, 767, 394);
-            AddNode("output", "GHI NHẬN SẢN LƯỢNG\n(Output Recording)", 681, 395, 171, 51, gray);
-            AddConnector(false, 852, 420, 881, 420);
-            AddConnector(true, 881, 420, 881, 382, 913, 382);
-            AddConnector(true, 881, 420, 881, 454, 913, 454);
-            AddPill("ok", "Số lượng OK", 913, 369, 91, 26, green, true);
+            // Ghi nhận sản lượng (sau tiêu hao, đọc từ phải sang trái)
+            AddConnector(true, 874, 399, 852, 399, 852, 420, 831, 420);
+            AddNode("output", "GHI NHẬN SẢN LƯỢNG\n(Output Recording)", 660, 395, 171, 51, gray);
+            AddConnector(false, 660, 420, 630, 420);
+            AddConnector(true, 630, 420, 630, 382, 566, 382);
+            AddConnector(true, 630, 420, 630, 448, 566, 448);
+            AddPill("ok", "Số lượng OK", 475, 369, 91, 26, green, true);
             AllowPillClick("ok");
-            AddNote(913, 399, "LOT thành phẩm", true, Color.FromArgb(30, 36, 46));
-            AddNote(913, 414, "(Finished Goods LOT)", false, note);
-            AddPill("ng", "Số lượng NG", 913, 441, 91, 26, Color.FromArgb(200, 55, 45), true);
-            AddNote(913, 471, "Defect/Scrap", true, Color.FromArgb(30, 36, 46));
-            AddNote(913, 486, "Phế phẩm & Lỗi", false, note);
-            AddNode("ngreturn", "XỬ LÝ NG LINH KIỆN", 681, 474, 171, 38, Color.FromArgb(190, 65, 55));
-            AddConnector(true, 1004, 454, 1034, 454, 1034, 493, 852, 493);
+            AddNote(475, 399, "LOT thành phẩm", true, Color.FromArgb(30, 36, 46));
+            AddNote(475, 414, "(Finished Goods LOT)", false, note);
+            AddPill("ng", "Số lượng NG", 475, 441, 91, 26, Color.FromArgb(200, 55, 45), true);
+            AddNote(475, 471, "Defect/Scrap", true, Color.FromArgb(30, 36, 46));
+            AddNote(475, 486, "Phế phẩm & Lỗi", false, note);
+            AddNode("ngreturn", "XỬ LÝ NG LINH KIỆN", 660, 474, 171, 38, Color.FromArgb(190, 65, 55));
+            AddConnector(true, 566, 461, 600, 461, 600, 493, 660, 493);
 
             // Cột 4
             AddNode("complete", "COMPLETE LỆNH", 1080, 192, 175, 40, teal);
@@ -100,7 +98,8 @@ namespace PCTP.Modules.MesPlanning.UI
             AddNode("close", "CLOSE LỆNH", 1080, 314, 175, 40, slate);
             AddPill("closed", "CLOSED / ĐÃ ĐÓNG", 1107, 376, 123, 24, slate, false);
             AddNode("history", "LỊCH SỬ LỆNH", 1080, 437, 175, 40, gray);
-            AddConnector(true, 1020, 212, 1080, 212);
+            // đi phía trên cột LOT để không cắt qua ô TẠO LOT
+            AddConnector(true, 833, 80, 1167, 80, 1167, 192);
             AddConnector(false, 1167, 232, 1167, 253);
             AddConnector(true, 1167, 277, 1167, 314);
             AddConnector(false, 1167, 354, 1167, 376);
@@ -119,8 +118,8 @@ namespace PCTP.Modules.MesPlanning.UI
             SetPill("paused", status == 30);
             SetPill("completed", status == 40);
             SetPill("closed", status == 50);
-            int lane = status == 0 ? 0 : status == 10 ? 1 : status == 20 || status == 30 ? 3 : status == 40 || status == 50 ? 4 : -1;
-            if (status == 10 && hasLot) lane = 2;
+            int lane = status == 0 ? 0 : status == 10 ? 1 : status == 20 || status == 30 ? 2 : status == 40 || status == 50 ? 4 : -1;
+            if (hasLot && (status == 10 || status == 20)) lane = 3;
             SetActiveLane(lane);
         }
     }
