@@ -403,7 +403,7 @@ namespace PCTP.Modules.IfsSync
             {
                 if (department.Length > 0 && !string.Equals(Cell(row, "DepartmentCode"), department, StringComparison.OrdinalIgnoreCase)) continue;
                 if (line.Length > 0 && !string.Equals(Cell(row, "LotLineCode"), line, StringComparison.OrdinalIgnoreCase)) continue;
-                string machine = Cell(row, "MachineCode4");
+                string machine = Cell(row, "DepartmentCode4");
                 if (machine.Length > 0) machines.Add(machine);
             }
             if (machines.Count != 1) return string.Empty;

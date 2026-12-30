@@ -237,7 +237,7 @@ namespace PCTP.Modules.IfsSync
                     AddSegment(table, 3, "SHIFT", 1, "SHIFT_CODE_CHAR", "CHAR_INDEX=1", null);
                     AddSegment(table, 4, "GEAR", 1, "SHIFT_CODE_CHAR", "CHAR_INDEX=2", null);
                     AddSegment(table, 5, "LINE", 3, "PRODUCTION_LINE_CODE", null, null);
-                    AddSegment(table, 6, "MACHINE", 4, "MACHINE_CODE4", null, null);
+                    AddSegment(table, 6, "DEPT", 4, "PRODUCTION_DEPARTMENT_CODE", null, null);
                 }
                 else AddSegment(table, 1, "EXTERNAL", 0, "ORIGINAL_LOT", null, null);
             }

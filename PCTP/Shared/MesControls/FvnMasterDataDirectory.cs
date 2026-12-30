@@ -35,8 +35,8 @@ FROM MES.FVN_ProductionShift WHERE SiteCode = @SiteCode AND IsActive = 1 ORDER B
 FROM IFS.FVN_InventoryPart WHERE SiteCode = @SiteCode ORDER BY PartNo;";
 
         /// <summary>Máy theo cặp Chuyền + Bộ phận: LotLineCode, DepartmentCode, MachineCode (4 ký tự, đã cắt khoảng trắng).</summary>
-        public const string MachinesSql = @"SELECT LotLineCode, DepartmentCode, RTRIM(MachineCode4) AS MachineCode
-FROM MES.FVN_ProductionLotMachineCodeMap WHERE SiteCode = @SiteCode AND IsActive = 1 ORDER BY DepartmentCode, LotLineCode;";
+        public const string MachinesSql = @"SELECT LotLineCode, DepartmentCode, RTRIM(DepartmentCode4) AS MachineCode
+FROM MES.vw_FVN_ProductionLotDepartmentScope WHERE SiteCode = @SiteCode AND IsActive = 1 ORDER BY DepartmentCode, LotLineCode;";
 
         /// <summary>Chuyền IFS (IFS.FVN_ProductionLine, mã như FACE_ASSY): mã dùng trong kế hoạch sản xuất và chính sách theo dõi BTP. Khác với <see cref="LinesSql"/> (mã LOT 3 ký tự).</summary>
         public const string IfsLinesSql = @"SELECT ProductionLineCode AS LineCode, Description AS LineName,

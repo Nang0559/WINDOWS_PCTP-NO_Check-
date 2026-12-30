@@ -31,7 +31,7 @@ public sealed class MasterDataLookupContractTests
         Assert.Contains("private static DataTable Load(string sql, string tableName, string siteCode)", src);
         Assert.Contains("public static string NormalizeSite(string siteCode)", src);
         Assert.Contains("Parameters.Add(\"@SiteCode\"", src);
-        foreach (string table in new[] { "dbo.FVN_ProductionLine", "dbo.FVN_ProductionDepartment", "MES.FVN_ProductionShift", "IFS.FVN_InventoryPart", "MES.FVN_ProductionLotMachineCodeMap" })
+        foreach (string table in new[] { "dbo.FVN_ProductionLine", "dbo.FVN_ProductionDepartment", "MES.FVN_ProductionShift", "IFS.FVN_InventoryPart", "MES.vw_FVN_ProductionLotDepartmentScope" })
             Assert.Contains(table, src);
     }
 

@@ -84,15 +84,15 @@ namespace PCTP.Modules.IfsSync
         }
 
         /// <summary>
-        /// Department / line / machine combinations of the Site (active rows of MES.FVN_ProductionLotMachineCodeMap).
-        /// Columns: DepartmentCode, LotLineCode, MachineCode4. Feeds the scope drop-downs and the automatic machine of a preview.
+        /// Department / line / machine combinations of the Site (active rows of MES.vw_FVN_ProductionLotDepartmentScope).
+        /// Columns: DepartmentCode, LotLineCode, DepartmentCode4. Feeds the scope drop-downs and the automatic machine of a preview.
         /// </summary>
         public DataTable GetScopeLookups(string site)
         {
             Demand(site, "VIEW");
             using (var cn = new SqlConnection(_connectionString))
-            using (var cmd = new SqlCommand(@"SELECT DepartmentCode, LotLineCode, RTRIM(MachineCode4) AS MachineCode4
-                FROM MES.FVN_ProductionLotMachineCodeMap
+            using (var cmd = new SqlCommand(@"SELECT DepartmentCode, LotLineCode, RTRIM(DepartmentCode4) AS DepartmentCode4
+                FROM MES.vw_FVN_ProductionLotDepartmentScope
                 WHERE SiteCode=@SiteCode AND IsActive=1 ORDER BY DepartmentCode, LotLineCode;", cn))
             {
                 cmd.Parameters.Add("@SiteCode", SqlDbType.NVarChar, 30).Value = NormalizeSite(site);

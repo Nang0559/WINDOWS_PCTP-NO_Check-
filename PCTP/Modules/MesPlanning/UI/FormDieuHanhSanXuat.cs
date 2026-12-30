@@ -33,6 +33,7 @@ namespace PCTP.Modules.MesPlanning.UI
 
         private sealed class Cmd
         {
+            public EventHandler Handler;
             public SimpleButton Button;
             public bool Permitted;
             public string Caption;
@@ -480,7 +481,8 @@ namespace PCTP.Modules.MesPlanning.UI
 
         private static void ClickCmd(Cmd cmd)
         {
-            if (cmd != null && cmd.Button.Enabled) cmd.Button.PerformClick();
+            // Nút lệnh nằm ở tab khác: PerformClick() bị bỏ qua khi nút đang ẩn, nên gọi thẳng handler.
+            if (cmd != null && cmd.Button.Enabled) cmd.Handler(cmd.Button, EventArgs.Empty);
         }
 
         private void MapNode(string key, Cmd cmd, bool done, bool current)
@@ -1102,7 +1104,7 @@ namespace PCTP.Modules.MesPlanning.UI
                 button.Appearance.BackColor = tint.Value;
                 button.Appearance.Options.UseBackColor = true;
             }
-            var cmd = new Cmd { Button = button, Permitted = permitted, Caption = tooltip ?? caption };
+            var cmd = new Cmd { Button = button, Handler = handler, Permitted = permitted, Caption = tooltip ?? caption };
             button.ToolTip = permitted ? cmd.Caption : "Bạn chỉ có quyền theo dõi, không có quyền thực hiện thao tác này.";
             button.Click += handler;
             parent.Controls.Add(button);

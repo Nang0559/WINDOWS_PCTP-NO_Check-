@@ -245,7 +245,7 @@ namespace PCTP.QC.Tests
             Assert.Contains("FvnDepartmentLookupEdit _department", form);
             Assert.Contains("FvnProductionLineLookupEdit _lineCode", form);
             Assert.Contains("GetScopeLookups", repo);
-            Assert.Contains("MES.FVN_ProductionLotMachineCodeMap", repo);
+            Assert.Contains("MES.vw_FVN_ProductionLotDepartmentScope", repo);
             Assert.Contains("GetPartNos", repo);
             Assert.Contains("Toàn Site", form);
             Assert.Contains("RULE ÁP DỤNG", form);
