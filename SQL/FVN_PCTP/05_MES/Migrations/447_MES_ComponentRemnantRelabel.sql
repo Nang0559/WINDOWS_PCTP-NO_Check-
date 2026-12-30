@@ -16,7 +16,8 @@ CREATE TABLE MES.FVN_HandlingUnitRelabel(
  RelabelId bigint IDENTITY(1,1) NOT NULL CONSTRAINT PK_FVN_HandlingUnitRelabel PRIMARY KEY,
  HandlingUnitId bigint NOT NULL CONSTRAINT FK_FVN_HURelabel_HU REFERENCES MES.FVN_HandlingUnit(HandlingUnitId),
  SiteCode nvarchar(30) NOT NULL,
- OldLabelId varchar(36) NULL, NewLabelId varchar(36) NOT NULL,
+ /* Cùng collation với FVN_HandlingUnit.LabelId (374), nếu không sẽ lỗi 468. */
+ OldLabelId varchar(36) COLLATE Latin1_General_100_BIN2 NULL, NewLabelId varchar(36) COLLATE Latin1_General_100_BIN2 NOT NULL,
  OldQrPayload nvarchar(850) NOT NULL, OldQrHash binary(32) NOT NULL, NewQrPayload nvarchar(850) NOT NULL,
  PackedQty decimal(19,6) NOT NULL, RemainingQty decimal(19,6) NOT NULL,
  ProductionLotId bigint NULL, ActorCode nvarchar(128) NOT NULL,
