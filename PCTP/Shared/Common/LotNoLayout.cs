@@ -110,7 +110,7 @@ namespace PCTP.Common
         public string ShiftCode { get { return Get("SHIFT"); } }
         public string GearCode { get { return Get("GEAR"); } }
         public string LineCode { get { return Get("LINE"); } }
-        public string DepartmentCode { get { return Get("DEPT"); } }
+        public string DepartmentCode { get { var dept = Get("DEPT"); return dept.Length > 0 ? dept : Get("MACHINE"); } } // V1: segment MACHINE chứa DepartmentCode
         public string MachineCode { get { return Get("MACHINE"); } }
         public string PlantCode { get { return Get("PLANT"); } }
         public string ExternalLotNo { get { return Get("EXTERNAL"); } }

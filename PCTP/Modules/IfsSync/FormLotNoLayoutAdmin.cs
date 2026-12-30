@@ -117,7 +117,8 @@ namespace PCTP.Modules.IfsSync
                 ReadOnly = true,
                 Text = "SEGMENT: DATE / ITEM / SHIFT / GEAR / LINE / DEPT / MACHINE / PLANT và các trường mở rộng. " +
                        "ValueSource xác định nguồn dữ liệu; SourceParameter dùng CHAR_INDEX=1/2 khi đọc ký tự ShiftCode. " +
-                       "V1 WIP/FG = DATE(6)+ITEM(5)+SHIFT(1)+GEAR(1)+LINE(3)+MACHINE(4). " +
+                       "V1 WIP/FG = DATE(6)+ITEM(5)+SHIFT(1)+GEAR(1)+LINE(3)+DEPARTMENT(4). " +
+                       "Segment MACHINE của V1 (tên cũ) chứa DepartmentCode. " +
                        "RAW/PACK mặc định là EXTERNAL, không sinh lại LOT nhà cung cấp."
             };
             lower.Panel1.Controls.Add(help);

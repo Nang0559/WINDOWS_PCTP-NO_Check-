@@ -130,6 +130,9 @@ namespace PCTP.Modules.MesPlanning.UI
         private int _orderStatus = -1;
         private int _operationStatus = -1;
         private bool _syncing;
+        // Ngữ cảnh chung của 4 tab; chỉ SetContext được ghi.
+        private string _contextLineId = string.Empty, _contextOrderId = string.Empty, _contextLotId = string.Empty;
+        private bool _reloadPending;
         private bool _loadingWork;
 
         // Panel "THÔNG TIN ĐIỀU HÀNH & GHI NHẬN SẢN LƯỢNG": dòng hướng dẫn 30 + 3 hàng x 36 + padding lưới 6 + tiêu đề group
@@ -201,6 +204,7 @@ namespace PCTP.Modules.MesPlanning.UI
             _tabOperation = BuildOperationTab();
             tabs.TabPages.Add(_tabOperation);
             tabs.TabPages.Add(_tabConsume);
+            tabs.SelectedPageChanged += (s, e) => SyncSelectedTab();
 
             var root = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 1, Padding = new Padding(10, 10, 10, 4) };
             root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
@@ -639,7 +643,7 @@ namespace PCTP.Modules.MesPlanning.UI
             var bar = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, WrapContents = true, Margin = new Padding(0, 0, 0, 6) };
             bool canFlow = UserSession.Current.HasPermission("MES.PRODUCTION_FLOW", "VIEW");
             _cmdSelectPlan = NewCmd(_orderCmds, bar, "CHỌN KẾ HOẠCH FIRM", "images/find/find_16x16.png", SelectPlanLineClick, canFlow, null,
-                "Mở Control Tower để chọn dòng kế hoạch đã FIRM, đủ linh kiện, chưa có lệnh.");
+                "Mở Control Tower để chọn dòng kế hoạch đã FIRM, chưa có lệnh.");
             _cmdCreateOrder = NewCmd(_orderCmds, bar, "TẠO LỆNH TỪ KẾ HOẠCH", "images/actions/addfile_16x16.png", CreateOrderClick, Can("CREATE"), null,
                 "Tạo lệnh sản xuất từ dòng kế hoạch đang chọn.");
             AddSeparator(bar);
@@ -742,7 +746,8 @@ namespace PCTP.Modules.MesPlanning.UI
             ConfigureGrid(_workView);
             _workView.OptionsView.ShowFooter = true;
             _workView.CustomColumnDisplayText += WorkView_CustomColumnDisplayText;
-            _workView.FocusedRowChanged += (s, e) => WorkRowChanged();
+            _workView.FocusedRowChanged += (s, e) => { if (_work.ContainsFocus) WorkRowChanged(); };
+            _workView.RowClick += (s, e) => WorkRowChanged();
             _workView.DoubleClick += (s, e) =>
             {
                 var hit = _workView.CalcHitInfo(_work.PointToClient(Control.MousePosition));
@@ -1165,11 +1170,10 @@ namespace PCTP.Modules.MesPlanning.UI
             long planLine;
             long.TryParse(_planLineId.Text.Trim(), out planLine);
             decimal missing = MissingComponentQty(hasPlan ? planLine : 0);
-            bool canOrderNo = hasPlan && !hasOrder && missing <= 0m && _cmdCreateOrder != null && _cmdCreateOrder.Permitted;
+            bool canOrderNo = hasPlan && !hasOrder && _cmdCreateOrder != null && _cmdCreateOrder.Permitted;
             bool canOutput = _cmdCreateLot != null && _cmdCreateLot.Button.Enabled;
 
-            LockInput(_orderNo, !canOrderNo, hasOrder ? "Lệnh đã tạo" : !hasPlan ? "Chọn ① dòng kế hoạch trước"
-                : missing > 0m ? "Chưa đủ linh kiện, chưa tạo lệnh được" : "Số lệnh sản xuất (nhập khi tạo lệnh)");
+            LockInput(_orderNo, !canOrderNo, hasOrder ? "Lệnh đã tạo" : !hasPlan ? "Chọn ① dòng kế hoạch trước" : "Số lệnh sản xuất (nhập khi tạo lệnh)");
             string outputPrompt = canOutput ? null : "Mở sau khi lệnh đã RELEASE";
             LockInput(_goodQty, !canOutput, canOutput ? "Số lượng đạt (OK) của LOT" : outputPrompt);
             LockInput(_ngQty, !canOutput, canOutput ? "Số lượng lỗi (NG) - để 0 nếu không có" : outputPrompt);
@@ -1184,7 +1188,7 @@ namespace PCTP.Modules.MesPlanning.UI
             else if (!hasOrder && missing > 0m)
             {
                 guide = "Dòng kế hoạch " + planLine + " còn thiếu " + missing.ToString("n0", CultureInfo.CurrentCulture) +
-                        " linh kiện: chưa tạo lệnh được nên ô Số lệnh và sản lượng đang khoá. Cấp đủ linh kiện rồi bấm LÀM MỚI.";
+                        " linh kiện. Vẫn được tạo lệnh (quy tắc migration 185): nhập Số lệnh SX rồi bấm TẠO LỆNH TỪ KẾ HOẠCH.";
                 warn = true;
             }
             else if (!hasOrder)
@@ -1319,13 +1323,9 @@ namespace PCTP.Modules.MesPlanning.UI
             // Lý do chặn cụ thể cho mọi bước cần có lệnh (tooltip nút, node sơ đồ và hộp thông báo khi bấm).
             string needOrder = !hasPlan
                 ? "Chưa chọn kế hoạch FIRM. Hãy chọn một dòng kế hoạch trước."
-                : missing > 0m
-                    ? "CHƯA ĐỦ LINH KIỆN (còn thiếu " + missing.ToString("n0", CultureInfo.CurrentCulture) +
-                      "): cấp đủ linh kiện cho dòng kế hoạch, tạo lệnh và RELEASE rồi mới thao tác được."
-                    : "Chưa có lệnh. Nhập OrderNo rồi bấm TẠO LỆNH TỪ KẾ HOẠCH.";
-            SetCmd(_cmdCreateOrder, hasPlan && !hasOrder && missing <= 0m,
+                : "Chưa có lệnh. Nhập OrderNo rồi bấm TẠO LỆNH TỪ KẾ HOẠCH.";
+            SetCmd(_cmdCreateOrder, hasPlan && !hasOrder,
                 hasOrder ? "Dòng kế hoạch này đã có lệnh."
-                : missing > 0m ? "Dòng kế hoạch còn thiếu linh kiện (" + missing.ToString("n0", CultureInfo.CurrentCulture) + "), chưa thể tạo lệnh."
                 : "Hãy chọn dòng kế hoạch FIRM trước.");
             SetCmd(_cmdRelease, hasOrder && s == 0, hasOrder ? "Chỉ release được lệnh ở trạng thái Mới tạo." : needOrder);
             SetCmd(_cmdCreateLot, hasOrder && (s == 10 || s == 20 || s == 30),
@@ -1351,7 +1351,7 @@ namespace PCTP.Modules.MesPlanning.UI
             bool shortage = hasPlan && !hasOrder && missing > 0m;
             _hint.Text = shortage
                 ? "⚠ Chưa đủ linh kiện (còn thiếu " + missing.ToString("n0", CultureInfo.CurrentCulture) +
-                  "): chưa thể tạo lệnh / START. Cấp đủ linh kiện rồi bấm TẢI LẠI DANH SÁCH (F5)."
+                  "): vẫn tạo lệnh được (migration 185); theo dõi cấp bù linh kiện."
                 : HintFor(hasPlan, hasOrder, s);
             StyleHint(_hint, shortage);
             UpdateFlowMap(hasPlan, hasOrder, s);
@@ -1361,9 +1361,8 @@ namespace PCTP.Modules.MesPlanning.UI
         private decimal MissingComponentQty(long planLineId)
         {
             if (planLineId <= 0) return 0m;
-            var row = _workView.GetFocusedDataRow();
-            if (row == null || !row.Table.Columns.Contains("OutstandingComponentQty") ||
-                Str(row, "ProductionPlanLineId") != planLineId.ToString(CultureInfo.InvariantCulture)) return 0m;
+            DataRow row = FindWorkRow(planLineId);
+            if (row == null || !row.Table.Columns.Contains("OutstandingComponentQty")) return 0m;
             decimal qty;
             return decimal.TryParse(Str(row, "OutstandingComponentQty"), NumberStyles.Any, CultureInfo.InvariantCulture, out qty) ? qty : 0m;
         }
@@ -1563,7 +1562,7 @@ namespace PCTP.Modules.MesPlanning.UI
 
         private void LoadWorklist()
         {
-            if (_loadingWork) return;
+            if (_loadingWork) { _reloadPending = true; return; }
             if (!UserSession.Current.HasPermission("MES.PRODUCTION_FLOW", "VIEW"))
             {
                 SetStatus("Tài khoản không có quyền xem dòng chảy sản xuất nên không hiển thị danh sách lệnh. Bạn vẫn có thể nhập ID thủ công.", StatusKind.Info);
@@ -1602,6 +1601,7 @@ namespace PCTP.Modules.MesPlanning.UI
         {
             _loadingWork = false;
             _refreshWork.Enabled = true;
+            if (_reloadPending) { _reloadPending = false; LoadWorklist(); return; }
             if (error != null)
             {
                 _taskBadges = new Dictionary<string, ComponentFlowBadge>();   // không giữ số đếm cũ (có thể của Site khác)
@@ -1609,30 +1609,33 @@ namespace PCTP.Modules.MesPlanning.UI
                 SetStatus("Không tải được danh sách lệnh: " + error.GetBaseException().Message, StatusKind.Error);
                 return;
             }
+            long contextLine;
+            if (!long.TryParse(_planLineId.Text.Trim(), out contextLine) || contextLine <= 0) contextLine = _preloadPlanLineId;
             _syncing = true;
-            bool matchedPreloadedLine = false;
             try
             {
                 _workRows = table ?? new DataTable();
                 BindWorkFilterOptions(options);
                 _work.DataSource = CreateVisibleWorkTable();
+                _work.ForceInitialize();   // tab danh sách có thể chưa từng hiển thị
                 ConfigureWorkColumns();
-                long targetPlanLineId = keepKey > 0 ? keepKey : _preloadPlanLineId;
+                long targetPlanLineId = contextLine > 0 ? contextLine : keepKey;
                 if (targetPlanLineId > 0 && _workRows.Columns.Contains("ProductionPlanLineId"))
                 {
                     int handle = _workView.LocateByValue("ProductionPlanLineId", targetPlanLineId);
-                    if (handle != GridControl.InvalidRowHandle)
-                    {
-                        _workView.FocusedRowHandle = handle;
-                        matchedPreloadedLine = targetPlanLineId == _preloadPlanLineId;
-                    }
+                    if (handle != GridControl.InvalidRowHandle) _workView.FocusedRowHandle = handle;
                 }
             }
             finally { _syncing = false; }
             _taskBadges = ProductionFlowBadgeCounter.Count(CreateVisibleWorkTable(), DateTime.Today);
-            if (matchedPreloadedLine) WorkRowChanged();
+            DataRow current = FindWorkRow(contextLine);
+            if (current != null) ContextFromRow(current);
             ApplyOrderState();
-            SetStatus("Đã tải " + _workView.RowCount.ToString("N0") + " dòng kế hoạch FIRM trong phạm vi của bạn.", StatusKind.Info);
+            // Có ngữ cảnh rồi thì không ghi đè thông báo kết quả/lỗi của thao tác vừa làm.
+            if (contextLine <= 0)
+                SetStatus("Đã tải " + _workView.RowCount.ToString("N0") + " dòng kế hoạch FIRM trong phạm vi của bạn.", StatusKind.Info);
+            else if (current == null)
+                SetStatus("Dòng kế hoạch " + contextLine + " không có trong danh sách vừa tải (kiểm tra Site đang chọn).", StatusKind.Info);
             RefreshNgBadge();
         }
 
@@ -1640,11 +1643,11 @@ namespace PCTP.Modules.MesPlanning.UI
         {
             var cols = _workView.Columns;
             if (cols.Count == 0) return;
-            string[] visible = { "PlanNo", "ProductionDate", "ShiftCode", "ProductionLineCode", "ProductPartNo", "ProductDescription",
+            string[] visible = { "ProductionPlanLineId", "PlanNo", "ProductionDate", "ShiftCode", "ProductionLineCode", "ProductPartNo", "ProductDescription",
                 "PlannedQty", "OrderNo", "OrderStatus", "ProductionLotCount", "ProducedQty", "CompletedOperationCount", "OperationCount" };
             foreach (DevExpress.XtraGrid.Columns.GridColumn column in cols)
                 column.Visible = visible.Contains(column.FieldName);
-            Caption("PlanNo", "Kế hoạch"); Caption("ProductionDate", "Ngày SX"); Caption("ShiftCode", "Ca");
+            Caption("ProductionPlanLineId", "Mã dòng KH"); Caption("PlanNo", "Kế hoạch"); Caption("ProductionDate", "Ngày SX"); Caption("ShiftCode", "Ca");
             Caption("ProductionLineCode", "Chuyền"); Caption("ProductPartNo", "Mã sản phẩm"); Caption("ProductDescription", "Tên sản phẩm");
             Caption("PlannedQty", "SL kế hoạch"); Caption("OrderNo", "Lệnh SX"); Caption("OrderStatus", "Trạng thái lệnh");
             Caption("ProductionLotCount", "Số LOT"); Caption("ProducedQty", "SL đã SX");
@@ -1810,24 +1813,91 @@ namespace PCTP.Modules.MesPlanning.UI
             if (_syncing) return;
             var row = _workView.GetFocusedDataRow();
             if (row == null) return;
+            ContextFromRow(row);
+            RefreshNgBadge();
+        }
+
+        private DataRow FindWorkRow(long planLineId)
+        {
+            if (planLineId <= 0 || _workRows == null || !_workRows.Columns.Contains("ProductionPlanLineId")) return null;
+            string key = planLineId.ToString(CultureInfo.InvariantCulture);
+            return _workRows.Rows.Cast<DataRow>().FirstOrDefault(r => Str(r, "ProductionPlanLineId") == key);
+        }
+
+        private void ContextFromRow(DataRow row)
+        {
+            string line = Str(row, "ProductionPlanLineId");
+            // Procedure cũ chưa trả LatestProductionLotId: giữ LOT đang có của cùng dòng.
+            string lot = row.Table.Columns.Contains("LatestProductionLotId")
+                ? Str(row, "LatestProductionLotId") : line == _contextLineId ? _contextLotId : string.Empty;
+            SetContext(line, Str(row, "ProductionOrderId"), Str(row, "OrderNo"), lot);
+        }
+
+        /// <summary>Ghi ngữ cảnh cho cả 4 tab. Đổi dòng / lệnh / LOT thì xóa dữ liệu phụ thuộc của khóa cũ.</summary>
+        private void SetContext(string planLineId, string orderId, string orderNo, string lotId)
+        {
+            if (orderId == "0") orderId = string.Empty;
+            if (lotId == "0") lotId = string.Empty;
+            bool lineChanged = planLineId != _contextLineId;
+            bool orderChanged = lineChanged || orderId != _contextOrderId;
+            bool lotChanged = lineChanged || lotId != _contextLotId;
+            _contextLineId = planLineId;
+            _contextOrderId = orderId;
+            _contextLotId = lotId;
             _syncing = true;
             try
             {
-                _planLineId.Text = Str(row, "ProductionPlanLineId");
-                string orderId = Str(row, "ProductionOrderId");
+                _planLineId.Text = planLineId;
                 _orderId.Text = orderId;
-                if (orderId.Length > 0) _orderNo.Text = Str(row, "OrderNo");
-                string lot = Str(row, "LatestProductionLotId");
-                _lotId.Text = lot;
-                if (lot.Length > 0 && lot != "0")
+                if (orderNo.Length > 0) _orderNo.Text = orderNo;
+                else if (orderChanged) _orderNo.Text = string.Empty;
+                _lotId.Text = lotId;
+                if (lineChanged) { _goodQty.Text = string.Empty; _ngQty.Text = string.Empty; }
+                if (orderChanged)
                 {
-                    _operationLotId.Text = lot;
-                    _consumeProductionLotId.Text = lot;
+                    _materials.DataSource = null;
+                    _materialLineId.Text = string.Empty;
+                    _materialVirtualInfo.Text = string.Empty;
+                    _componentLotId.Text = string.Empty;
+                }
+                if (lotChanged)
+                {
+                    CloseDistribution();
+                    _routingSteps.DataSource = null;
+                    _labels.DataSource = null;
+                    _routingStepId.Text = string.Empty;
+                    _operationNo.Text = string.Empty;
+                    _inputQty.Text = string.Empty;
+                    _opGoodQty.Text = string.Empty;
+                    _opNgQty.Text = string.Empty;
+                    _operationLotId.Text = lotId;
+                    _consumeProductionLotId.Text = lotId;
                 }
             }
             finally { _syncing = false; }
             RefreshOrderState();
-            RefreshNgBadge();
+            RefreshOperationState();
+        }
+
+        /// <summary>Mở tab Công đoạn / Tiêu hao thì tự nạp dữ liệu theo ngữ cảnh, hoặc nói rõ bước còn thiếu.</summary>
+        private void SyncSelectedTab()
+        {
+            bool operation = _tabs.SelectedTabPage == _tabOperation;
+            if (!operation && _tabs.SelectedTabPage != _tabConsume) return;
+            long id;
+            if (operation && long.TryParse(_operationLotId.Text.Trim(), out id) && id > 0)
+            {
+                if (_routingSteps.DataSource == null) LoadRoutingClick(this, EventArgs.Empty);
+                return;
+            }
+            if (!operation && _contextOrderId.Length > 0)
+            {
+                if (_materials.DataSource == null) LoadMaterialsClick(this, EventArgs.Empty);
+                return;
+            }
+            SetStatus(_contextLineId.Length == 0 ? "Chưa chọn dòng kế hoạch: chọn ở tab LỆNH & DANH SÁCH FIRM."
+                : _contextOrderId.Length == 0 ? "Dòng " + _contextLineId + " chưa có lệnh: về BẢNG ĐIỀU HÀNH, bấm TẠO LỆNH TỪ KẾ HOẠCH."
+                : "Lệnh chưa có LOT: về BẢNG ĐIỀU HÀNH, START LỆNH, nhập Số lượng OK rồi bấm GHI SẢN LƯỢNG.", StatusKind.Info);
         }
 
         private static string Str(DataRow row, string column)
@@ -1895,35 +1965,20 @@ namespace PCTP.Modules.MesPlanning.UI
             _preloadSiteCode = (siteCode ?? string.Empty).Trim();
             ApplyPlanLine(planLineId);
             if (productionOrderId <= 0) return;
-            _syncing = true;
-            try
-            {
-                _orderId.Text = productionOrderId.ToString(CultureInfo.InvariantCulture);
-                _lotId.Text = latestLotId > 0 ? latestLotId.ToString(CultureInfo.InvariantCulture) : string.Empty;
-                if (latestLotId > 0)
-                {
-                    _operationLotId.Text = _lotId.Text;
-                    _consumeProductionLotId.Text = _lotId.Text;
-                }
-            }
-            finally { _syncing = false; }
-            RefreshOrderState();
+            SetContext(_contextLineId, productionOrderId.ToString(CultureInfo.InvariantCulture), string.Empty,
+                latestLotId > 0 ? latestLotId.ToString(CultureInfo.InvariantCulture) : string.Empty);
             SetStatus("Đã nạp dòng kế hoạch " + _planLineId.Text + " / lệnh " + _orderId.Text + " từ Control Tower.", StatusKind.Info);
         }
 
         private void ApplyPlanLine(long planLineId)
         {
             _preloadPlanLineId = planLineId;
-            _syncing = true;
-            try
-            {
-                _planLineId.Text = planLineId.ToString(CultureInfo.InvariantCulture);
-                _orderId.Text = string.Empty;
-                _lotId.Text = string.Empty;
-            }
-            finally { _syncing = false; }
-            RefreshOrderState();
-            SetStatus("Đã chọn dòng kế hoạch " + _planLineId.Text + ". Nhập OrderNo rồi bấm TẠO LỆNH TỪ KẾ HOẠCH; SQL sẽ tự RELEASE lệnh theo hợp đồng hiện hành.", StatusKind.Info);
+            DataRow row = FindWorkRow(planLineId);
+            if (row != null) ContextFromRow(row);
+            else SetContext(planLineId.ToString(CultureInfo.InvariantCulture), string.Empty, string.Empty, string.Empty);
+            SetStatus(_contextOrderId.Length > 0
+                ? "Đã chọn dòng kế hoạch " + _contextLineId + " (đã có lệnh)."
+                : "Đã chọn dòng kế hoạch " + _contextLineId + ". Nhập OrderNo rồi bấm TẠO LỆNH TỪ KẾ HOẠCH; SQL sẽ tự RELEASE lệnh theo hợp đồng hiện hành.", StatusKind.Info);
             _orderNo.Focus();
         }
 
@@ -1931,16 +1986,27 @@ namespace PCTP.Modules.MesPlanning.UI
         {
             Run(() =>
             {
+                // Ô OrderNo nằm ở tab khác: luôn hỏi tại chỗ (điền sẵn giá trị đang có) để tạo lệnh từ mọi tab,
+                // đồng thời tránh dùng nhầm số lệnh còn sót của dòng trước.
+                _orderNo.Text = (XtraInputBox.Show("Nhập Số lệnh SX (OrderNo):",
+                    "Tạo lệnh cho dòng kế hoạch " + _planLineId.Text.Trim(), _orderNo.Text.Trim()) ?? string.Empty).Trim();
                 if (string.IsNullOrWhiteSpace(_orderNo.Text))
                 {
                     _orderNo.ErrorText = "Nhập Số lệnh SX (OrderNo).";
                     _orderNo.Focus();
                     throw new InvalidOperationException("Nhập Số lệnh SX (OrderNo) ở ô ② rồi bấm lại TẠO LỆNH TỪ KẾ HOẠCH.");
                 }
-                var result = _service.CreateOrder(LongValue(_planLineId, "ProductionPlanLineId"),
-                    _orderNo.Text.Trim(), Environment.UserName);
-                if (result.Rows.Count > 0) _orderId.Text = Convert.ToString(result.Rows[0]["ProductionOrderId"]);
-                RefreshOrderState();
+                long line = LongValue(_planLineId, "ProductionPlanLineId");
+                string orderNo = _orderNo.Text.Trim();
+                DataTable result;
+                try { result = _service.CreateOrder(line, orderNo, Environment.UserName); }
+                catch (Exception ex)
+                {
+                    throw new InvalidOperationException("Không tạo được lệnh cho dòng kế hoạch " + line + ": " + ex.Message, ex);
+                }
+                if (result == null || result.Rows.Count == 0)
+                    throw new InvalidOperationException("SQL không trả về ProductionOrderId. Tải lại danh sách để đối chiếu trước khi tạo lại.");
+                SetContext(_planLineId.Text.Trim(), Convert.ToString(result.Rows[0]["ProductionOrderId"]), orderNo, string.Empty);
                 LoadWorklist();
                 return "Đã tạo lệnh MES " + _orderNo.Text.Trim() + ". " + HintFor(true, true, _orderStatus);
             });
@@ -1957,9 +2023,8 @@ namespace PCTP.Modules.MesPlanning.UI
                 string message = "Đã tạo LOT sản xuất.";
                 if (result.Rows.Count > 0)
                 {
-                    _lotId.Text = Convert.ToString(result.Rows[0]["ProductionLotId"]);
-                    _operationLotId.Text = _lotId.Text;
-                    _consumeProductionLotId.Text = _lotId.Text;
+                    SetContext(_contextLineId, _contextOrderId, _orderNo.Text.Trim(),
+                        Convert.ToString(result.Rows[0]["ProductionLotId"]));
                     _routingSteps.DataSource = _service.GetRoutingSteps(LongValue(_operationLotId, "ProductionLotId"));
                     _routingView.BestFitColumns();
                     string businessLotCode = result.Columns.Contains("ProductionLotCode")

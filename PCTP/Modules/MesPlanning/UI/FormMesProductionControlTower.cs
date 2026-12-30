@@ -256,10 +256,10 @@ namespace PCTP.Modules.MesPlanning.UI
             };
             _taskGrid.View.DoubleClick += (s, e) =>
             {
-                // Chỉ khi double-click đúng dòng dữ liệu: header / dòng lọc / mép cột / vùng trống không được chọn kế hoạch hay mở Timeline.
+                // Chỉ khi double-click đúng dòng dữ liệu: header / dòng lọc / mép cột / vùng trống không được chọn kế hoạch hay chuyển màn hình.
                 if (!_taskGrid.IsOverDataRow()) return;
                 if (_selectionMode) SelectCurrentFirmPlan();
-                else OpenSelectedTimeline();
+                else OpenExecutionFromDoubleClick();
             };
 
             var footer = new PanelControl { Dock = DockStyle.Fill, BorderStyle = BorderStyles.NoBorder };
@@ -1560,7 +1560,6 @@ namespace PCTP.Modules.MesPlanning.UI
             _selectFirmPlan.Enabled = row != null &&
                 !Convert.ToBoolean(row["IsRelatedDepartment"]) &&
                 string.Equals(Convert.ToString(row["PlanStatus"]), "FIRM", StringComparison.OrdinalIgnoreCase) &&
-                SafeDecimal(row["OutstandingComponentQty"]) <= 0m &&
                 row["ProductionOrderId"] == DBNull.Value;
         }
 
@@ -1569,11 +1568,10 @@ namespace PCTP.Modules.MesPlanning.UI
             var row = _taskGrid.View.GetFocusedDataRow();
             if (row == null || Convert.ToBoolean(row["IsRelatedDepartment"]) ||
                 !string.Equals(Convert.ToString(row["PlanStatus"]), "FIRM", StringComparison.OrdinalIgnoreCase) ||
-                SafeDecimal(row["OutstandingComponentQty"]) > 0m ||
                 row["ProductionOrderId"] != DBNull.Value)
             {
                 XtraMessageBox.Show(this,
-                    "Chỉ được chọn dòng FIRM thuộc bộ phận của bạn, đã đủ linh kiện và chưa tạo lệnh sản xuất.",
+                    "Chỉ được chọn dòng FIRM thuộc bộ phận của bạn, chưa tạo lệnh sản xuất.",
                     "Chọn kế hoạch", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 return;
             }
@@ -1596,6 +1594,19 @@ namespace PCTP.Modules.MesPlanning.UI
             }
         }
 
+        /// <summary>
+        /// Double-click: dòng từ chặng 03 trở đi (hoặc đã có lệnh) mở Điều hành sản xuất với đúng dòng đó.
+        /// Lịch sử workflow chỉ mở khi người dùng chọn trong menu chuột phải.
+        /// </summary>
+        private void OpenExecutionFromDoubleClick()
+        {
+            var row = _taskGrid.View.GetFocusedDataRow();
+            if (row == null || !_selectFirmPlan.Enabled) return;
+            string stage = Convert.ToString(row["FlowStage"]);
+            if (stage == "ORDER" || stage == "PRODUCTION" || stage == "DONE" || SafeLong(row["ProductionOrderId"]) > 0)
+                OpenSelectedInExecution();
+        }
+
         private void OpenSelectedInExecution()
         {
             var row = _taskGrid.View.GetFocusedDataRow();
@@ -1610,7 +1621,8 @@ namespace PCTP.Modules.MesPlanning.UI
                 using (var form = new FormDieuHanhSanXuat())
                 {
                     form.PreloadContext(SafeLong(row["ProductionPlanLineId"]), SafeLong(row["ProductionOrderId"]),
-                        row.Table.Columns.Contains("LatestProductionLotId") ? SafeLong(row["LatestProductionLotId"]) : 0L);
+                        row.Table.Columns.Contains("LatestProductionLotId") ? SafeLong(row["LatestProductionLotId"]) : 0L,
+                        _filters.SiteCode);
                     form.ShowDialog(this);
                 }
             }
@@ -1668,7 +1680,7 @@ namespace PCTP.Modules.MesPlanning.UI
                 case ProductionFlowTaskCode.ResumeOperation:
                 case ProductionFlowTaskCode.CompleteOrder:
                 case ProductionFlowTaskCode.CloseOrder:
-                case ProductionFlowTaskCode.ExecuteOperation: OpenProduction(); break;
+                case ProductionFlowTaskCode.ExecuteOperation: OpenSelectedInExecution(); break;
             }
         }
 
