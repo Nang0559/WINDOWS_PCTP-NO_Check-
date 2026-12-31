@@ -41,6 +41,21 @@ WHERE e.ProductionLotId=@LotId AND e.EventType='CONSUME_FROM_WIP'
 ORDER BY e.HandlingUnitMaterialEventId DESC;", productionLotId, null);
         }
 
+        /// <summary>Tem công đoạn của LOT (chỉ đọc). Bảng của migration 035; lỗi thì màn hình tự lùi về danh sách đang hiện.</summary>
+        public static DataTable ListProcessLabels(long productionLotId, string operationNo)
+        {
+            using (var cn = Open())
+            using (var cmd = new SqlCommand(
+                "SELECT * FROM MES.FVN_ProductionLabel WHERE ProductionLotId=@LotId AND OperationNo=@Op ORDER BY LabelCode;", cn))
+            {
+                cmd.Parameters.Add("@LotId", SqlDbType.BigInt).Value = productionLotId;
+                cmd.Parameters.Add("@Op", SqlDbType.NVarChar, 40).Value = operationNo;
+                var table = new DataTable();
+                using (var reader = cmd.ExecuteReader()) table.Load(reader);
+                return table;
+            }
+        }
+
         private static DataTable LotQuery(string sql, long productionLotId, string qr)
         {
             using (var cn = Open())

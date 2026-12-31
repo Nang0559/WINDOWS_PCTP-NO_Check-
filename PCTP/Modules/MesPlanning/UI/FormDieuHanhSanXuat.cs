@@ -114,6 +114,12 @@ namespace PCTP.Modules.MesPlanning.UI
         private readonly TextEdit _labelScan = new TextEdit();
         private readonly TextEdit _labelVoidReason = new TextEdit();
         private readonly LabelControl _opBadge = new LabelControl();
+        private readonly LabelControl _labelStrip = new LabelControl();
+        private readonly LabelControl _printBlocked = new LabelControl();
+        private Cmd _cmdPrintLabels;
+        private string _labelKey = string.Empty;
+        private string _appliedLabelCode;
+        private bool _labelsFromDb;
         private readonly List<Cmd> _opCmds = new List<Cmd>();
         private Cmd _opPrepare, _opReady, _opStart, _opPause, _opResume;
 
@@ -910,12 +916,33 @@ namespace PCTP.Modules.MesPlanning.UI
             cTop.Controls.Add(new LabelControl { Text = "Số tem:", Margin = new Padding(4, 10, 2, 0) });
             _labelQty.Width = 110; _labelQty.Margin = new Padding(2, 6, 10, 0);
             cTop.Controls.Add(_labelQty);
+            NewCmd(null, cTop, "Lấy theo SL đạt", null, (s, e) => FillLabelQty(), Can("CREATE"), null,
+                "Điền Số tem = GoodQty; GoodQty bằng 0 thì lấy InputQty.");
             NewCmd(null, cTop, "1. CHUẨN BỊ / CẤP TEM", null, PrepareLabelsClick, Can("CREATE"), null, "Cấp tem duy nhất cho công đoạn.");
-            NewCmd(null, cTop, "2. IN TEM CÔNG ĐOẠN", "images/print/print_16x16.png", PrintLabelsClick, Can("PRINT"), null, "In tem QR của công đoạn.");
+            _cmdPrintLabels = NewCmd(null, cTop, "2. IN TEM CÔNG ĐOẠN", "images/print/print_16x16.png", PrintLabelsClick, Can("PRINT"), null, "In tem QR của công đoạn.");
+            _printBlocked.Margin = new Padding(6, 9, 0, 0);
+            _printBlocked.Appearance.ForeColor = Color.Firebrick;
+            cTop.Controls.Add(_printBlocked);
             _labels.Dock = DockStyle.Fill;
             _labels.MainView = _labelView;
             _labels.ViewCollection.Add(_labelView);
             ConfigureGrid(_labelView);
+            _labelView.RowStyle += (s, e) =>
+            {
+                DataRow row = _labelView.GetDataRow(e.RowHandle);
+                if (row == null || _appliedLabelCode == null || Str(row, "LabelCode") != _appliedLabelCode) return;
+                e.Appearance.BackColor = Color.FromArgb(198, 239, 206);
+                e.HighPriority = true;
+            };
+            _labelScan.KeyDown += (s, e) =>
+            {
+                if (e.KeyCode != Keys.Enter) return;
+                e.Handled = true;
+                e.SuppressKeyPress = true;
+                if (Can("CONFIRM") && _labelScan.Text.Trim().Length > 0) ApplyLabelClick(s, EventArgs.Empty);
+            };
+            _inputQty.TextChanged += (s, e) => RenderLabelStrip();
+            _opGoodQty.TextChanged += (s, e) => RenderLabelStrip();
             var cBottom = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, WrapContents = true };
             _labelScan.Width = 300; _labelScan.Margin = new Padding(4, 6, 6, 0);
             cBottom.Controls.Add(_labelScan);
@@ -924,17 +951,21 @@ namespace PCTP.Modules.MesPlanning.UI
             cBottom.Controls.Add(_labelVoidReason);
             NewCmd(null, cBottom, "HỦY TEM CHƯA DÙNG", "images/actions/cancel_16x16.png", VoidLabelClick, Can("CANCEL"), null,
                 "Chỉ hủy được tem chưa dán.");
-            var cPanel = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 3 };
+            var cPanel = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 4 };
+            cPanel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             cPanel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             cPanel.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
             cPanel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-            cPanel.Controls.Add(cTop, 0, 0);
-            cPanel.Controls.Add(_labels, 0, 1);
-            cPanel.Controls.Add(cBottom, 0, 2);
+            _labelStrip.Margin = new Padding(4, 4, 4, 2);
+            _labelStrip.Appearance.Font = new Font(Font, FontStyle.Bold);
+            cPanel.Controls.Add(_labelStrip, 0, 0);
+            cPanel.Controls.Add(cTop, 0, 1);
+            cPanel.Controls.Add(_labels, 0, 2);
+            cPanel.Controls.Add(cBottom, 0, 3);
 
             root.Controls.Add(Group("Chọn LOT && công đoạn", aPanel), 0, 0);
             root.Controls.Add(Group("Điều khiển công đoạn && sản lượng", bPanel), 1, 0);
-            var labelGroup = Group("Tem công đoạn", cPanel);
+            var labelGroup = Group("Tem công đoạn (đầu ra)", cPanel);
             _consumePanel = new OperationConsumptionPanel(_service) { Dock = DockStyle.Fill };
             _consumePanel.Consumed += (s, e) =>
             {
@@ -1485,6 +1516,102 @@ namespace PCTP.Modules.MesPlanning.UI
             SuggestInputQty();
             ApplyCompleteState();
             RefreshConsumePanel();
+            LoadProcessLabels();
+        }
+
+        // ---------------------------------------------------------------- Tem công đoạn (đầu ra)
+        private void LoadProcessLabels()
+        {
+            long lotId;
+            string operation = _operationNo.Text.Trim();
+            bool selected = long.TryParse(_operationLotId.Text.Trim(), out lotId) && lotId > 0 &&
+                operation.Length > 0 && _operationStatus >= 0;
+            string key = selected ? lotId.ToString(CultureInfo.InvariantCulture) + "|" + operation : string.Empty;
+            if (key != _labelKey)
+            {
+                _labelKey = key;
+                _appliedLabelCode = null;
+                _labels.DataSource = null;
+                _labelView.Columns.Clear();
+            }
+            _labelsFromDb = false;
+            if (selected)
+            {
+                try
+                {
+                    DataTable table = ProductionConsoleRepository.ListProcessLabels(lotId, operation);
+                    if (table.Columns.Contains("Status") && table.Columns.Contains("LabelCode"))
+                    {
+                        // Không có tem thì để null, giữ nguyên cách PrintLabelsClick xác định in lần đầu.
+                        ShowLabels(table.Rows.Count == 0 ? null : table);
+                        _labelsFromDb = true;
+                    }
+                }
+                catch (System.Data.SqlClient.SqlException) { /* giữ danh sách từ Cấp tem / In tem */ }
+            }
+            RenderLabelStrip();
+            ApplyPrintState();
+        }
+
+        private void ShowLabels(DataTable table)
+        {
+            _labels.DataSource = table;
+            _labelView.PopulateColumns();
+            _labelView.BestFitColumns();
+        }
+
+        private void RenderLabelStrip()
+        {
+            var table = _labels.DataSource as DataTable;
+            if (table == null && !_labelsFromDb)
+            {
+                _labelStrip.Text = _labelKey.Length == 0 ? "Chọn công đoạn để xem trạng thái tem."
+                    : "Chưa đọc được số liệu tem. Bấm 1. CHUẨN BỊ / CẤP TEM để hiện danh sách.";
+                return;
+            }
+            var states = table == null || !table.Columns.Contains("Status") ? new List<string>()
+                : table.Rows.Cast<DataRow>().Select(r => Str(r, "Status").Trim().ToUpperInvariant()).ToList();
+            int reserved = states.Count(x => x == "RESERVED"), printed = states.Count(x => x == "PRINTED");
+            int applied = states.Count(x => x == "APPLIED");
+            int other = states.Count(x => x != "RESERVED" && x != "PRINTED" && x != "APPLIED" && !x.StartsWith("VOID"));
+            decimal good = ParseQty(_opGoodQty);
+            _labelStrip.Text = "Đã cấp (chờ in): " + reserved + "  →  Đã in (chờ dán): " + printed +
+                "  →  Đã dán: " + applied + "   |   Còn thiếu tem: " +
+                (good > 0m ? Math.Max(0m, good - applied).ToString("#,##0.###", CultureInfo.CurrentCulture) : "— (chưa có GoodQty)") +
+                (other > 0 ? "   |   Trạng thái khác: " + other : string.Empty) +
+                (_labelsFromDb ? string.Empty : "   (chỉ theo danh sách đang hiện)");
+        }
+
+        private string PrintBlockedReason()
+        {
+            if (_operationStatus < 0) return "Tải routing và chọn một công đoạn.";
+            if (_operationStatus != 30 && _operationStatus != 40 && _operationStatus != 50)
+                return "Công đoạn chưa START (hoặc đã hủy), chưa được in tem.";
+            DataRow step = _routingView.GetFocusedDataRow();
+            if (step != null && Str(step, "OperationName").IndexOf("(DEV", StringComparison.OrdinalIgnoreCase) >= 0)
+                return "Routing đang là DEV (chưa xác nhận), không in tem thật.";
+            return null;
+        }
+
+        private void ApplyPrintState()
+        {
+            string blocked = PrintBlockedReason();
+            SetCmd(_cmdPrintLabels, blocked == null, blocked);
+            _printBlocked.Text = blocked ?? string.Empty;
+        }
+
+        private void FillLabelQty()
+        {
+            decimal quantity = ParseQty(_opGoodQty);
+            string source = "GoodQty";
+            if (quantity == 0m) { quantity = ParseQty(_inputQty); source = "InputQty"; }
+            if (quantity < 1m || quantity > int.MaxValue)
+            {
+                SetStatus("Chưa có GoodQty / InputQty hợp lệ để điền Số tem.", StatusKind.Error);
+                return;
+            }
+            _labelQty.Text = decimal.Truncate(quantity).ToString("0", CultureInfo.CurrentCulture);
+            SetStatus("Đã điền Số tem theo " + source + ".", StatusKind.Success);
         }
 
         private void RefreshConsumePanel()
@@ -2340,9 +2467,12 @@ namespace PCTP.Modules.MesPlanning.UI
                 _labels.DataSource = _service.PrepareLabels(
                     LongValue(_operationLotId, "ProductionLotId"), _operationNo.Text,
                     quantity, Environment.UserName);
+                _labelView.PopulateColumns();
                 _labelView.BestFitColumns();
-                return "Đã cấp " + _labelView.RowCount.ToString("N0") +
+                string message = "Đã cấp " + _labelView.RowCount.ToString("N0") +
                     " tem duy nhất cho công đoạn " + _operationNo.Text + ". Bấm 2. IN TEM CÔNG ĐOẠN để in.";
+                LoadProcessLabels();
+                return message;
             });
         }
 
@@ -2350,6 +2480,11 @@ namespace PCTP.Modules.MesPlanning.UI
         {
             Run(() =>
             {
+                // Đọc lại trạng thái: máy khác có thể đã dừng/hủy công đoạn.
+                _operationStatus = _workflow.GetCurrentStatus("OPERATION",
+                    LongValue(_operationLotId, "ProductionLotId"), LongValue(_routingStepId, "RoutingStepId"));
+                string blocked = PrintBlockedReason();
+                if (blocked != null) { ApplyOperationState(); throw new InvalidOperationException(blocked); }
                 using (var document = new PrintDocument())
                 using (var dialog = new PrintDialog { Document = document, UseEXDialog = true })
                 {
@@ -2407,8 +2542,8 @@ namespace PCTP.Modules.MesPlanning.UI
                         args.HasMorePages = _printIndex < _printRows.Rows.Count;
                     };
                     document.Print();
-                    _labels.DataSource = _printRows;
-                    _labelView.BestFitColumns();
+                    ShowLabels(_printRows);
+                    LoadProcessLabels();
                     return "Đã gửi " + _printRows.Rows.Count.ToString("N0") +
                         " tem tới máy in. QR Code và dữ liệu tem đã được gửi tới máy in.";
                 }
@@ -2420,11 +2555,33 @@ namespace PCTP.Modules.MesPlanning.UI
             Run(() =>
             {
                 var result = _service.ApplyLabel(_labelScan.Text, _operationNo.Text, Environment.UserName);
+                string code = Convert.ToString(result.Rows[0]["LabelCode"]);
                 _labelScan.Text = string.Empty;
-                _labelScan.Focus();
-                return "Đã xác nhận tem " + Convert.ToString(result.Rows[0]["LabelCode"]) +
-                    " đã được dán cho công đoạn " + _operationNo.Text + ".";
+                _appliedLabelCode = code;
+                LoadProcessLabels();
+                HighlightLabel(code);
+                return "Đã xác nhận tem " + code + " đã được dán cho công đoạn " + _operationNo.Text + ".";
             });
+            // Trả focus về ô quét (kể cả khi lỗi, bôi đen để quét đè).
+            BeginInvoke((Action)(() => { _labelScan.Focus(); _labelScan.SelectAll(); }));
+        }
+
+        private void HighlightLabel(string code)
+        {
+            var table = _labels.DataSource as DataTable;
+            if (table == null || !table.Columns.Contains("LabelCode")) return;
+            DataRow row = table.Rows.Cast<DataRow>().FirstOrDefault(r => Str(r, "LabelCode") == code);
+            if (row == null) return;
+            if (!_labelsFromDb && table.Columns.Contains("Status"))
+            {
+                table.Columns["Status"].ReadOnly = false;
+                row["Status"] = "APPLIED";
+                RenderLabelStrip();
+            }
+            int handle = _labelView.GetRowHandle(table.Rows.IndexOf(row));
+            _labelView.FocusedRowHandle = handle;
+            _labelView.MakeRowVisible(handle);
+            _labelView.RefreshData();
         }
 
         private void VoidLabelClick(object sender, EventArgs e)
@@ -2437,6 +2594,7 @@ namespace PCTP.Modules.MesPlanning.UI
                 var result = _service.VoidLabel(_labelScan.Text, Environment.UserName, _labelVoidReason.Text);
                 _labelScan.Text = string.Empty;
                 _labelVoidReason.Text = string.Empty;
+                LoadProcessLabels();
                 return "Đã hủy tem " + Convert.ToString(result.Rows[0]["LabelCode"]) +
                     ". Tem đã dán không thể hủy.";
             });

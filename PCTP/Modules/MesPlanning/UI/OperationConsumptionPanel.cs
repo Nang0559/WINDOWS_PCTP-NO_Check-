@@ -156,12 +156,15 @@ namespace PCTP.Modules.MesPlanning.UI
             bar.Controls.Add(_qr);
             bar.Controls.Add(_consume);
             bar.Controls.Add(_discard);
-            bar.Controls.Add(_remnant);
             bar.Controls.Add(_info);
             XtraTabPage summary = _tabs.TabPages.Add("Tổng hợp");
             summary.Controls.Add(_grid);
             XtraTabPage detail = _tabs.TabPages.Add("Chi tiết tem đã dùng");
             detail.Controls.Add(_detailGrid);
+            // Tem lẻ / trả thùng là tem linh kiện đầu vào: chỉ nằm ở tab chi tiết tem đã dùng.
+            var detailBar = new FlowLayoutPanel { Dock = DockStyle.Bottom, AutoSize = true, WrapContents = true };
+            detailBar.Controls.Add(_remnant);
+            detail.Controls.Add(detailBar);
             Controls.Add(_tabs);
             Controls.Add(bar);
             ApplyEnabled();
