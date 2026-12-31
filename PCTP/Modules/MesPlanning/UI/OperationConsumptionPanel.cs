@@ -63,6 +63,91 @@ namespace PCTP.Modules.MesPlanning.UI
         }
     }
 
+    /// <summary>
+    /// Trần tiêu hao theo đúng công thức của guard 61302 (216/217): tổng CONSUME của dòng vật tư lệnh + SL mới
+    /// không vượt RequiredQty * (1 + CONSUME_TOLERANCE_PCT / 100). UI chỉ báo sớm; SQL vẫn là nơi quyết định.
+    /// </summary>
+    internal static class ConsumeLimit
+    {
+        internal sealed class Line
+        {
+            public string PartNo;
+            public string Uom;
+            public decimal Required;
+            public decimal Consumed;
+            public decimal TolPct;
+            public decimal Cap { get { return Required * (1m + TolPct / 100m); } }
+        }
+
+        private const string Sql = @"
+SELECT m.ProductionOrderMaterialId, m.ComponentPartNo, m.UomCode, m.RequiredQty,
+       ISNULL((SELECT SUM(t.Quantity)
+               FROM MES.FVN_MaterialExecutionEvent e
+               JOIN MES.FVN_InventoryTransaction t ON t.InventoryTransactionId=e.InventoryTransactionId
+               WHERE e.ProductionOrderMaterialId=m.ProductionOrderMaterialId AND e.EventType='CONSUME'),0) AS ConsumedQty,
+       CONVERT(decimal(9,4),ISNULL((SELECT p.NumericValue FROM MES.FVN_ProductionGuardPolicy p
+               WHERE p.PolicyKey='CONSUME_TOLERANCE_PCT'),0)) AS TolPct
+FROM MES.FVN_ProductionLot l
+JOIN MES.FVN_ProductionOrderMaterial m ON m.ProductionOrderId=l.ProductionOrderId
+WHERE l.ProductionLotId=@ProductionLotId;";
+
+        public static Dictionary<long, Line> Load(long productionLotId)
+        {
+            var result = new Dictionary<long, Line>();
+            using (var cn = new SqlConnection(PCTP.ClassSQL.SQLPROVIDER.GetConfiguredConnection()))
+            using (var cmd = new SqlCommand(Sql, cn) { CommandTimeout = 60 })
+            {
+                cmd.Parameters.Add("@ProductionLotId", SqlDbType.BigInt).Value = productionLotId;
+                cn.Open();
+                using (var r = cmd.ExecuteReader())
+                    while (r.Read())
+                        result[Convert.ToInt64(r["ProductionOrderMaterialId"])] = new Line
+                        {
+                            PartNo = Convert.ToString(r["ComponentPartNo"]),
+                            Uom = Convert.ToString(r["UomCode"]),
+                            Required = Convert.ToDecimal(r["RequiredQty"]),
+                            Consumed = Convert.ToDecimal(r["ConsumedQty"]),
+                            TolPct = Convert.ToDecimal(r["TolPct"])
+                        };
+            }
+            return result;
+        }
+
+        /// <summary>Trả null nếu trong ngưỡng, ngược lại trả câu báo chặn.</summary>
+        public static string Check(Dictionary<long, Line> lines, long materialId, decimal quantity)
+        {
+            Line line;
+            if (quantity <= 0m || !lines.TryGetValue(materialId, out line)) return null;
+            if (line.Consumed + quantity <= line.Cap) return null;
+            return "KHÔNG ĐƯỢC BẮN THỪA " + line.PartNo + ": định mức " + N(line.Required) +
+                ", dung sai " + N(line.TolPct) + "%, đã ghi " + N(line.Consumed) +
+                ", chỉ còn được ghi " + N(Math.Max(0m, line.Cap - line.Consumed)) +
+                " nhưng đang nhập " + N(quantity) + " " + line.Uom + ".";
+        }
+
+        public const string OverHint =
+            "Quyền APPROVE không vượt được mức này. Giảm SL đã dùng, hoặc xin điều chỉnh định mức lệnh / dung sai.";
+
+        /// <summary>Dịch lỗi của usp_FVN_ProductionMaterial_Consume sang tiếng Việt.</summary>
+        public static string Translate(Exception ex)
+        {
+            var sql = ex as SqlException;
+            switch (sql == null ? 0 : sql.Number)
+            {
+                case 61300: return "Lệnh sản xuất không ở trạng thái cho phép tiêu hao (cần RELEASED/RUNNING). (lỗi 61300)";
+                case 61301: return "Mã linh kiện của thùng không khớp dòng vật tư của lệnh. (lỗi 61301)";
+                case 61302: return "KHÔNG ĐƯỢC BẮN THỪA: tổng tiêu hao vượt định mức lệnh cộng dung sai (có thể máy khác vừa ghi). " +
+                    OverHint + " (lỗi 61302)";
+                default: return ex.Message;
+            }
+        }
+
+        private static string N(decimal value)
+        {
+            return value.ToString("#,##0.######", CultureInfo.CurrentCulture);
+        }
+    }
+
     /// <summary>Tiêu hao thùng linh kiện của LOT ngay tại công đoạn. Ghi qua cùng service với tab tiêu hao cũ.</summary>
     public sealed class OperationConsumptionPanel : XtraUserControl
     {
@@ -82,6 +167,8 @@ namespace PCTP.Modules.MesPlanning.UI
         private readonly SimpleButton _consume = new SimpleButton { Text = "GHI TIÊU HAO", Width = 140, Height = 28 };
         private readonly SimpleButton _remnant = new SimpleButton { Text = "TEM LẺ / IN LẠI", Width = 140, Height = 28 };
         private readonly LabelControl _info = new LabelControl();
+        private readonly LabelControl _over = new LabelControl { Visible = false };
+        private Dictionary<long, ConsumeLimit.Line> _limits = new Dictionary<long, ConsumeLimit.Line>();
         private long _lotId;
         private string _operationNo = string.Empty;
         private bool _isFinalStep;
@@ -125,6 +212,7 @@ namespace PCTP.Modules.MesPlanning.UI
                 if (e.Column.FieldName == "UsedQty") row.Manual = true;
                 Reallocate();
                 _detail.RefreshData();
+                ApplyEnabled();
             };
 
             _qr.KeyDown += (s, e) =>
@@ -162,6 +250,8 @@ namespace PCTP.Modules.MesPlanning.UI
             bar.Controls.Add(_consume);
             bar.Controls.Add(_discard);
             bar.Controls.Add(_info);
+            _over.Appearance.ForeColor = Color.Firebrick;
+            bar.Controls.Add(_over);
             XtraTabPage summary = _tabs.TabPages.Add("Tổng hợp");
             summary.Controls.Add(_grid);
             XtraTabPage detail = _tabs.TabPages.Add("Chi tiết tem đã dùng");
@@ -196,6 +286,7 @@ namespace PCTP.Modules.MesPlanning.UI
         public void Clear()
         {
             _lotId = 0;
+            _limits.Clear();
             _grid.DataSource = null;
             _slotEditor.DataSource = null;
             _rows = new BindingList<ScannedCarton>();
@@ -216,7 +307,8 @@ namespace PCTP.Modules.MesPlanning.UI
                 if (!(MatchesStep(row) || (Unassigned(row) && _isFinalStep))) continue;
                 decimal planned = Convert.ToDecimal(row["OrderPlannedQty"]);
                 if (planned <= 0m) continue;
-                decimal need = Math.Round(Convert.ToDecimal(row["RequiredQty"]) * inputQty / planned, 6);
+                decimal need = Math.Round(Convert.ToDecimal(row["RequiredQty"]) * inputQty / planned, 6,
+                    MidpointRounding.AwayFromZero); // khớp ROUND của SQL 446
                 decimal done = Convert.ToDecimal(row["LotConsumedQty"]);
                 if (done < need)
                     result.Add(Convert.ToString(row["ComponentPartNo"]) + ": thiếu " +
@@ -245,6 +337,7 @@ namespace PCTP.Modules.MesPlanning.UI
         {
             if (_lotId <= 0) { Clear(); return; }
             DataTable source = ProductionConsoleRepository.ListLotMaterials(_lotId);
+            _limits = ConsumeLimit.Load(_lotId);
             var view = source.Clone();
             view.Columns.Add("StepText", typeof(string));
             foreach (DataRow row in source.Rows)
@@ -286,7 +379,28 @@ namespace PCTP.Modules.MesPlanning.UI
         {
             bool allowed = UserSession.Current != null && UserSession.Current.HasPermission("MES.PRODUCTION_EXECUTION", "CONFIRM");
             _remnant.Enabled = allowed && _lotId > 0; // in lại được cả khi công đoạn đã đóng
-            _consume.Enabled = _qr.Enabled = _discard.Enabled = allowed && !_stepClosed && _lotId > 0 && _view.DataRowCount > 0;
+            _qr.Enabled = _discard.Enabled = allowed && !_stepClosed && _lotId > 0 && _view.DataRowCount > 0;
+            // Vượt trần chỉ khóa nút ghi; vẫn quét, sửa SL và bỏ dòng được.
+            string over = _lotId > 0 ? FindOverText() : null;
+            _over.Text = over ?? string.Empty;
+            _over.Visible = over != null;
+            _consume.Enabled = _qr.Enabled && over == null;
+        }
+
+        /// <summary>
+        /// Cộng các dòng chờ theo dòng vật tư. Bỏ dòng Locked (chưa rõ đã ghi hay chưa) để không tính hai lần;
+        /// khi gửi lại, SQL tự quyết định.
+        /// </summary>
+        private string FindOverText()
+        {
+            List<ScannedCarton> list;
+            if (!_pending.TryGetValue(_lotId, out list)) return null;
+            string[] errors = list.Where(x => !x.Locked)
+                .GroupBy(x => x.MaterialId)
+                .Select(g => ConsumeLimit.Check(_limits, g.Key, g.Sum(x => x.UsedQty)))
+                .Where(x => x != null).ToArray();
+            return errors.Length == 0 ? null
+                : string.Join(Environment.NewLine, errors) + Environment.NewLine + ConsumeLimit.OverHint;
         }
 
         private List<ScannedCarton> Pending()
@@ -330,6 +444,7 @@ namespace PCTP.Modules.MesPlanning.UI
             }
             _detail.BestFitColumns();
             _tabs.TabPages[1].Text = "Chi tiết tem đã dùng" + (Pending().Count > 0 ? " (" + Pending().Count + " chờ ghi)" : string.Empty);
+            ApplyEnabled();
         }
 
         private void Say(string message, bool error)
@@ -342,7 +457,7 @@ namespace PCTP.Modules.MesPlanning.UI
         /// <summary>Chỉ đưa tem vào danh sách chờ, chưa ghi sổ. Lỗi không mở hộp thoại để không chặn máy quét.</summary>
         private void Scan(string text)
         {
-            if (!_consume.Enabled || _busy) return;
+            if (!_qr.Enabled || _busy) return;
             var errors = new List<string>();
             int added = 0;
             int oldFormat = 0;
@@ -473,6 +588,13 @@ namespace PCTP.Modules.MesPlanning.UI
                 Say("Demand của lệnh đã thay đổi, SL đã dùng được tính lại. Kiểm tra rồi bấm GHI TIÊU HAO lần nữa.", true);
                 return;
             }
+            string over = FindOverText();
+            if (over != null)
+            {
+                ApplyEnabled();
+                XtraMessageBox.Show(this, over, "Tiêu hao linh kiện", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
             if (pending.All(x => x.UsedQty == 0m))
             {
                 Say("Lệnh đã đủ demand, không có gì cần ghi. Trả các thùng về, tem hiện tại vẫn dùng được.", true);
@@ -517,7 +639,7 @@ namespace PCTP.Modules.MesPlanning.UI
                             ex is ArgumentException || ex is UnauthorizedAccessException;
                         row.Locked = !rejected;
                         row.Status = rejected ? "Bị từ chối" : "CHƯA RÕ - bấm ghi lại";
-                        errors.Add(row.ContainerCode + ": " + ex.Message +
+                        errors.Add(row.ContainerCode + ": " + ConsumeLimit.Translate(ex) +
                             (sql != null && sql.Number == 60061 && ex.Message.Contains("tách HU")
                                 ? " (CSDL chưa áp migration 455.)" : string.Empty));
                     }

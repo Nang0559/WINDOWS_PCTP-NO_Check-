@@ -2718,6 +2718,8 @@ namespace PCTP.Modules.MesPlanning.UI
             }
         }
 
+        private string _unknownConsumeKey;
+
         private void ConsumeClick(object sender, EventArgs e)
         {
             Run(() =>
@@ -2725,10 +2727,25 @@ namespace PCTP.Modules.MesPlanning.UI
                 if (!CrossOrderConsumeGate.Allow(this, _componentLotId.Text,
                         LongValue(_consumeProductionLotId, "ProductionLotId")))
                     return "Đã bỏ qua thao tác.";
-                DataTable result = _service.ConsumeMaterialByQr(LongValue(_materialLineId, "ProductionOrderMaterialId"),
-                    LongValue(_consumeProductionLotId, "ProductionLotId"), _componentLotId.Text,
-                    Convert.ToInt32(LongValue(_consumeSlot, "FromSlotId")),
-                    DecimalValue(_consumeQty, "Số lượng tiêu hao", false), Environment.UserName, _consumeIdempotencyKey);
+                long materialId = LongValue(_materialLineId, "ProductionOrderMaterialId");
+                long consumeLotId = LongValue(_consumeProductionLotId, "ProductionLotId");
+                decimal consumeQty = DecimalValue(_consumeQty, "Số lượng tiêu hao", false);
+                string over = ConsumeLimit.Check(ConsumeLimit.Load(consumeLotId), materialId, consumeQty);
+                // Không chặn lần gửi lại cùng key sau lỗi mất kết nối: số cũ có thể đã nằm trong "đã ghi".
+                if (over != null && _unknownConsumeKey != _consumeIdempotencyKey)
+                    throw new InvalidOperationException(over + " " + ConsumeLimit.OverHint);
+                DataTable result;
+                try
+                {
+                    result = _service.ConsumeMaterialByQr(materialId, consumeLotId, _componentLotId.Text,
+                        Convert.ToInt32(LongValue(_consumeSlot, "FromSlotId")),
+                        consumeQty, Environment.UserName, _consumeIdempotencyKey);
+                }
+                catch (System.Data.SqlClient.SqlException ex)
+                {
+                    if (ex.Number < 50000) _unknownConsumeKey = _consumeIdempotencyKey;
+                    throw new InvalidOperationException(ConsumeLimit.Translate(ex), ex);
+                }
                 _consumeIdempotencyKey = Guid.NewGuid().ToString("N");
                 _componentLotId.Text = string.Empty;
                 _componentLotId.Focus();

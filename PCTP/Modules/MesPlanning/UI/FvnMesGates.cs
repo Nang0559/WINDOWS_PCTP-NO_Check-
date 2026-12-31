@@ -30,15 +30,18 @@ namespace PCTP.Modules.MesPlanning.UI
             if (shortages.Count == 0) return true;
 
             string text = string.Join(Environment.NewLine, shortages);
+            string head = "Công đoạn " + (operationNo ?? string.Empty).Trim() + ", SL đầu vào " +
+                inputQty.ToString("#,##0.###") + ": chưa bắn đủ linh kiện.\n" + text;
             if (!RequireScan(productionLotId))
                 return XtraMessageBox.Show(owner,
-                    "Chưa bắn đủ linh kiện:\n" + text + "\n\nVẫn xác nhận hoàn thành công đoạn?",
+                    head + "\n\nMã hàng này KHÔNG bắt buộc quét (RequireScan = 0). Vẫn xác nhận hoàn thành công đoạn?",
                     Title, MessageBoxButtons.YesNo, MessageBoxIcon.Warning) == DialogResult.Yes;
 
             if (!canApprove)
             {
-                XtraMessageBox.Show(owner, "Chưa bắn đủ linh kiện:\n" + text +
-                    "\n\nTiêu hao cho đủ, hoặc nhờ người có quyền APPROVE xác nhận bỏ qua.",
+                XtraMessageBox.Show(owner, "BỊ CHẶN HOÀN THÀNH. " + head +
+                    "\n\nMã hàng này bắt buộc quét đủ. Tiêu hao cho đủ (được bắn nhiều đợt), " +
+                    "hoặc nhờ người có quyền APPROVE xác nhận bỏ qua kèm lý do.",
                     Title, MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return false;
             }
