@@ -17,6 +17,7 @@ namespace PCTP.Modules.MesPlanning
         DataTable SubmitReview(string siteCode, long reviewId, string submittedBy, DateTime? neededAtUtc, string note);
         void Cancel(string siteCode, long componentRequestId, string cancelledBy, string reason);
         DataTable ReclassifyDemand(long productionPlanLineId, string actorCode, bool apply);
+        DataTable SyncNoTrack(string siteCode, long productionPlanLineId, string actorCode, bool apply);
     }
 
     /// <summary>Phiếu "Request linh kiện" (migration 183): sản xuất yêu cầu, kho Linh kiện cấp PART → WIP.</summary>
@@ -134,6 +135,18 @@ namespace PCTP.Modules.MesPlanning
         {
             return Run("MES.usp_FVN_ComponentDemand_Reclassify", cmd =>
             {
+                cmd.Parameters.Add("@ProductionPlanLineId", SqlDbType.BigInt).Value = productionPlanLineId;
+                cmd.Parameters.Add("@ActorCode", SqlDbType.NVarChar, 100).Value = actorCode;
+                cmd.Parameters.Add("@Apply", SqlDbType.Bit).Value = apply;
+            });
+        }
+
+        /// <summary>Migration 450: trạng thái / đồng bộ dòng NO_TRACK. apply=false chỉ đọc.</summary>
+        public DataTable SyncNoTrack(string siteCode, long productionPlanLineId, string actorCode, bool apply)
+        {
+            return Run("MES.usp_FVN_ComponentDemand_SyncNoTrack", cmd =>
+            {
+                cmd.Parameters.Add("@SiteCode", SqlDbType.NVarChar, 30).Value = siteCode;
                 cmd.Parameters.Add("@ProductionPlanLineId", SqlDbType.BigInt).Value = productionPlanLineId;
                 cmd.Parameters.Add("@ActorCode", SqlDbType.NVarChar, 100).Value = actorCode;
                 cmd.Parameters.Add("@Apply", SqlDbType.Bit).Value = apply;

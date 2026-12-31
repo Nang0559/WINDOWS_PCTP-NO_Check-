@@ -503,7 +503,7 @@ namespace PCTP.Modules.MesPlanning.UI
                 { "RequiredQty", "Định mức BOM" }, { "WipStockQty", "Tồn WIP" }, { "PartAvailableQty", "Tồn PART (tham khảo)" },
                 { "NetRequiredQty", "Cần yêu cầu (BOM − tồn WIP)" }, { "IssuedQty", "Đã cấp" }, { "OutstandingQty", "Còn thiếu" },
                 { "RequestedOpenQty", "Đã yêu cầu (chờ cấp)" }, { "ToRequestQty", "Còn cần yêu cầu" },
-                { "UomCode", "ĐVT" }
+                { "UomCode", "ĐVT" }, { "SupplyChannel", "Cách cấp / việc cần làm" }
             };
             string[] qty = { "RequiredQty", "WipStockQty", "PartAvailableQty", "NetRequiredQty", "IssuedQty", "OutstandingQty", "RequestedOpenQty", "ToRequestQty" };
             foreach (DevExpress.XtraGrid.Columns.GridColumn col in _bomView.Columns)
@@ -516,7 +516,7 @@ namespace PCTP.Modules.MesPlanning.UI
                 }
                 col.Caption = caption;
                 col.Visible = true;
-                col.Width = col.FieldName == "ComponentDescription" ? 260 : col.FieldName == "ComponentPartNo" ? 150 : col.FieldName == "RequestedOpenQty" || col.FieldName == "NetRequiredQty" ? 150 : 100;
+                col.Width = col.FieldName == "ComponentDescription" ? 260 : col.FieldName == "SupplyChannel" ? 300 : col.FieldName == "ComponentPartNo" ? 150 : col.FieldName == "RequestedOpenQty" || col.FieldName == "NetRequiredQty" ? 150 : 100;
                 if (Array.IndexOf(qty, col.FieldName) >= 0)
                 {
                     col.DisplayFormat.FormatType = DevExpress.Utils.FormatType.Numeric;
@@ -526,7 +526,7 @@ namespace PCTP.Modules.MesPlanning.UI
                 }
             }
             string[] order = { "ComponentPartNo", "ComponentDescription", "OperationNo", "RequiredQty", "WipStockQty", "PartAvailableQty",
-                "NetRequiredQty", "IssuedQty", "OutstandingQty", "RequestedOpenQty", "ToRequestQty", "UomCode", "SupplyMode", "SourceAreaCode" };
+                "NetRequiredQty", "IssuedQty", "OutstandingQty", "RequestedOpenQty", "ToRequestQty", "SupplyChannel", "UomCode", "SupplyMode", "SourceAreaCode" };
             int index = 0;
             foreach (var name in order)
             {
@@ -551,6 +551,18 @@ namespace PCTP.Modules.MesPlanning.UI
             {
                 // Chưa cài migration 183 hoặc không có quyền xem yêu cầu: bảng BOM vẫn hiển thị, chỉ thiếu cột yêu cầu.
             }
+            table.Columns.Add("SupplyChannel", typeof(string));
+            var noTrack = new System.Collections.Generic.Dictionary<long, DataRow>();
+            try
+            {
+                foreach (DataRow r in _requests.GetNoTrackLines(site, lineId).Rows)
+                    noTrack[Convert.ToInt64(r["ComponentDemandLineId"])] = r;
+            }
+            catch (Exception ex)
+            {
+                // Chưa cài migration 450: giữ hành vi cũ.
+                System.Diagnostics.Trace.TraceWarning("GetNoTrackLines: " + ex.Message);
+            }
             foreach (DataRow r in table.Rows)
             {
                 decimal open;
@@ -558,7 +570,14 @@ namespace PCTP.Modules.MesPlanning.UI
                 decimal outstanding = SafeDecimal(r["OutstandingQty"]);
                 bool buy = !table.Columns.Contains("SupplyMode") || Convert.ToString(r["SupplyMode"]) != "MAKE";
                 r["RequestedOpenQty"] = open;
-                r["ToRequestQty"] = buy ? Math.Max(0m, outstanding - open) : 0m;
+                DataRow nt;
+                bool blocked = false;
+                if (noTrack.TryGetValue(Convert.ToInt64(r["ComponentDemandLineId"]), out nt))
+                {
+                    blocked = Convert.ToBoolean(nt["BlocksRequest"]);
+                    r["SupplyChannel"] = NoTrackText(Convert.ToString(nt["Action"]));
+                }
+                r["ToRequestQty"] = buy && !blocked ? Math.Max(0m, outstanding - open) : 0m;
             }
             return table;
         }
@@ -583,9 +602,51 @@ namespace PCTP.Modules.MesPlanning.UI
             {
                 case "SKIPPED_ISSUED": return "đã cấp linh kiện";
                 case "SKIPPED_OPEN_REQUEST": return "còn phiếu yêu cầu đang mở (hủy ở DS PHIẾU YÊU CẦU rồi làm lại)";
-                case "SKIPPED_REGENERATE_NEEDED": return "chính sách VIRTUAL/NO_TRACK: phải hủy nhu cầu và sinh lại";
+                case "SKIPPED_REGENERATE_NEEDED": return "chính sách VIRTUAL làm đổi cấu trúc BOM: nút này không đổi được, liên hệ quản trị MES";
                 default: return action;
             }
+        }
+
+        private static string NoTrackText(string action)
+        {
+            switch (action)
+            {
+                case "READY":
+                case "APPLIED": return "NO_TRACK: kho cấp ở Chứng từ kho linh kiện";
+                case "APPLY_NO_TRACK": return "NO_TRACK: chưa đồng bộ, bấm CẬP NHẬT PHÂN LOẠI";
+                case "SKIPPED_OPEN_REQUEST": return "NO_TRACK: còn phiếu yêu cầu chưa hủy";
+                case "SKIPPED_ISSUED": return "NO_TRACK: đã cấp một phần, không đổi";
+                case "SKIPPED_HAS_CHILDREN": return "NO_TRACK: có BOM con, không đổi";
+                case "BLOCKED_PRODUCTION_ORDER": return "NO_TRACK: đã có lệnh SX, không đổi";
+                case "NOT_EFFECTIVE_AT_PLAN_DATE": return "NO_TRACK: chính sách chưa hiệu lực ngày kế hoạch";
+                default: return action;
+            }
+        }
+
+        /// <summary>Đồng bộ dòng NO_TRACK (migration 450). Trả về đoạn mô tả để ghép vào thông báo; rỗng nếu không có.</summary>
+        private string SyncNoTrackLines(string site, long lineId, string plan, out bool applied)
+        {
+            applied = false;
+            DataTable lines;
+            try { lines = _requests.GetNoTrackLines(site, lineId); }
+            catch (Exception ex)
+            {
+                return "\n\nKhông kiểm tra được dòng NO_TRACK: " + ex.GetBaseException().Message;
+            }
+            var pending = lines.Rows.Cast<DataRow>()
+                .Where(r => Convert.ToString(r["Action"]) == "APPLY_NO_TRACK")
+                .Select(r => Convert.ToString(r["ComponentPartNo"])).ToList();
+            if (pending.Count > 0 && XtraMessageBox.Show(this,
+                    "Chuyển " + pending.Count + " mã NO_TRACK của " + plan + " sang kho cấp trực tiếp?\n" + string.Join("\n", pending.Take(12)),
+                    "Cập nhật phân loại", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes)
+            {
+                lines = _requests.ApplyNoTrack(site, lineId);
+                applied = true;
+            }
+            if (lines.Rows.Count == 0) return string.Empty;
+            return "\n\nMã NO_TRACK (không gửi yêu cầu linh kiện):\n" + string.Join("\n", lines.Rows.Cast<DataRow>().Take(10)
+                .Select(r => Convert.ToString(r["ComponentPartNo"]) + " - " + NoTrackText(Convert.ToString(r["Action"]))
+                    + " (còn thiếu " + SafeDecimal(r["OutstandingQty"]).ToString("#,##0.####") + ")"));
         }
 
         /// <summary>
@@ -604,6 +665,13 @@ namespace PCTP.Modules.MesPlanning.UI
             UseWaitCursor = true;
             try
             {
+                bool noTrackApplied;
+                string noTrackText = SyncNoTrackLines(site, lineId, plan, out noTrackApplied);
+                if (noTrackApplied)
+                {
+                    LoadBomForFocusedRow(true, true);
+                    LoadFlow();
+                }
                 DataTable preview = _requests.ReclassifyDemand(site, lineId, false);
                 var changes = new System.Collections.Generic.List<string>();
                 var blocked = new System.Collections.Generic.List<string>();
@@ -619,7 +687,7 @@ namespace PCTP.Modules.MesPlanning.UI
                 if (changes.Count == 0)
                 {
                     XtraMessageBox.Show(this,
-                        "Không có linh kiện nào cần đổi phân loại cho " + plan + "." + blockedText,
+                        "Không có linh kiện nào cần đổi BUY/MAKE cho " + plan + "." + blockedText + noTrackText,
                         "Cập nhật phân loại", MessageBoxButtons.OK, MessageBoxIcon.Information);
                     return;
                 }
@@ -793,12 +861,16 @@ namespace PCTP.Modules.MesPlanning.UI
                             ? "Kế hoạch đã FIRM nhưng truy vấn chưa trả về dòng Demand linh kiện. Kiểm tra ProductPartSource, BOM và Demand theo PlanLineId; nếu dữ liệu vừa FIRM, hãy làm mới Control Tower."
                             : "Dòng kế hoạch chưa FIRM nên chưa sinh Demand linh kiện. FIRM kế hoạch để hệ thống sinh Demand, sau đó rà soát và gửi yêu cầu."
                         : string.Empty;
+                    decimal noTrackShort = table.Rows.Cast<DataRow>()
+                        .Where(r => !string.IsNullOrEmpty(Convert.ToString(r["SupplyChannel"])))
+                        .Sum(r => SafeDecimal(r["OutstandingQty"]));
                     _bomCaption.Text = table.Rows.Count == 0
                         ? isFirm
                             ? "Linh kiện BOM · " + plan + " · đã FIRM nhưng chưa thấy dòng Demand"
                             : "Linh kiện BOM · " + plan + " · chưa có Demand linh kiện (kế hoạch chưa FIRM)"
                         : "Linh kiện BOM · " + plan + " · " + product + "  |  " + table.Rows.Count + " linh kiện, " +
-                          (shortLines == 0 ? "đã cấp đủ" : "thiếu " + shortLines + " mã (tổng " + shortQty.ToString("#,##0.####") + ")");
+                          (shortLines == 0 ? "đã cấp đủ" : "thiếu " + shortLines + " mã (tổng " + shortQty.ToString("#,##0.####") + ")") +
+                          (noTrackShort > 0m ? " · NO_TRACK chờ kho cấp: " + noTrackShort.ToString("#,##0.####") : string.Empty);
                     UpdateBomRequestButton();
                 }));
             });

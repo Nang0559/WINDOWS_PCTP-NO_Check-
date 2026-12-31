@@ -300,6 +300,10 @@ namespace PCTP.Modules.MesPlanning.UI
             {
                 _service.Cancel(_site, Convert.ToInt64(row["ComponentRequestId"]), reason);
                 LoadRequests();
+                XtraMessageBox.Show(this,
+                    "Đã hủy phiếu " + no + ". Hủy phiếu không làm giảm nhu cầu BOM: phần thiếu vẫn còn cho đến khi được cấp.\n" +
+                    "Mã NO_TRACK không gửi yêu cầu lại; kho cấp ở màn Chứng từ kho linh kiện (xem cột \"Cách cấp\" trên Control Tower).",
+                    Text, MessageBoxButtons.OK, MessageBoxIcon.Information);
             }
             catch (Exception ex)
             {

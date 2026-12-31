@@ -17,6 +17,8 @@ namespace PCTP.Modules.MesPlanning
         void Cancel(string siteCode, long componentRequestId, string reason);
         /// <summary>Phân loại lại nhu cầu linh kiện đã sinh của một dòng kế hoạch (BUY -> MAKE theo Accounting Group). apply=false: xem trước.</summary>
         DataTable ReclassifyDemand(string siteCode, long productionPlanLineId, bool apply);
+        DataTable GetNoTrackLines(string siteCode, long productionPlanLineId);
+        DataTable ApplyNoTrack(string siteCode, long productionPlanLineId);
     }
 
     public sealed class ComponentRequestService : IComponentRequestService
@@ -108,6 +110,22 @@ namespace PCTP.Modules.MesPlanning
             string actor = AuthorizationGuard.ActorCode;
             if (string.IsNullOrWhiteSpace(actor)) throw new ArgumentException("Thiếu người thao tác.");
             return _repository.ReclassifyDemand(productionPlanLineId, actor.Trim(), apply);
+        }
+
+        public DataTable GetNoTrackLines(string siteCode, long productionPlanLineId)
+        {
+            siteCode = Site(siteCode);
+            AuthorizationGuard.DemandScope(Function, "SITE", siteCode, siteCode);
+            return _repository.SyncNoTrack(siteCode, productionPlanLineId, AuthorizationGuard.ActorCode ?? "VIEW", false);
+        }
+
+        public DataTable ApplyNoTrack(string siteCode, long productionPlanLineId)
+        {
+            siteCode = Site(siteCode);
+            AuthorizationGuard.DemandActionAndScope(Function, "CREATE", "SITE", siteCode, siteCode);
+            string actor = AuthorizationGuard.ActorCode;
+            if (string.IsNullOrWhiteSpace(actor)) throw new ArgumentException("Thiếu người thao tác.");
+            return _repository.SyncNoTrack(siteCode, productionPlanLineId, actor.Trim(), true);
         }
 
         private static string Site(string siteCode)
