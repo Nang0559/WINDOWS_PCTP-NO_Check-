@@ -46,8 +46,8 @@ namespace PCTP.Modules.MesPlanning
         {
             actor = AuthorizationGuard.ActorCode;
             DemandProductionScope("CREATE", _repository.GetPlanLineSiteCode(planLineId), _repository.GetPlanLineDepartmentCode(planLineId));
-            if (planLineId <= 0 || string.IsNullOrWhiteSpace(orderNo) || string.IsNullOrWhiteSpace(actor))
-                throw new ArgumentException("PlanLine, OrderNo và người tạo là bắt buộc.");
+            if (planLineId <= 0 || string.IsNullOrWhiteSpace(actor))
+                throw new ArgumentException("PlanLine và người tạo là bắt buộc.");
             if (!string.Equals(_repository.GetPlanLineStatus(planLineId), "FIRM", StringComparison.OrdinalIgnoreCase))
                 throw new InvalidOperationException("Chỉ được tạo lệnh sản xuất từ dòng kế hoạch đã chuyển FIRM.");
             decimal? outstanding = _repository.GetPlanLineOutstandingComponentQty(planLineId);
@@ -56,7 +56,7 @@ namespace PCTP.Modules.MesPlanning
 
             // FIRM creates Demand only. Request creation is deliberately gated by production review.
 
-            return _repository.CreateOrder(planLineId, orderNo.Trim(), actor.Trim());
+            return _repository.CreateOrder(planLineId, (orderNo ?? string.Empty).Trim(), actor.Trim());
         }
 
         public DataTable OpenComponentDemandReviewForOrder(long orderId, string note)
