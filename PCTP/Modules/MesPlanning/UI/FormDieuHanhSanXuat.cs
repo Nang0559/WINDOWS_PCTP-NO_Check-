@@ -2138,8 +2138,10 @@ namespace PCTP.Modules.MesPlanning.UI
                 }
                 else if (!Confirm("Tạo lệnh cho dòng kế hoạch " + line + "? Số lệnh được tự sinh.", "Tạo lệnh"))
                     return "Đã hủy tạo lệnh.";
+                /*ORDERNO-ACTOR*/ string actor = (AuthorizationGuard.ActorCode ?? string.Empty).Trim();
+                if (actor.Length == 0) throw new InvalidOperationException("Phiên đăng nhập không có mã người dùng. Đăng nhập lại.");
                 DataTable result;
-                try { result = _service.CreateOrder(line, orderNo, Environment.UserName); }
+                try { result = _service.CreateOrder(line, orderNo, actor); }
                 catch (Exception ex)
                 {
                     throw new InvalidOperationException("Không tạo được lệnh cho dòng kế hoạch " + line + ": " + ex.Message, ex);
@@ -2147,7 +2149,7 @@ namespace PCTP.Modules.MesPlanning.UI
                 if (result == null || result.Rows.Count == 0)
                     throw new InvalidOperationException("SQL không trả về ProductionOrderId. Tải lại danh sách để đối chiếu trước khi tạo lại.");
                 orderNo = Convert.ToString(result.Rows[0]["OrderNo"]);
-                SetContext(_planLineId.Text.Trim(), Convert.ToString(result.Rows[0]["ProductionOrderId"]), orderNo, string.Empty);
+                SetContext(line.ToString(CultureInfo.InvariantCulture), Convert.ToString(result.Rows[0]["ProductionOrderId"]), orderNo, string.Empty);
                 _manualOrderNo.Checked = false;
                 LoadWorklist();
                 return "Đã tạo lệnh MES " + _orderNo.Text.Trim() + ". " + HintFor(true, true, _orderStatus);
