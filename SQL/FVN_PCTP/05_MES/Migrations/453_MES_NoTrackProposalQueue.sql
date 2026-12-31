@@ -1,12 +1,12 @@
 /*
- Migration 454: hàng đợi đề xuất cấp NO_TRACK (sản xuất gửi, kho Linh kiện xử lý).
+ Migration 453: hàng đợi đề xuất cấp NO_TRACK (sản xuất gửi, kho Linh kiện xử lý).
  Chỉ THÊM bảng và thủ tục; không sửa đối tượng hay dữ liệu cũ. Không tạo chứng từ kho, không đụng tồn.
  Cố ý không FK sang bảng nhu cầu: đồng bộ NO_TRACK (449/451) được phép xóa / sinh lại dòng nhu cầu.
  Trạng thái "chờ xử lý" tính từ số còn thiếu hiện tại: cấp đủ thì đề xuất tự rời danh sách.
 */
 SET NOCOUNT ON; SET XACT_ABORT ON; SET ANSI_NULLS ON; SET QUOTED_IDENTIFIER ON;
-IF DB_NAME() <> N'FVN_PCTP' THROW 64540, N'Migration 454 chỉ chạy trong FVN_PCTP.', 1;
-IF NOT EXISTS (SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion = '451') THROW 64540, N'Cần migration 451 trước 454.', 1;
+IF DB_NAME() <> N'FVN_PCTP' THROW 64540, N'Migration 453 chỉ chạy trong FVN_PCTP.', 1;
+IF NOT EXISTS (SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion = '451') THROW 64540, N'Cần migration 451 trước 453.', 1;
 GO
 IF OBJECT_ID(N'MES.FVN_NoTrackProposal', N'U') IS NULL
 CREATE TABLE MES.FVN_NoTrackProposal
@@ -113,6 +113,6 @@ BEGIN
     GRANT EXECUTE ON OBJECT::MES.usp_FVN_NoTrackProposal_Create TO MES_Operator;
     GRANT EXECUTE ON OBJECT::MES.usp_FVN_NoTrackProposal_ListPending TO MES_Operator;
 END;
-IF NOT EXISTS (SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion = '454')
-    INSERT MES.FVN_SchemaMigration (MigrationVersion, MigrationName) VALUES ('454', N'NO_TRACK proposal queue (production to component warehouse)');
+IF NOT EXISTS (SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion = '453')
+    INSERT MES.FVN_SchemaMigration (MigrationVersion, MigrationName) VALUES ('453', N'NO_TRACK proposal queue (production to component warehouse)');
 GO

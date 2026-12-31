@@ -2544,6 +2544,9 @@ namespace PCTP.Modules.MesPlanning.UI
         {
             Run(() =>
             {
+                if (!CrossOrderConsumeGate.Allow(this, _componentLotId.Text,
+                        LongValue(_consumeProductionLotId, "ProductionLotId")))
+                    return "Đã bỏ qua thao tác.";
                 DataTable result = _service.ConsumeMaterialByQr(LongValue(_materialLineId, "ProductionOrderMaterialId"),
                     LongValue(_consumeProductionLotId, "ProductionLotId"), _componentLotId.Text,
                     Convert.ToInt32(LongValue(_consumeSlot, "FromSlotId")),

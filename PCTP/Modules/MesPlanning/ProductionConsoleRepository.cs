@@ -9,6 +9,77 @@ namespace PCTP.Modules.MesPlanning
     /// <summary>Truy vấn phụ trợ cho màn Điều hành sản xuất: chính sách FG/WIP, tiêu hao theo LOT, quy cách đóng gói thành phẩm.</summary>
     public static class ProductionConsoleRepository
     {
+        /// <summary>Đọc tem thùng từ DB (không tin số lượng in trong chuỗi QR). Chỉ đọc.</summary>
+        public static DataTable ResolveCartonForConsume(string qr, long productionLotId)
+        {
+            return LotQuery(@"
+SELECT b.HandlingUnitId, b.ContainerCode, b.PartNo, b.LotNo, b.WipRemainingQty,
+       ISNULL((SELECT TOP(1) r.RemainingQty FROM MES.FVN_HandlingUnitRelabel r
+               WHERE r.HandlingUnitId=h.HandlingUnitId AND r.NewLabelId=h.LabelId
+               ORDER BY r.RelabelId DESC), b.PackedQty) AS LabelQty,
+       (SELECT TOP(1) e.ToSlotId FROM MES.FVN_HandlingUnitMaterialEvent e
+        WHERE e.HandlingUnitId=h.HandlingUnitId AND e.EventType IN ('ISSUE_TO_WIP','REPLACEMENT_ISSUE','OPENING_WIP')
+        ORDER BY e.HandlingUnitMaterialEventId DESC) AS SlotId
+FROM MES.FVN_ProductionLot l
+JOIN MES.FVN_ProductionOrder o ON o.ProductionOrderId=l.ProductionOrderId
+JOIN MES.FVN_HandlingUnit h ON h.SiteCode=o.SiteCode AND h.QrPayload=@Qr
+JOIN MES.vw_FVN_HandlingUnitWipBalance b ON b.HandlingUnitId=h.HandlingUnitId
+WHERE l.ProductionLotId=@LotId;", productionLotId, qr);
+        }
+
+        /// <summary>Các lần tiêu hao thùng đã ghi sổ của LOT. Chỉ đọc.</summary>
+        public static DataTable ListLotConsumedCartons(long productionLotId)
+        {
+            return LotQuery(@"
+SELECT e.HandlingUnitId, h.ContainerCode, e.PartNo, ml.LotNo, e.Quantity, e.FromSlotId,
+       b.PackedQty, b.WipRemainingQty
+FROM MES.FVN_HandlingUnitMaterialEvent e
+JOIN MES.FVN_HandlingUnit h ON h.HandlingUnitId=e.HandlingUnitId
+JOIN MES.FVN_MaterialLot ml ON ml.MaterialLotId=e.MaterialLotId
+LEFT JOIN MES.vw_FVN_HandlingUnitWipBalance b ON b.HandlingUnitId=e.HandlingUnitId AND b.MaterialLotId=e.MaterialLotId
+WHERE e.ProductionLotId=@LotId AND e.EventType='CONSUME_FROM_WIP'
+ORDER BY e.HandlingUnitMaterialEventId DESC;", productionLotId, null);
+        }
+
+        private static DataTable LotQuery(string sql, long productionLotId, string qr)
+        {
+            using (var cn = Open())
+            using (var cmd = new SqlCommand(sql, cn))
+            {
+                cmd.Parameters.Add("@LotId", SqlDbType.BigInt).Value = productionLotId;
+                if (qr != null) cmd.Parameters.Add("@Qr", SqlDbType.NVarChar, 850).Value = qr;
+                var table = new DataTable();
+                using (var reader = cmd.ExecuteReader()) table.Load(reader);
+                return table;
+            }
+        }
+
+        /// <summary>Trả về dòng thông tin khi thùng thuộc dòng kế hoạch khác lệnh của LOT; null nếu không.</summary>
+        public static DataRow CheckCrossOrderConsume(string qr, long productionLotId)
+        {
+            using (var cn = Open())
+            using (var cmd = new SqlCommand("MES.usp_FVN_CrossOrderConsume_Check", cn) { CommandType = CommandType.StoredProcedure })
+            {
+                cmd.Parameters.Add("@HandlingUnitQrPayload", SqlDbType.NVarChar, 850).Value = qr;
+                cmd.Parameters.Add("@ProductionLotId", SqlDbType.BigInt).Value = productionLotId;
+                var table = new DataTable();
+                using (var reader = cmd.ExecuteReader()) table.Load(reader);
+                return table.Rows.Count > 0 && Convert.ToBoolean(table.Rows[0]["IsCrossOrder"]) ? table.Rows[0] : null;
+            }
+        }
+
+        public static void ConfirmCrossOrderConsume(string qr, long productionLotId)
+        {
+            using (var cn = Open())
+            using (var cmd = new SqlCommand("MES.usp_FVN_CrossOrderConsume_Confirm", cn) { CommandType = CommandType.StoredProcedure })
+            {
+                cmd.Parameters.Add("@HandlingUnitQrPayload", SqlDbType.NVarChar, 850).Value = qr;
+                cmd.Parameters.Add("@ProductionLotId", SqlDbType.BigInt).Value = productionLotId;
+                cmd.Parameters.Add("@ActorCode", SqlDbType.NVarChar, 128).Value = AuthorizationGuard.ActorCode;
+                cmd.ExecuteNonQuery();
+            }
+        }
+
         /// <summary>"FG", "WIP" hoặc null nếu mã hàng của lệnh chưa có chính sách đang hiệu lực.</summary>
         public static string GetOutputLotType(long productionOrderId)
         {
