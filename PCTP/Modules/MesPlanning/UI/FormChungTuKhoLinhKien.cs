@@ -32,6 +32,7 @@ namespace PCTP.Modules.MesPlanning.UI
         private readonly ComboBoxEdit _status = new ComboBoxEdit();
         private readonly List<string> _makerCodes = new List<string> { null };
         private FvnConsoleScreenFrame _frame;
+        private readonly SimpleButton _proposalButton = new SimpleButton();
 
         private static readonly string[] StatusCodes = { null, "DRAFT", "POSTED_SHORT", "POSTED_FULL" };
 
@@ -90,6 +91,7 @@ namespace PCTP.Modules.MesPlanning.UI
             FvnConsoleScreen.StyleButton(reload, "TẢI LẠI", 100, (s, e) => LoadVouchers(0));
             var noTrack = new SimpleButton();
             FvnConsoleScreen.StyleButton(noTrack, "CẤP NO_TRACK", 140, (s, e) => OpenEditor(0, WarehouseVoucherRules.NoTrackIssue), CanPost);
+            FvnConsoleScreen.StyleButton(_proposalButton, "ĐỀ XUẤT TỪ SX", 170, (s, e) => OpenProposals());
             var extra = new SimpleButton();
             FvnConsoleScreen.StyleButton(extra, "CẤP BỔ SUNG", 130, (s, e) => OpenEditor(0, WarehouseVoucherRules.ExtraIssue), CanPost);
             var ret = new SimpleButton();
@@ -102,7 +104,7 @@ namespace PCTP.Modules.MesPlanning.UI
             var filter = CreateWrappedFilterCard(
                 FvnConsoleScreen.Caption("Site"), _site,
                 FvnConsoleScreen.Caption("Maker"), _maker,
-                FvnConsoleScreen.Caption("Trạng thái"), _status, reload, noTrack, extra, ret, open, reconcile);
+                FvnConsoleScreen.Caption("Trạng thái"), _status, reload, _proposalButton, noTrack, extra, ret, open, reconcile);
             filter.Height = 96;
 
             FvnConsoleScreen.StyleGrid(_vouchers, _voucherView);
@@ -215,6 +217,7 @@ namespace PCTP.Modules.MesPlanning.UI
                     ? "Chưa có chứng từ nào. Lập mới bằng CẤP NO_TRACK / CẤP BỔ SUNG / TRẢ VỀ PART."
                     : "Bấm đúp một chứng từ để quét thùng ghi nhận, nhập ghi chú giao bù và in.", false);
                 ShowNoTrackRecommendation();
+                RefreshProposalCount();
                 LoadLines();
             }
             catch (Exception ex) { ShowError(ex); }
@@ -313,6 +316,89 @@ namespace PCTP.Modules.MesPlanning.UI
                 }
             }
             catch (Exception ex) { ShowError(ex); }
+        }
+
+        /// <summary>Số đề xuất NO_TRACK đang chờ (migration 454). Chưa cài thì giữ tên nút, không chặn màn.</summary>
+        private void RefreshProposalCount()
+        {
+            try
+            {
+                int count = _repo.ListNoTrackProposals(_site.SiteCode).Rows.Count;
+                _proposalButton.Text = count > 0 ? "ĐỀ XUẤT TỪ SX (" + count + ")" : "ĐỀ XUẤT TỪ SX";
+            }
+            catch (Exception ex) { System.Diagnostics.Trace.TraceWarning("ListNoTrackProposals: " + ex.Message); }
+        }
+
+        /// <summary>Hàng đợi đề xuất của sản xuất: bấm đúp một dòng mới mở form lập chứng từ.</summary>
+        private void OpenProposals()
+        {
+            try
+            {
+                string site = _site.SiteCode;
+                if (string.IsNullOrWhiteSpace(site)) throw new InvalidOperationException("Chọn Site.");
+                DataTable data = _repo.ListNoTrackProposals(site);
+                if (data.Rows.Count == 0) { SetStatus("Không có đề xuất NO_TRACK nào đang chờ tại Site " + site + ".", false); RefreshProposalCount(); return; }
+
+                DataRow picked = null;
+                using (var dialog = new XtraForm { Text = "Đề xuất cấp NO_TRACK từ sản xuất - " + site, Size = new Size(1150, 480),
+                    StartPosition = FormStartPosition.CenterParent, MinimizeBox = false })
+                {
+                    var grid = new GridControl { Dock = DockStyle.Fill };
+                    var view = FvnGridLocalizer.Attach(new GridView(grid));
+                    FvnConsoleScreen.StyleGrid(grid, view);
+                    Action choose = () =>
+                    {
+                        picked = view.GetFocusedDataRow();
+                        if (picked != null) dialog.DialogResult = DialogResult.OK;
+                    };
+                    var open = new SimpleButton { Text = "LẬP / MỞ CHỨNG TỪ", Dock = DockStyle.Bottom, Height = 36 };
+                    open.Click += (s, e) => choose();
+                    grid.DoubleClick += (s, e) =>
+                    {
+                        var hit = view.CalcHitInfo(grid.PointToClient(Control.MousePosition));
+                        if (hit.InRow || hit.InRowCell) choose();
+                    };
+                    dialog.Controls.Add(grid);
+                    dialog.Controls.Add(open);
+                    dialog.Load += (s, e) =>
+                    {
+                        grid.DataSource = data;
+                        ApplyCaptions(view, new Dictionary<string, string>
+                        {
+                            { "PlanNo", "Kế hoạch" }, { "ProductionDate", "Ngày SX" }, { "ProductionLineCode", "Chuyền" },
+                            { "ProductPartNo", "Mã thành phẩm" }, { "LineCount", "Số mã" }, { "Parts", "Linh kiện còn thiếu" },
+                            { "RequestedBy", "Người gửi" }, { "RequestedAtUtc", "Gửi lúc (UTC)" }, { "OpenVoucherNo", "Chứng từ đang mở" }
+                        }, "ProposalId", "ProductionPlanLineId", "OpenVoucherId");
+                    };
+                    if (dialog.ShowDialog(this) != DialogResult.OK) return;
+                }
+                OpenProposal(site, picked);
+            }
+            catch (Exception ex)
+            {
+                var sql = ex.GetBaseException() as System.Data.SqlClient.SqlException;
+                ShowError(sql != null && sql.Number == 2812 ? new InvalidOperationException("CSDL chưa cài migration 454.", ex) : ex);
+            }
+        }
+
+        private void OpenProposal(string site, DataRow proposal)
+        {
+            long voucherId = Lng(proposal, "OpenVoucherId");
+            if (voucherId > 0)
+            {
+                DialogResult answer = XtraMessageBox.Show(this, "Kế hoạch này đã có chứng từ " + Txt(proposal, "OpenVoucherNo")
+                    + " chưa đủ.\nYes: mở chứng từ đó.  No: lập chứng từ mới.", "Đề xuất NO_TRACK",
+                    MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question);
+                if (answer == DialogResult.Cancel) return;
+                if (answer == DialogResult.No) voucherId = 0;
+            }
+            using (var form = voucherId > 0
+                ? new FormLapChungTuKhoLinhKien(_repo, site, voucherId, WarehouseVoucherRules.NoTrackIssue)
+                : FormLapChungTuKhoLinhKien.ForNoTrackPlanLine(_repo, site, Lng(proposal, "ProductionPlanLineId"), Txt(proposal, "PlanNo")))
+            {
+                form.ShowDialog(this);
+                LoadVouchers(form.CurrentVoucherId);
+            }
         }
 
         private void OpenReconcile()

@@ -14,6 +14,10 @@ namespace PCTP.Modules.MesPlanning
         DataTable ListNoTrackTree(string siteCode, DateTime? fromDate, DateTime? toDate);
         /// <summary>Các mã đã khai báo NO_TRACK còn hiệu lực (chính sách MES.FVN_ProductionPartTrackingPolicy), không phụ thuộc kế hoạch Firm.</summary>
         DataTable ListNoTrackPolicies(string siteCode);
+        /// <summary>Migration 454: sản xuất gửi đề xuất cấp NO_TRACK (không tạo chứng từ, không đụng tồn).</summary>
+        DataTable CreateNoTrackProposal(string siteCode, long productionPlanLineId, string actorCode);
+        /// <summary>Migration 454: đề xuất còn chờ kho xử lý tại Site.</summary>
+        DataTable ListNoTrackProposals(string siteCode);
         DataTable ListMakers();
         DataTable ListVoucherIdsByMaker(string siteCode, string makerCode);
         DataTable ResolveIssueCarton(string siteCode, string qrPayload);
@@ -126,6 +130,22 @@ WHERE v.SiteCode = @SiteCode AND ml.SupplierCode = @MakerCode;", cn))
                 cmd.Parameters.Add("@FromDate", SqlDbType.Date).Value = fromDate.HasValue ? (object)fromDate.Value.Date : DBNull.Value;
                 cmd.Parameters.Add("@ToDate", SqlDbType.Date).Value = toDate.HasValue ? (object)toDate.Value.Date : DBNull.Value;
             });
+        }
+
+        public DataTable CreateNoTrackProposal(string siteCode, long productionPlanLineId, string actorCode)
+        {
+            return Table("MES.usp_FVN_NoTrackProposal_Create", cmd =>
+            {
+                cmd.Parameters.Add("@SiteCode", SqlDbType.NVarChar, 30).Value = siteCode;
+                cmd.Parameters.Add("@ProductionPlanLineId", SqlDbType.BigInt).Value = productionPlanLineId;
+                cmd.Parameters.Add("@ActorCode", SqlDbType.NVarChar, 100).Value = actorCode;
+            });
+        }
+
+        public DataTable ListNoTrackProposals(string siteCode)
+        {
+            return Table("MES.usp_FVN_NoTrackProposal_ListPending",
+                cmd => cmd.Parameters.Add("@SiteCode", SqlDbType.NVarChar, 30).Value = siteCode);
         }
 
         public DataTable ListNoTrackTree(string siteCode, DateTime? fromDate, DateTime? toDate)
