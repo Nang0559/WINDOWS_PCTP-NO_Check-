@@ -214,9 +214,30 @@ namespace PCTP.Modules.MesPlanning.UI
                 SetStatus(_voucherView.RowCount == 0
                     ? "Chưa có chứng từ nào. Lập mới bằng CẤP NO_TRACK / CẤP BỔ SUNG / TRẢ VỀ PART."
                     : "Bấm đúp một chứng từ để quét thùng ghi nhận, nhập ghi chú giao bù và in.", false);
+                ShowNoTrackRecommendation();
                 LoadLines();
             }
             catch (Exception ex) { ShowError(ex); }
+        }
+
+        /// <summary>Nhắc kho PART còn linh kiện NO_TRACK khuyến nghị cấp (migration 451). Lỗi ở đây không chặn danh sách chứng từ.</summary>
+        private void ShowNoTrackRecommendation()
+        {
+            try
+            {
+                var lines = new HashSet<long>();
+                var plans = new HashSet<long>();
+                foreach (DataRow r in _repo.ListNoTrackTree(_site.SiteCode, null, null).Rows)
+                {
+                    if (r["CanSelect"] == DBNull.Value || !Convert.ToBoolean(r["CanSelect"])) continue;
+                    lines.Add(Lng(r, "ComponentDemandLineId"));
+                    plans.Add(Lng(r, "ProductionPlanLineId"));
+                }
+                if (lines.Count > 0)
+                    SetStatus("Khuyến nghị: " + lines.Count + " linh kiện NO_TRACK của " + plans.Count +
+                        " dòng kế hoạch chờ kho cấp. Bấm CẤP NO_TRACK để xem cây BOM và lập chứng từ.", true);
+            }
+            catch (Exception ex) { System.Diagnostics.Trace.TraceWarning("ListNoTrackTree: " + ex.Message); }
         }
 
         private void LoadMakers()

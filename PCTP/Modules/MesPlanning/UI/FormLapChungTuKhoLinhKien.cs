@@ -122,7 +122,7 @@ namespace PCTP.Modules.MesPlanning.UI
                 FvnConsoleScreen.Caption("Ghi chú"), _note);
 
             FvnConsoleScreen.StyleButton(_create, "TẠO CHỨNG TỪ", 140, (s, e) => Guard(CreateClick), CanPost);
-            FvnConsoleScreen.StyleButton(_pickNoTrack, "TẠO CHỨNG TỪ TỪ DÒNG ĐANG CHỌN", 280, (s, e) => Guard(PickNoTrackClick), CanPost);
+            FvnConsoleScreen.StyleButton(_pickNoTrack, "TẠO CHỨNG TỪ CẤP NO_TRACK", 250, (s, e) => Guard(PickNoTrackClick), CanPost);
             FvnConsoleScreen.StyleButton(_reloadNoTrack, "TẢI LẠI DANH SÁCH", 160, (s, e) => Guard(RefreshNoTrackPreview));
             FvnConsoleScreen.StyleButton(_addLine, "THÊM DÒNG", 110, (s, e) => Guard(AddLineClick), CanPost);
             FvnConsoleScreen.StyleButton(_removeLine, "XÓA DÒNG", 100, (s, e) => Guard(RemoveLineClick), CanPost);
@@ -210,7 +210,7 @@ namespace PCTP.Modules.MesPlanning.UI
             {
                 _frame.SetRuntime("Site " + _site, true);
                 if (!post) SetStatus("Tài khoản chưa có quyền ghi nhận xuất / trả linh kiện (MES.COMPONENT_ISSUE · CONFIRM): chỉ xem và in.", true);
-                else if (!exists && noTrack) SetStatus("Chọn một dòng trên lưới (mã NO_TRACK theo BOM của dòng kế hoạch Firm), nhập lý do rồi bấm TẠO CHỨNG TỪ TỪ DÒNG ĐANG CHỌN.", false);
+                else if (!exists && noTrack) SetStatus("Đánh dấu linh kiện khuyến nghị (hoặc chọn một dòng để lấy cả dòng kế hoạch), nhập lý do rồi bấm TẠO CHỨNG TỪ CẤP NO_TRACK.", false);
                 else if (!exists) SetStatus("Chọn loại, nhập lý do rồi TẠO CHỨNG TỪ; sau đó THÊM DÒNG và quét thùng.", false);
             }
             if (!exists) RefreshNoTrackPreview();
@@ -259,6 +259,7 @@ namespace PCTP.Modules.MesPlanning.UI
 
         private void ReloadAll()
         {
+            SetTreeMode(false);
             _lines = _repo.GetLines(_voucherId);
             _linesGrid.DataSource = _lines;
             Captions(_linesView, new Dictionary<string, string>
@@ -362,12 +363,23 @@ namespace PCTP.Modules.MesPlanning.UI
 
         private static readonly Dictionary<string, string> NoTrackCaptions = new Dictionary<string, string>
         {
-            { "PlanNo", "Kế hoạch" }, { "ProductionDate", "Ngày SX" }, { "ShiftCode", "Ca" }, { "ProductionLineCode", "Chuyền" },
-            { "ProductPartNo", "Mã thành phẩm" }, { "ProductPlannedQty", "SL kế hoạch" }, { "ComponentPartNo", "Linh kiện NO_TRACK" },
-            { "PartDescription", "Mô tả" }, { "ParentPartNo", "Bán thành phẩm cha" }, { "PathText", "Đường BOM" },
-            { "RequiredQty", "SL theo BOM" }, { "NetRequiredQty", "SL cần (net)" }, { "IssuedQty", "Đã cấp" },
-            { "OutstandingQty", "Còn phải cấp" }, { "UomCode", "ĐVT" }, { "PartAvailableQty", "Tồn PART khả dụng" }
+            { "UpperRequirement", "Yêu cầu lớp trên" }, { "NoTrackGroup", "Bán thành phẩm NO_TRACK" },
+            { "TreeDisplay", "Cấu trúc BOM" }, { "PartDescription", "Mô tả" }, { "NodeKind", "Loại" }, { "ParentPartNo", "Cha trực tiếp" },
+            { "QtyPerParent", "Định mức / cha" }, { "NodeQty", "SL theo nhánh" }, { "UomCode", "ĐVT" },
+            { "LineRequiredQty", "Tổng cần (cả mã)" }, { "IssuedQty", "Đã cấp" }, { "OutstandingQty", "Còn phải cấp (cả mã)" },
+            { "PartAvailableQty", "Tồn PART khả dụng" }
         };
+
+        /// <summary>Cây khuyến nghị: nhóm theo yêu cầu lớp trên / BTP, có ô đánh dấu, giữ đúng thứ tự BOM.</summary>
+        private void SetTreeMode(bool tree)
+        {
+            _linesView.ClearSelection();
+            _linesView.OptionsSelection.MultiSelect = tree;
+            _linesView.OptionsSelection.MultiSelectMode = tree ? GridMultiSelectMode.CheckBoxRowSelect : GridMultiSelectMode.RowSelect;
+            _linesView.OptionsCustomization.AllowSort = !tree;
+            _linesView.OptionsView.ShowGroupPanel = false;
+            if (!tree) _linesView.ClearGrouping();
+        }
 
         /// <summary>Chưa có chứng từ: loại NO_TRACK hiện sẵn các mã NO_TRACK còn phải cấp trên lưới chính (không cần mở hộp thoại).</summary>
         private void RefreshNoTrackPreview()
@@ -375,21 +387,29 @@ namespace PCTP.Modules.MesPlanning.UI
             if (_voucherId > 0) return;
             if (_voucherType != WarehouseVoucherRules.NoTrackIssue)
             {
+                SetTreeMode(false);
                 _linesGrid.DataSource = null;
                 _postGrid.DataSource = null;
                 return;
             }
             try
             {
-                DataTable data = _repo.ListNoTrackRequirements(_site, null, null);
+                DataTable data = _repo.ListNoTrackTree(_site, null, null);
                 _linesGrid.DataSource = data;
-                Captions(_linesView, NoTrackCaptions, "ProductionPlanLineId", "ComponentDemandId", "ComponentDemandLineId");
+                SetTreeMode(true);
+                Captions(_linesView, NoTrackCaptions, "ProductionPlanLineId", "PlanNo", "ProductionDate", "ProductionLineCode",
+                    "ProductPartNo", "ProductPlannedQty", "SortKey", "BomLevel", "ComponentPartNo", "ComponentDemandLineId", "CanSelect");
+                _linesView.Columns["SortKey"].SortOrder = DevExpress.Data.ColumnSortOrder.Ascending;
+                _linesView.Columns["UpperRequirement"].GroupIndex = 0;
+                _linesView.Columns["NoTrackGroup"].GroupIndex = 1;
+                _linesView.ExpandAllGroups();
                 LoadDeclaredNoTrack(data);
+                int pending = data.Rows.Cast<DataRow>().Where(IsSelectable).Select(r => Lng(r, "ComponentDemandLineId")).Distinct().Count();
                 if (data.Rows.Count == 0)
                     SetStatus("Không có linh kiện NO_TRACK nào còn phải cấp tại Site " + _site +
                         ": nhu cầu của dòng kế hoạch Firm chưa sinh, đã cấp đủ, hoặc mã chưa khai báo NO_TRACK (chính sách còn hiệu lực).", true);
                 else
-                    SetStatus("Có " + data.Rows.Count + " linh kiện NO_TRACK còn phải cấp. Chọn một dòng, nhập lý do rồi bấm TẠO CHỨNG TỪ TỪ DÒNG ĐANG CHỌN (lấy toàn bộ linh kiện còn thiếu của dòng kế hoạch đó).", false);
+                    SetStatus("Có " + pending + " linh kiện khuyến nghị cấp. Đánh dấu dòng cần cấp (không đánh dấu = cả dòng kế hoạch đang chọn), nhập lý do rồi bấm TẠO CHỨNG TỪ CẤP NO_TRACK.", false);
             }
             catch (Exception ex)
             {
@@ -420,11 +440,14 @@ namespace PCTP.Modules.MesPlanning.UI
                     string part = Txt(p, "PartNo");
                     var plans = new HashSet<long>();
                     decimal outstanding = 0M;
+                    bool isBtp = false;
+                    var counted = new HashSet<long>();
                     foreach (DataRow r in requirements.Rows)
                     {
                         if (!string.Equals(Txt(r, "ComponentPartNo"), part, StringComparison.OrdinalIgnoreCase)) continue;
                         plans.Add(Lng(r, "ProductionPlanLineId"));
-                        outstanding += Dec(r, "OutstandingQty");
+                        if (!IsSelectable(r)) { isBtp = true; continue; }
+                        if (counted.Add(Lng(r, "ComponentDemandLineId"))) outstanding += Dec(r, "OutstandingQty");
                     }
                     DataRow n = view.NewRow();
                     n["PartNo"] = part; n["PartDescription"] = Txt(p, "PartDescription");
@@ -432,7 +455,8 @@ namespace PCTP.Modules.MesPlanning.UI
                     if (p["EffectiveFrom"] != DBNull.Value) n["EffectiveFrom"] = p["EffectiveFrom"];
                     if (p["EffectiveTo"] != DBNull.Value) n["EffectiveTo"] = p["EffectiveTo"];
                     n["Reason"] = Txt(p, "Reason"); n["PlanLineCount"] = plans.Count; n["OutstandingQty"] = outstanding;
-                    n["Status"] = plans.Count > 0 ? "Có nhu cầu cần cấp"
+                    n["Status"] = isBtp ? "BTP không theo dõi: cấp các linh kiện con trên cây"
+                        : plans.Count > 0 ? "Có nhu cầu cần cấp"
                         : "Chưa có nhu cầu: kế hoạch Firm chưa sinh nhu cầu có mã này trong BOM, hoặc đã cấp đủ";
                     view.Rows.Add(n);
                 }
@@ -455,20 +479,27 @@ namespace PCTP.Modules.MesPlanning.UI
         private void PickNoTrackClick()
         {
             RequirePost();
-            DataRow focus = _linesView.GetFocusedDataRow();
-            long planLineId = Lng(focus, "ProductionPlanLineId");
-            if (planLineId <= 0) throw new InvalidOperationException("Chọn một dòng linh kiện NO_TRACK trên lưới trước.");
             DataTable all = _linesGrid.DataSource as DataTable;
             if (all == null) throw new InvalidOperationException("Danh sách mã NO_TRACK chưa được tải. Bấm TẢI LẠI DANH SÁCH.");
-            DataTable picked = all.Clone();
-            foreach (DataRow r in all.Rows)
-                if (Lng(r, "ProductionPlanLineId") == planLineId && Dec(r, "OutstandingQty") > 0M) picked.ImportRow(r);
-            if (picked.Rows.Count == 0) throw new InvalidOperationException("Dòng kế hoạch này không còn linh kiện NO_TRACK phải cấp.");
+            List<DataRow> selected = _linesView.GetSelectedRows().Where(h => h >= 0)
+                .Select(h => _linesView.GetDataRow(h)).Where(r => r != null && IsSelectable(r)).ToList();
+            if (selected.Count == 0)
+            {
+                long focusedPlan = Lng(_linesView.GetFocusedDataRow(), "ProductionPlanLineId");
+                if (focusedPlan <= 0) throw new InvalidOperationException("Đánh dấu linh kiện hoặc chọn một dòng trên cây trước.");
+                selected = all.Rows.Cast<DataRow>().Where(r => Lng(r, "ProductionPlanLineId") == focusedPlan && IsSelectable(r)).ToList();
+            }
+            if (selected.Count == 0) throw new InvalidOperationException("Không còn linh kiện nào phải cấp cho lựa chọn này.");
+            if (selected.Select(r => Lng(r, "ProductionPlanLineId")).Distinct().Count() > 1)
+                throw new InvalidOperationException("Một chứng từ NO_TRACK chỉ gắn một dòng kế hoạch. Đánh dấu linh kiện của cùng một yêu cầu lớp trên.");
+            long planLineId = Lng(selected[0], "ProductionPlanLineId");
+            // Một mã có thể nằm ở nhiều nhánh BOM nhưng chỉ có một dòng nhu cầu => một dòng chứng từ.
+            List<DataRow> picked = selected.GroupBy(r => Lng(r, "ComponentDemandLineId")).Select(g => g.First()).ToList();
             string reason = RequireReason(true);
             AdoptCreated(_repo.Create(_site, WarehouseVoucherRules.NoTrackIssue, planLineId, reason, _receiver.Text, _note.Text, Actor));
             var failed = new List<string>();
             int added = 0;
-            foreach (DataRow r in picked.Rows)
+            foreach (DataRow r in picked)
             {
                 try
                 {
@@ -481,6 +512,11 @@ namespace PCTP.Modules.MesPlanning.UI
             ReloadAll();
             SetStatus("Đã tạo chứng từ " + _voucherNo + " với " + added + " dòng NO_TRACK" +
                 (failed.Count > 0 ? "; " + failed.Count + " dòng lỗi: " + string.Join(" | ", failed) : ". Quét thùng để ghi nhận cấp."), failed.Count > 0);
+        }
+
+        private static bool IsSelectable(DataRow r)
+        {
+            return r != null && r.Table.Columns.Contains("CanSelect") && r["CanSelect"] != DBNull.Value && Convert.ToBoolean(r["CanSelect"]);
         }
 
         private void AddLineClick()

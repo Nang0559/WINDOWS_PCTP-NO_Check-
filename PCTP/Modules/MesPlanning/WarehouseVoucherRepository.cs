@@ -10,6 +10,8 @@ namespace PCTP.Modules.MesPlanning
         DataTable Create(string siteCode, string voucherType, long? productionPlanLineId, string reason, string receiverName, string note, string actorCode);
         DataTable AddLine(long voucherId, string partNo, decimal? plannedQty, long? componentDemandLineId, string actorCode);
         DataTable ListNoTrackRequirements(string siteCode, DateTime? fromDate, DateTime? toDate);
+        /// <summary>Migration 451: cây yêu cầu thành phẩm → BTP NO_TRACK → linh kiện cần xuất từ PART.</summary>
+        DataTable ListNoTrackTree(string siteCode, DateTime? fromDate, DateTime? toDate);
         /// <summary>Các mã đã khai báo NO_TRACK còn hiệu lực (chính sách MES.FVN_ProductionPartTrackingPolicy), không phụ thuộc kế hoạch Firm.</summary>
         DataTable ListNoTrackPolicies(string siteCode);
         DataTable ListMakers();
@@ -119,6 +121,16 @@ WHERE v.SiteCode = @SiteCode AND ml.SupplierCode = @MakerCode;", cn))
         public DataTable ListNoTrackRequirements(string siteCode, DateTime? fromDate, DateTime? toDate)
         {
             return Table("MES.usp_FVN_WhVoucher_ListNoTrackRequirements", cmd =>
+            {
+                cmd.Parameters.Add("@SiteCode", SqlDbType.NVarChar, 30).Value = siteCode;
+                cmd.Parameters.Add("@FromDate", SqlDbType.Date).Value = fromDate.HasValue ? (object)fromDate.Value.Date : DBNull.Value;
+                cmd.Parameters.Add("@ToDate", SqlDbType.Date).Value = toDate.HasValue ? (object)toDate.Value.Date : DBNull.Value;
+            });
+        }
+
+        public DataTable ListNoTrackTree(string siteCode, DateTime? fromDate, DateTime? toDate)
+        {
+            return Table("MES.usp_FVN_WhVoucher_ListNoTrackTree", cmd =>
             {
                 cmd.Parameters.Add("@SiteCode", SqlDbType.NVarChar, 30).Value = siteCode;
                 cmd.Parameters.Add("@FromDate", SqlDbType.Date).Value = fromDate.HasValue ? (object)fromDate.Value.Date : DBNull.Value;

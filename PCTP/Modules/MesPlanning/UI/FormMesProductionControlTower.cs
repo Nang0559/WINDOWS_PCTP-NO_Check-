@@ -79,6 +79,9 @@ namespace PCTP.Modules.MesPlanning.UI
         private long _bomRequestId;
         private readonly IComponentRequestService _requests = MesComponentRequestComposition.Create();
         private readonly SimpleButton _bomRequestButton = new SimpleButton();
+        private readonly System.Windows.Forms.ToolTip _bomRequestTip = new System.Windows.Forms.ToolTip();
+        private string _bomRequestHint = string.Empty;
+        private bool _bomRequestTipShown;
         private readonly SimpleButton _bomBoardButton = new SimpleButton();
         private DataTable _bomTable;
 
@@ -379,6 +382,16 @@ namespace PCTP.Modules.MesPlanning.UI
             bomBar.Controls.Add(_bomFixButton);
             bomBar.Controls.Add(_bomBoardButton);
             bomBar.Controls.Add(_bomRequestButton);
+            // Nút bị khóa không nhận chuột (tooltip của nút không hiện), nên bắt chuột ở thanh chứa nó.
+            bomBar.MouseMove += (s, e) =>
+            {
+                bool over = !_bomRequestButton.Enabled && _bomRequestButton.Bounds.Contains(e.Location);
+                if (over == _bomRequestTipShown) return;
+                _bomRequestTipShown = over;
+                if (over) _bomRequestTip.Show(_bomRequestHint, bomBar, _bomRequestButton.Left, bomBar.Height, 15000);
+                else _bomRequestTip.Hide(bomBar);
+            };
+            bomBar.MouseLeave += (s, e) => { _bomRequestTipShown = false; _bomRequestTip.Hide(bomBar); };
             panel.Controls.Add(_bomGrid);
             panel.Controls.Add(bomBar);
             return panel;
@@ -552,6 +565,7 @@ namespace PCTP.Modules.MesPlanning.UI
                 // Chưa cài migration 183 hoặc không có quyền xem yêu cầu: bảng BOM vẫn hiển thị, chỉ thiếu cột yêu cầu.
             }
             table.Columns.Add("SupplyChannel", typeof(string));
+            table.Columns.Add("RequestBlocked", typeof(bool)); // cột ẩn, dùng để giải thích nút yêu cầu
             var noTrack = new System.Collections.Generic.Dictionary<long, DataRow>();
             try
             {
@@ -576,7 +590,10 @@ namespace PCTP.Modules.MesPlanning.UI
                 {
                     blocked = Convert.ToBoolean(nt["BlocksRequest"]);
                     r["SupplyChannel"] = NoTrackText(Convert.ToString(nt["Action"]));
+                    // Chỉ đổi chữ hiển thị: CSDL lưu MAKE/WIP, người dùng đọc là nguồn WIP.
+                    if (Convert.ToString(nt["Action"]) == "BTP_NO_TRACK" && table.Columns.Contains("SupplyMode")) r["SupplyMode"] = "WIP";
                 }
+                r["RequestBlocked"] = blocked;
                 r["ToRequestQty"] = buy && !blocked ? Math.Max(0m, outstanding - open) : 0m;
             }
             return table;
@@ -585,18 +602,42 @@ namespace PCTP.Modules.MesPlanning.UI
         private void UpdateBomRequestButton()
         {
             bool allowed = UserSession.Current != null && UserSession.Current.HasPermission("MES.COMPONENT_DEMAND", "CREATE");
-            decimal toRequest = 0m;
+            int ready = 0, noTrack = 0, wip = 0, requested = 0;
             if (_bomTable != null && _bomTable.Columns.Contains("ToRequestQty"))
-                foreach (DataRow r in _bomTable.Rows) toRequest += SafeDecimal(r["ToRequestQty"]);
-            _bomRequestButton.Enabled = allowed && toRequest > 0m;
+                foreach (DataRow r in _bomTable.Rows)
+                {
+                    if (SafeDecimal(r["ToRequestQty"]) > 0m) ready++;
+                    else if (SafeDecimal(r["OutstandingQty"]) <= 0m) continue;
+                    else if (r["RequestBlocked"] != DBNull.Value && Convert.ToBoolean(r["RequestBlocked"])) noTrack++;
+                    else if (_bomTable.Columns.Contains("SupplyMode") && Convert.ToString(r["SupplyMode"]) != "BUY") wip++;
+                    else requested++;
+                }
+            _bomRequestButton.Enabled = allowed && ready > 0;
+            _bomRequestHint = RequestButtonHint(allowed, _bomTable == null ? 0 : _bomTable.Rows.Count, ready, noTrack, wip, requested);
+            _bomRequestButton.ToolTip = _bomRequestHint;
+            _bomRequestTipShown = false;
+            if (_bomRequestButton.Parent != null) _bomRequestTip.Hide(_bomRequestButton.Parent);
             // Khóa thì vẽ màu xám mặc định (vẫn hiện đúng chỗ), mở thì màu xanh.
             _bomRequestButton.Appearance.Options.UseBackColor = _bomRequestButton.Enabled;
             _bomRequestButton.Appearance.Options.UseForeColor = _bomRequestButton.Enabled;
             bool hasBuyLine = false;
             if (_bomTable != null)
                 foreach (DataRow r in _bomTable.Rows)
-                    if (!_bomTable.Columns.Contains("SupplyMode") || Convert.ToString(r["SupplyMode"]) != "MAKE") { hasBuyLine = true; break; }
+                    if (!_bomTable.Columns.Contains("SupplyMode") || Convert.ToString(r["SupplyMode"]) == "BUY") { hasBuyLine = true; break; }
             _bomFixButton.Enabled = allowed && hasBuyLine && !_operationRunning;
+        }
+
+        private static string RequestButtonHint(bool allowed, int rows, int ready, int noTrack, int wip, int requested)
+        {
+            if (!allowed) return "Bạn chưa có quyền tạo yêu cầu linh kiện (MES.COMPONENT_DEMAND · CREATE).";
+            if (rows == 0) return "Chưa có nhu cầu linh kiện cho dòng đang chọn.";
+            var other = new System.Collections.Generic.List<string>();
+            if (noTrack > 0) other.Add(noTrack + " mã NO_TRACK: xử lý theo cột \"Cách cấp / việc cần làm\", không lập phiếu yêu cầu");
+            if (wip > 0) other.Add(wip + " mã nguồn WIP: chờ sản xuất bán thành phẩm");
+            if (requested > 0) other.Add(requested + " mã đã yêu cầu đủ: chờ kho cấp (xem DS PHIẾU YÊU CẦU)");
+            string rest = other.Count == 0 ? string.Empty : "\n- " + string.Join("\n- ", other);
+            if (ready > 0) return "Có " + ready + " mã cần yêu cầu kho PART." + (rest.Length == 0 ? string.Empty : "\nKhông đưa vào phiếu:" + rest);
+            return rest.Length == 0 ? "Không còn linh kiện thiếu." : "Không có mã nào cần lập phiếu yêu cầu:" + rest;
         }
 
         private static string ReclassifySkipReason(string action)
@@ -617,6 +658,13 @@ namespace PCTP.Modules.MesPlanning.UI
                 case "READY":
                 case "APPLIED": return "NO_TRACK: kho cấp ở Chứng từ kho linh kiện";
                 case "APPLY_NO_TRACK": return "NO_TRACK: chưa đồng bộ, bấm CẬP NHẬT PHÂN LOẠI";
+                case "BTP_NO_TRACK": return "NO_TRACK: BTP không theo dõi, kho cấp linh kiện con";
+                case "SKIPPED_VOUCHER": return "NO_TRACK: đã có chứng từ kho, không đổi";
+                case "SKIPPED_BOM_AMBIGUOUS": return "NO_TRACK: nhiều phương án BOM, cần kỹ thuật chọn";
+                case "SKIPPED_CHILD_BOM": return "NO_TRACK: BOM con lỗi (nhiều phương án / vòng lặp / thiếu mã IFS)";
+                case "SKIPPED_CHILD_IN_USE": return "NO_TRACK: linh kiện con đã có giao dịch hoặc khác nguồn cấp, không đổi";
+                case "SKIPPED_HAS_NO_BOM_ROWS": return "NO_TRACK: BOM không có dòng hiệu lực";
+                case "SKIPPED_LEGACY_DEMAND": return "NO_TRACK: nhu cầu cũ chưa có cây khai triển, không đổi";
                 case "SKIPPED_OPEN_REQUEST": return "NO_TRACK: còn phiếu yêu cầu chưa hủy";
                 case "SKIPPED_ISSUED": return "NO_TRACK: đã cấp một phần, không đổi";
                 case "SKIPPED_HAS_CHILDREN": return "NO_TRACK: có BOM con, không đổi";
