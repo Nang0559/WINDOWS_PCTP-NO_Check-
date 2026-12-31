@@ -27,6 +27,9 @@ namespace PCTP.Modules.MesPlanning.UI
         private readonly IWarehouseVoucherRepository _repo;
         private readonly string _site;
         private long _voucherId;
+        // Ngữ cảnh mở từ Control Tower: > 0 thì cây NO_TRACK chỉ hiện dòng kế hoạch này.
+        private long _contextPlanLineId;
+        private string _contextPlanNo = string.Empty;
         private string _voucherType;
         private string _voucherNo = string.Empty;
         private string _voucherStatus = "DRAFT";
@@ -58,6 +61,17 @@ namespace PCTP.Modules.MesPlanning.UI
         private string _lastKey;
 
         public long CurrentVoucherId { get { return _voucherId; } }
+
+        /// <summary>Lập chứng từ CẤP NO_TRACK mới cho đúng một dòng kế hoạch Firm (mở từ Control Tower).</summary>
+        public static FormLapChungTuKhoLinhKien ForNoTrackPlanLine(IWarehouseVoucherRepository repo, string siteCode,
+            long productionPlanLineId, string planNo)
+        {
+            if (productionPlanLineId <= 0) throw new ArgumentOutOfRangeException(nameof(productionPlanLineId));
+            var form = new FormLapChungTuKhoLinhKien(repo, siteCode, 0, WarehouseVoucherRules.NoTrackIssue);
+            form._contextPlanLineId = productionPlanLineId;
+            form._contextPlanNo = planNo ?? string.Empty;
+            return form;
+        }
 
         public FormLapChungTuKhoLinhKien(IWarehouseVoucherRepository repo, string siteCode, long voucherId, string presetType, DataRow header = null)
         {
@@ -395,6 +409,13 @@ namespace PCTP.Modules.MesPlanning.UI
             try
             {
                 DataTable data = _repo.ListNoTrackTree(_site, null, null);
+                if (_contextPlanLineId > 0)
+                {
+                    DataTable scoped = data.Clone();
+                    foreach (DataRow r in data.Rows)
+                        if (Lng(r, "ProductionPlanLineId") == _contextPlanLineId) scoped.ImportRow(r);
+                    data = scoped;
+                }
                 _linesGrid.DataSource = data;
                 SetTreeMode(true);
                 Captions(_linesView, NoTrackCaptions, "ProductionPlanLineId", "PlanNo", "ProductionDate", "ProductionLineCode",
@@ -405,11 +426,13 @@ namespace PCTP.Modules.MesPlanning.UI
                 _linesView.ExpandAllGroups();
                 LoadDeclaredNoTrack(data);
                 int pending = data.Rows.Cast<DataRow>().Where(IsSelectable).Select(r => Lng(r, "ComponentDemandLineId")).Distinct().Count();
-                if (data.Rows.Count == 0)
+                if (data.Rows.Count == 0 && _contextPlanLineId > 0)
+                    SetStatus("Kế hoạch " + _contextPlanNo + " không có linh kiện NO_TRACK nào kho cấp được lúc này. Nếu Control Tower ghi \"chưa đồng bộ\", bấm CẬP NHẬT PHÂN LOẠI ở đó trước.", true);
+                else if (data.Rows.Count == 0)
                     SetStatus("Không có linh kiện NO_TRACK nào còn phải cấp tại Site " + _site +
                         ": nhu cầu của dòng kế hoạch Firm chưa sinh, đã cấp đủ, hoặc mã chưa khai báo NO_TRACK (chính sách còn hiệu lực).", true);
                 else
-                    SetStatus("Có " + pending + " linh kiện khuyến nghị cấp. Đánh dấu dòng cần cấp (không đánh dấu = cả dòng kế hoạch đang chọn), nhập lý do rồi bấm TẠO CHỨNG TỪ CẤP NO_TRACK.", false);
+                    SetStatus((_contextPlanLineId > 0 ? "Kế hoạch " + _contextPlanNo + ": có " : "Có ") + pending + " linh kiện khuyến nghị cấp. Đánh dấu dòng cần cấp (không đánh dấu = cả dòng kế hoạch đang chọn), nhập lý do rồi bấm TẠO CHỨNG TỪ CẤP NO_TRACK.", false);
             }
             catch (Exception ex)
             {
@@ -457,6 +480,7 @@ namespace PCTP.Modules.MesPlanning.UI
                     n["Reason"] = Txt(p, "Reason"); n["PlanLineCount"] = plans.Count; n["OutstandingQty"] = outstanding;
                     n["Status"] = isBtp ? "BTP không theo dõi: cấp các linh kiện con trên cây"
                         : plans.Count > 0 ? "Có nhu cầu cần cấp"
+                        : _contextPlanLineId > 0 ? "Không cần cấp cho kế hoạch đang lọc"
                         : "Chưa có nhu cầu: kế hoạch Firm chưa sinh nhu cầu có mã này trong BOM, hoặc đã cấp đủ";
                     view.Rows.Add(n);
                 }
@@ -485,7 +509,8 @@ namespace PCTP.Modules.MesPlanning.UI
                 .Select(h => _linesView.GetDataRow(h)).Where(r => r != null && IsSelectable(r)).ToList();
             if (selected.Count == 0)
             {
-                long focusedPlan = Lng(_linesView.GetFocusedDataRow(), "ProductionPlanLineId");
+                // Đang lọc theo một kế hoạch thì đứng ở dòng nhóm vẫn lấy đúng kế hoạch đó.
+                long focusedPlan = _contextPlanLineId > 0 ? _contextPlanLineId : Lng(_linesView.GetFocusedDataRow(), "ProductionPlanLineId");
                 if (focusedPlan <= 0) throw new InvalidOperationException("Đánh dấu linh kiện hoặc chọn một dòng trên cây trước.");
                 selected = all.Rows.Cast<DataRow>().Where(r => Lng(r, "ProductionPlanLineId") == focusedPlan && IsSelectable(r)).ToList();
             }

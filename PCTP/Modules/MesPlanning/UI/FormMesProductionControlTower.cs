@@ -81,7 +81,9 @@ namespace PCTP.Modules.MesPlanning.UI
         private readonly SimpleButton _bomRequestButton = new SimpleButton();
         private readonly System.Windows.Forms.ToolTip _bomRequestTip = new System.Windows.Forms.ToolTip();
         private string _bomRequestHint = string.Empty;
-        private bool _bomRequestTipShown;
+        private Control _bomTipOwner; // nút bị khóa đang hiện tooltip
+        private readonly SimpleButton _bomNoTrackButton = new SimpleButton();
+        private string _bomNoTrackHint = string.Empty;
         private readonly SimpleButton _bomBoardButton = new SimpleButton();
         private DataTable _bomTable;
 
@@ -381,17 +383,26 @@ namespace PCTP.Modules.MesPlanning.UI
             bomBar.Controls.Add(_bomCaption);
             bomBar.Controls.Add(_bomFixButton);
             bomBar.Controls.Add(_bomBoardButton);
+            _bomNoTrackButton.Text = "CẤP NO_TRACK";
+            _bomNoTrackButton.Dock = DockStyle.Right;
+            _bomNoTrackButton.Width = 140;
+            _bomNoTrackButton.Visible = false;
+            _bomNoTrackButton.Click += (s, e) => OpenNoTrackVoucher();
+            // Dock = Right: control thêm sau nằm ngoài cùng bên phải, nên thứ tự này đặt nút ngay trái YÊU CẦU LINH KIỆN.
+            bomBar.Controls.Add(_bomNoTrackButton);
             bomBar.Controls.Add(_bomRequestButton);
             // Nút bị khóa không nhận chuột (tooltip của nút không hiện), nên bắt chuột ở thanh chứa nó.
             bomBar.MouseMove += (s, e) =>
             {
-                bool over = !_bomRequestButton.Enabled && _bomRequestButton.Bounds.Contains(e.Location);
-                if (over == _bomRequestTipShown) return;
-                _bomRequestTipShown = over;
-                if (over) _bomRequestTip.Show(_bomRequestHint, bomBar, _bomRequestButton.Left, bomBar.Height, 15000);
-                else _bomRequestTip.Hide(bomBar);
+                Control over = !_bomRequestButton.Enabled && _bomRequestButton.Bounds.Contains(e.Location) ? _bomRequestButton
+                    : _bomNoTrackButton.Visible && !_bomNoTrackButton.Enabled && _bomNoTrackButton.Bounds.Contains(e.Location) ? _bomNoTrackButton
+                    : (Control)null;
+                if (over == _bomTipOwner) return;
+                _bomTipOwner = over;
+                if (over == null) _bomRequestTip.Hide(bomBar);
+                else _bomRequestTip.Show(over == _bomRequestButton ? _bomRequestHint : _bomNoTrackHint, bomBar, over.Left, bomBar.Height, 15000);
             };
-            bomBar.MouseLeave += (s, e) => { _bomRequestTipShown = false; _bomRequestTip.Hide(bomBar); };
+            bomBar.MouseLeave += (s, e) => { _bomTipOwner = null; _bomRequestTip.Hide(bomBar); };
             panel.Controls.Add(_bomGrid);
             panel.Controls.Add(bomBar);
             return panel;
@@ -615,7 +626,9 @@ namespace PCTP.Modules.MesPlanning.UI
             _bomRequestButton.Enabled = allowed && ready > 0;
             _bomRequestHint = RequestButtonHint(allowed, _bomTable == null ? 0 : _bomTable.Rows.Count, ready, noTrack, wip, requested);
             _bomRequestButton.ToolTip = _bomRequestHint;
-            _bomRequestTipShown = false;
+            _bomTipOwner = null;
+            UpdateNoTrackButton(noTrack);
+            _bomCaption.ToolTip = _bomCaption.Text; // cửa sổ hẹp thì chữ bị cắt, rê chuột để đọc đủ
             if (_bomRequestButton.Parent != null) _bomRequestTip.Hide(_bomRequestButton.Parent);
             // Khóa thì vẽ màu xám mặc định (vẫn hiện đúng chỗ), mở thì màu xanh.
             _bomRequestButton.Appearance.Options.UseBackColor = _bomRequestButton.Enabled;
@@ -625,6 +638,50 @@ namespace PCTP.Modules.MesPlanning.UI
                 foreach (DataRow r in _bomTable.Rows)
                     if (!_bomTable.Columns.Contains("SupplyMode") || Convert.ToString(r["SupplyMode"]) == "BUY") { hasBuyLine = true; break; }
             _bomFixButton.Enabled = allowed && hasBuyLine && !_operationRunning;
+        }
+
+        /// <summary>Quyền cần để mở form lập chứng từ (VIEW) và tạo được chứng từ (CONFIRM). Rỗng = đủ quyền.</summary>
+        private static string NoTrackVoucherDenial()
+        {
+            var user = UserSession.Current;
+            var missing = new System.Collections.Generic.List<string>();
+            if (user == null || !user.HasPermission("MES.COMPONENT_DEMAND", "VIEW")) missing.Add("MES.COMPONENT_DEMAND · VIEW");
+            if (user == null || !user.HasPermission("MES.COMPONENT_ISSUE", "CONFIRM")) missing.Add("MES.COMPONENT_ISSUE · CONFIRM");
+            return missing.Count == 0 ? string.Empty
+                : "Bạn chưa có quyền lập chứng từ kho linh kiện (" + string.Join(", ", missing) + "). Nhờ kho PART thực hiện.";
+        }
+
+        private void UpdateNoTrackButton(int noTrackLines)
+        {
+            string denial = NoTrackVoucherDenial();
+            _bomNoTrackButton.Visible = noTrackLines > 0;
+            _bomNoTrackButton.Enabled = noTrackLines > 0 && denial.Length == 0;
+            _bomNoTrackHint = denial.Length > 0 ? denial
+                : "Lập chứng từ kho CẤP NO_TRACK cho kế hoạch đang chọn (" + noTrackLines + " mã NO_TRACK còn thiếu).";
+            _bomNoTrackButton.ToolTip = _bomNoTrackHint;
+        }
+
+        private void OpenNoTrackVoucher()
+        {
+            var row = _taskGrid.View.GetFocusedDataRow();
+            if (row == null || !_data.Columns.Contains("ProductionPlanLineId") || row["ProductionPlanLineId"] == DBNull.Value) return;
+            long lineId = Convert.ToInt64(row["ProductionPlanLineId"]);
+            // Panel BOM phải đúng là của dòng đang chọn (tránh mở nhầm kế hoạch khi đang tải).
+            if (lineId != _bomLoadedLineId) return;
+            try
+            {
+                string denial = NoTrackVoucherDenial();
+                if (denial.Length > 0) throw new InvalidOperationException(denial);
+                using (var form = PCTP.Modules.MesPlanning.UI.FormLapChungTuKhoLinhKien.ForNoTrackPlanLine(
+                    new PCTP.Modules.MesPlanning.WarehouseVoucherRepository(), _filters.SiteCode, lineId, Convert.ToString(row["PlanNo"])))
+                    form.ShowDialog(this);
+                LoadBomForFocusedRow(true, true);
+                LoadFlow();
+            }
+            catch (Exception ex)
+            {
+                XtraMessageBox.Show(this, ex.GetBaseException().Message, "Cấp NO_TRACK", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
         }
 
         private static string RequestButtonHint(bool allowed, int rows, int ready, int noTrack, int wip, int requested)
