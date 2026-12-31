@@ -118,6 +118,10 @@ namespace PCTP.Modules.MesPlanning.UI
         private readonly LabelControl _printBlocked = new LabelControl();
         private Cmd _cmdPrintLabels;
         private string _labelKey = string.Empty;
+        private string _labelReadError;
+        /// <summary>Nút đang tắt không nhận chuột nên phải hiện tooltip từ panel cha.</summary>
+        private readonly System.Windows.Forms.ToolTip _blockedTip = new System.Windows.Forms.ToolTip();
+        private bool _blockedTipShown;
         private string _appliedLabelCode;
         private bool _labelsFromDb;
         private readonly List<Cmd> _opCmds = new List<Cmd>();
@@ -923,6 +927,17 @@ namespace PCTP.Modules.MesPlanning.UI
             _printBlocked.Margin = new Padding(6, 9, 0, 0);
             _printBlocked.Appearance.ForeColor = Color.Firebrick;
             cTop.Controls.Add(_printBlocked);
+            cTop.MouseMove += (s, e) =>
+            {
+                Control button = _cmdPrintLabels.Button;
+                bool over = !button.Enabled && button.Bounds.Contains(e.Location);
+                if (over == _blockedTipShown) return;
+                _blockedTipShown = over;
+                if (over) _blockedTip.Show(_cmdPrintLabels.Button.ToolTip, cTop, e.X, e.Y + 20, 5000);
+                else _blockedTip.Hide(cTop);
+            };
+            cTop.MouseLeave += (s, e) => { _blockedTipShown = false; _blockedTip.Hide(cTop); };
+            Disposed += (s, e) => _blockedTip.Dispose();
             _labels.Dock = DockStyle.Fill;
             _labels.MainView = _labelView;
             _labels.ViewCollection.Add(_labelView);
@@ -1535,6 +1550,7 @@ namespace PCTP.Modules.MesPlanning.UI
                 _labelView.Columns.Clear();
             }
             _labelsFromDb = false;
+            _labelReadError = null;
             if (selected)
             {
                 try
@@ -1547,7 +1563,7 @@ namespace PCTP.Modules.MesPlanning.UI
                         _labelsFromDb = true;
                     }
                 }
-                catch (System.Data.SqlClient.SqlException) { /* giữ danh sách từ Cấp tem / In tem */ }
+                catch (System.Data.SqlClient.SqlException ex) { _labelReadError = ex.Message; /* giữ danh sách từ Cấp tem / In tem */ }
             }
             RenderLabelStrip();
             ApplyPrintState();
@@ -1566,7 +1582,7 @@ namespace PCTP.Modules.MesPlanning.UI
             if (table == null && !_labelsFromDb)
             {
                 _labelStrip.Text = _labelKey.Length == 0 ? "Chọn công đoạn để xem trạng thái tem."
-                    : "Chưa đọc được số liệu tem. Bấm 1. CHUẨN BỊ / CẤP TEM để hiện danh sách.";
+                    : "Chưa đọc được số liệu tem. " + (_labelReadError ?? "Bấm 1. CHUẨN BỊ / CẤP TEM để hiện danh sách.");
                 return;
             }
             var states = table == null || !table.Columns.Contains("Status") ? new List<string>()
@@ -2554,7 +2570,11 @@ namespace PCTP.Modules.MesPlanning.UI
         {
             Run(() =>
             {
-                var result = _service.ApplyLabel(_labelScan.Text, _operationNo.Text, Environment.UserName);
+                string scanned = _labelScan.Text.Trim();
+                if (scanned.StartsWith("FVN|", StringComparison.OrdinalIgnoreCase) ||
+                    scanned.StartsWith("FVN3", StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidOperationException("Đây là tem thùng/linh kiện (FVN), không phải tem công đoạn đầu ra.");
+                var result = _service.ApplyLabel(scanned, _operationNo.Text, Environment.UserName);
                 string code = Convert.ToString(result.Rows[0]["LabelCode"]);
                 _labelScan.Text = string.Empty;
                 _appliedLabelCode = code;

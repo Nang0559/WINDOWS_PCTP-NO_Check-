@@ -140,6 +140,29 @@ namespace PCTP.Modules.MesPlanning.UI
         }
 
         /// <summary>
+        /// In gộp nhiều tem: tem đã có yêu cầu REQUESTED in chung một lượt, tem còn lại (lần trước hủy/lỗi) tạo yêu cầu mới.
+        /// </summary>
+        public static bool PrintCartonBatch(IWin32Window owner, DataTable labels, string title)
+        {
+            if (labels == null || labels.Rows.Count == 0) return false;
+            DataTable pending = labels.Clone(), others = labels.Clone();
+            var printIds = new List<long>();
+            foreach (DataRow label in labels.Rows)
+            {
+                string qr = Txt(label, "QrPayload");
+                DataRow request = HandlingUnitLabelService.LabelPrintHistory(qr).Rows.Cast<DataRow>().FirstOrDefault(row =>
+                    string.Equals(Txt(row, "PrintStatus"), "REQUESTED", StringComparison.OrdinalIgnoreCase) &&
+                    string.Equals(Txt(row, "QrPayloadSnapshot"), qr, StringComparison.Ordinal));
+                if (request == null) { others.ImportRow(label); continue; }
+                pending.ImportRow(label);
+                printIds.Add(Convert.ToInt64(request["LabelPrintId"], CultureInfo.InvariantCulture));
+            }
+            bool done = pending.Rows.Count == 0 || PrintPendingCartons(owner, pending, printIds, title);
+            if (others.Rows.Count > 0) done &= PrintHandlingUnitLabels(owner, others, title);
+            return done;
+        }
+
+        /// <summary>
         /// Giai đoạn 4: in các tem ORIGINAL đang chờ của chứng từ HU DRAFT rồi ghi sổ. Không in xong (hoặc người dùng hủy)
         /// thì hủy chứng từ (HU đầu ra VOID, thùng nguồn giữ nguyên) và trả false. Tem đã PRINTED ở lần thử trước không in lại.
         /// </summary>

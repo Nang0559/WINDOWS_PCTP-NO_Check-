@@ -1,7 +1,9 @@
 using System;
+using System.Collections.Generic;
 using System.Data;
 using System.Data.SqlClient;
 using System.Globalization;
+using System.Linq;
 using System.Windows.Forms;
 using DevExpress.XtraEditors;
 using DevExpress.XtraGrid;
@@ -22,16 +24,20 @@ namespace PCTP.Modules.MesPlanning.UI
         private const string Title = "Tem lẻ linh kiện";
 
         /// <summary>Gọi sau khi tiêu hao ĐÃ ghi sổ. Lỗi ở đây không được làm người dùng tưởng tiêu hao thất bại.</summary>
-        public static void AfterConsume(IWin32Window owner, DataTable consumeResult, long productionLotId)
+        public static void AfterConsume(IWin32Window owner, IEnumerable<DataTable> consumeResults, long productionLotId)
         {
             try
             {
-                if (consumeResult == null || consumeResult.Rows.Count == 0 ||
-                    !consumeResult.Columns.Contains("HandlingUnitId") || !consumeResult.Columns.Contains("WipRemainingQty"))
-                    return;
-                DataRow row = consumeResult.Rows[0];
-                if (Convert.ToDecimal(row["WipRemainingQty"], CultureInfo.InvariantCulture) <= 0m) return; // dùng hết: không sinh tem
-                EnsureAndPrint(owner, Convert.ToInt64(row["HandlingUnitId"], CultureInfo.InvariantCulture), productionLotId);
+                var ids = new List<long>();
+                foreach (DataTable result in consumeResults)
+                {
+                    if (result == null || result.Rows.Count == 0 ||
+                        !result.Columns.Contains("HandlingUnitId") || !result.Columns.Contains("WipRemainingQty")) continue;
+                    DataRow row = result.Rows[0];
+                    if (Convert.ToDecimal(row["WipRemainingQty"], CultureInfo.InvariantCulture) <= 0m) continue; // dùng hết: không sinh tem
+                    ids.Add(Convert.ToInt64(row["HandlingUnitId"], CultureInfo.InvariantCulture));
+                }
+                EnsureAndPrint(owner, ids.Distinct().ToList(), productionLotId);
             }
             catch (Exception ex)
             {
@@ -42,12 +48,40 @@ namespace PCTP.Modules.MesPlanning.UI
             }
         }
 
-        /// <summary>Sinh tem lẻ nếu cần rồi in. Gọi lại nhiều lần: in yêu cầu đang chờ hoặc in lại (hỏi lý do).</summary>
-        public static void EnsureAndPrint(IWin32Window owner, long handlingUnitId, long productionLotId)
+        public static void AfterConsume(IWin32Window owner, DataTable consumeResult, long productionLotId)
+        {
+            AfterConsume(owner, new[] { consumeResult }, productionLotId);
+        }
+
+        /// <summary>Sinh tem lẻ cho từng thùng rồi in gộp một lượt. Thùng lỗi không chặn các thùng còn lại.</summary>
+        public static void EnsureAndPrint(IWin32Window owner, IList<long> handlingUnitIds, long productionLotId)
+        {
+            DataTable batch = null;
+            var errors = new List<string>();
+            foreach (long id in handlingUnitIds)
+            {
+                try
+                {
+                    DataTable one = Ensure(id, productionLotId);
+                    if (one == null) continue;
+                    if (batch == null) batch = one.Clone();
+                    foreach (DataRow row in one.Rows) batch.ImportRow(row);
+                }
+                catch (Exception ex) { errors.Add("HU " + id + ": " + ex.Message); }
+            }
+            if (batch != null && !ComponentTemLabelPrinter.PrintCartonBatch(owner, batch, Title))
+                errors.Add("Tem lẻ chưa in xong. Dùng nút TEM LẺ / IN LẠI trước khi cất thùng.");
+            if (errors.Count > 0)
+                XtraMessageBox.Show(owner, string.Join(Environment.NewLine, errors.ToArray()), Title,
+                    MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
+
+        /// <summary>Dán lại tem (447) nếu cần và trả dữ liệu tem để in; null nếu thùng không cần tem lẻ.</summary>
+        private static DataTable Ensure(long handlingUnitId, long productionLotId)
         {
             DataTable plan = Query("MES.usp_FVN_HandlingUnit_Relabel_Plan", cmd =>
                 cmd.Parameters.Add("@HandlingUnitId", SqlDbType.BigInt).Value = handlingUnitId);
-            if (plan.Rows.Count != 1 || !Convert.ToBoolean(plan.Rows[0]["Needed"])) return;
+            if (plan.Rows.Count != 1 || !Convert.ToBoolean(plan.Rows[0]["Needed"])) return null;
             DataRow p = plan.Rows[0];
             string site = Convert.ToString(p["SiteCode"]);
             string qr = Convert.ToString(p["CurrentQr"]);
@@ -62,7 +96,8 @@ namespace PCTP.Modules.MesPlanning.UI
                     Convert.ToString(p["CurrentLabelId"]) + ":" + remaining.ToString("0.######", CultureInfo.InvariantCulture);
                 FvnIssuedLabel label = FvnLabelIssuer.Issue(new SqlLabelIdAllocator(), site,
                     FvnLabelCodec.CategoryComponent, FvnLabelCodec.TypeCarton, Convert.ToString(p["PartNo"]),
-                    new[] { new FvnLabelContent(lotNo, remaining, uom) }, key, actor);
+                    new[] { new FvnLabelContent(lotNo, remaining, uom) }, key, actor,
+                    preferCompact: true); // tem lẻ ra FVN3C| (không dùng tham chiếu vì SQL đối chiếu nội dung QR)
 
                 Query("MES.usp_FVN_HandlingUnit_Relabel_Apply", cmd =>
                 {
@@ -88,9 +123,7 @@ namespace PCTP.Modules.MesPlanning.UI
                 new ComponentDemandRepository().GetHandlingUnitLabels(site, qr));
             if (labels == null || labels.Rows.Count != 1)
                 throw new InvalidOperationException("Không đọc được dữ liệu tem lẻ của thùng.");
-            if (!ComponentTemLabelPrinter.PrintCartons(owner, labels, Title))
-                XtraMessageBox.Show(owner, "Tem cũ đã vô hiệu nhưng tem lẻ chưa in xong. Dùng nút TEM LẺ / IN LẠI trước khi cất thùng.",
-                    Title, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            return labels;
         }
 
         /// <summary>Danh sách thùng dùng dở của LOT: chọn để in / in lại mà không cần quét tem.</summary>
@@ -119,7 +152,26 @@ namespace PCTP.Modules.MesPlanning.UI
                     {
                         DataRow row = view.GetFocusedDataRow();
                         if (row == null) return;
-                        EnsureAndPrint(form, Convert.ToInt64(row["HandlingUnitId"]), productionLotId);
+                        EnsureAndPrint(form, new[] { Convert.ToInt64(row["HandlingUnitId"]) }, productionLotId);
+                        reload();
+                    }
+                    catch (Exception ex)
+                    {
+                        XtraMessageBox.Show(form, ex.Message, Title, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    }
+                };
+                var printAll = new SimpleButton { Text = "IN TẤT CẢ TEM CHỜ IN", Dock = DockStyle.Bottom, Height = 36 };
+                printAll.Click += (s, e) =>
+                {
+                    try
+                    {
+                        var table = grid.DataSource as DataTable;
+                        if (table == null) return;
+                        List<long> ids = table.Rows.Cast<DataRow>()
+                            .Where(x => !string.Equals(Convert.ToString(x["LabelState"]), "PRINTED", StringComparison.OrdinalIgnoreCase))
+                            .Select(x => Convert.ToInt64(x["HandlingUnitId"])).ToList();
+                        if (ids.Count == 0) { XtraMessageBox.Show(form, "Không còn tem lẻ chờ in.", Title); return; }
+                        EnsureAndPrint(form, ids, productionLotId);
                         reload();
                     }
                     catch (Exception ex)
@@ -129,6 +181,7 @@ namespace PCTP.Modules.MesPlanning.UI
                 };
                 form.Controls.Add(grid);
                 form.Controls.Add(print);
+                form.Controls.Add(printAll);
                 form.Shown += (s, e) =>
                 {
                     try { reload(); }

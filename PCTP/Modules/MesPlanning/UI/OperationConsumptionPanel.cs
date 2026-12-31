@@ -15,6 +15,7 @@ using DevExpress.XtraGrid;
 using DevExpress.XtraGrid.Views.Grid;
 using DevExpress.XtraTab;
 using PCTP.Security;
+using PCTP.Shared.Labels;
 using PCTP.Shared.MesControls;
 
 namespace PCTP.Modules.MesPlanning.UI
@@ -39,6 +40,8 @@ namespace PCTP.Modules.MesPlanning.UI
         internal long MaterialId;
         internal decimal AvailableQty;
         internal decimal PostedRemainQty;
+        /// <summary>Người dùng đã tự sửa SL đã dùng: không tự chia lại theo demand.</summary>
+        internal bool Manual;
     }
 
     /// <summary>Hỏi xác nhận khi dùng phần dư thùng của lệnh khác; SQL vẫn là nơi chặn cuối cùng.</summary>
@@ -119,7 +122,9 @@ namespace PCTP.Modules.MesPlanning.UI
                 var row = _detail.GetRow(e.RowHandle) as ScannedCarton;
                 if (row == null) return;
                 row.Key = Guid.NewGuid().ToString("N");
-                _detail.RefreshRow(e.RowHandle);
+                if (e.Column.FieldName == "UsedQty") row.Manual = true;
+                Reallocate();
+                _detail.RefreshData();
             };
 
             _qr.KeyDown += (s, e) =>
@@ -293,6 +298,7 @@ namespace PCTP.Modules.MesPlanning.UI
 
         private void BindDetail()
         {
+            Reallocate();
             var rows = new BindingList<ScannedCarton>(Pending().ToList());
             foreach (DataRow r in ProductionConsoleRepository.ListLotConsumedCartons(_lotId).Rows)
                 rows.Add(new ScannedCarton
@@ -339,6 +345,7 @@ namespace PCTP.Modules.MesPlanning.UI
             if (!_consume.Enabled || _busy) return;
             var errors = new List<string>();
             int added = 0;
+            int oldFormat = 0;
             foreach (string raw in (text ?? string.Empty).Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
             {
                 string qr = raw.Trim();
@@ -347,7 +354,11 @@ namespace PCTP.Modules.MesPlanning.UI
                 {
                     if (!WarehouseVoucherRules.IsHandlingUnitQr(qr))
                         throw new InvalidOperationException("Không phải QR thùng linh kiện.");
+                    // FVN| (JSON) là chuẩn cũ: chỉ nhận khi còn đúng là QR hiện hành của một thùng trong CSDL.
+                    bool isOldFormat = qr.StartsWith(FvnLabelCodec.Prefix, StringComparison.OrdinalIgnoreCase);
                     DataTable found = ProductionConsoleRepository.ResolveCartonForConsume(qr, _lotId);
+                    if (found.Rows.Count == 0 && isOldFormat)
+                        throw new InvalidOperationException("Tem cũ FVN| không còn hiệu lực. Quét tem FVN3C| đang dán trên thùng.");
                     if (found.Rows.Count == 0)
                         throw new InvalidOperationException("Không tìm thấy thùng (sai Site, hoặc tem cũ đã được thay bằng tem lẻ).");
                     if (found.Rows.Count > 1)
@@ -361,7 +372,7 @@ namespace PCTP.Modules.MesPlanning.UI
                     string part = Convert.ToString(hu["PartNo"]);
                     var lines = ((DataTable)_grid.DataSource).Rows.Cast<DataRow>()
                         .Where(x => string.Equals(Convert.ToString(x["ComponentPartNo"]), part, StringComparison.OrdinalIgnoreCase))
-                        .OrderByDescending(x => Convert.ToDecimal(x["RequiredQty"]) > Convert.ToDecimal(x["OrderConsumedQty"]))
+                        .OrderByDescending(x => OpenDemand(x) - PendingUsed(Convert.ToInt64(x["ProductionOrderMaterialId"])) > 0m)
                         .ToList();
                     if (lines.Count == 0) throw new InvalidOperationException(part + " không thuộc linh kiện của công đoạn này.");
                     Pending().Add(new ScannedCarton
@@ -376,10 +387,12 @@ namespace PCTP.Modules.MesPlanning.UI
                         ContainerCode = Convert.ToString(hu["ContainerCode"]),
                         LabelQty = Convert.ToDecimal(hu["LabelQty"]),
                         AvailableQty = available,
-                        UsedQty = available,
+                        UsedQty = 0m, // Reallocate() trong BindDetail tính theo demand còn lại của lệnh
                         SlotId = hu["SlotId"] == DBNull.Value ? (int?)null : Convert.ToInt32(hu["SlotId"])
                     });
+                    Reallocate();
                     added++;
+                    if (isOldFormat) oldFormat++;
                 }
                 catch (Exception ex)
                 {
@@ -393,8 +406,55 @@ namespace PCTP.Modules.MesPlanning.UI
             }
             catch (Exception ex) { errors.Add(ex.Message); }
             if (errors.Count > 0) Say(string.Join(Environment.NewLine, errors.ToArray()), true);
+            else if (oldFormat > 0) Say("Đã nhận " + added + " tem, CHƯA ghi sổ. CẢNH BÁO: " + oldFormat +
+                " tem chuẩn cũ FVN| (dùng dở sẽ được thay bằng tem lẻ FVN3C|).", true);
             else Say("Đã nhận " + added + " tem, CHƯA ghi sổ.", false);
             _qr.Focus();
+        }
+
+        private static decimal OpenDemand(DataRow line)
+        {
+            return Math.Max(0m, Math.Round(Convert.ToDecimal(line["RequiredQty"]) - Convert.ToDecimal(line["OrderConsumedQty"]), 6));
+        }
+
+        private decimal PendingUsed(long materialId)
+        {
+            return Pending().Where(x => x.MaterialId == materialId).Sum(x => x.UsedQty);
+        }
+
+        /// <summary>
+        /// Chia demand còn lại của lệnh cho các tem chờ ghi theo thứ tự quét: mỗi thùng chỉ lấy phần còn thiếu,
+        /// phần thừa thành tem lẻ. Tem đã sửa tay hoặc chưa rõ kết quả giữ nguyên và được trừ trước.
+        /// </summary>
+        private void Reallocate()
+        {
+            var table = _grid.DataSource as DataTable;
+            if (table == null) return;
+            foreach (DataRow line in table.Rows)
+            {
+                long materialId = Convert.ToInt64(line["ProductionOrderMaterialId"]);
+                List<ScannedCarton> rows = Pending().Where(x => x.MaterialId == materialId).ToList();
+                decimal open = OpenDemand(line) - rows.Where(x => x.Manual || x.Locked).Sum(x => x.UsedQty);
+                foreach (ScannedCarton row in rows)
+                {
+                    if (row.Locked) continue;
+                    if (!row.Manual)
+                    {
+                        row.UsedQty = Math.Max(0m, Math.Min(row.AvailableQty, open));
+                        open -= row.UsedQty;
+                    }
+                    row.Status = PendingStatus(row, row.Manual && open < 0m);
+                }
+            }
+        }
+
+        private static string PendingStatus(ScannedCarton row, bool overDemand)
+        {
+            if (row.UsedQty <= 0m) return "Đủ demand - giữ nguyên thùng, trả về";
+            string text = row.UsedQty < row.AvailableQty
+                ? "Chờ ghi - sẽ in tem lẻ " + row.RemainQty.ToString("#,##0.###", CultureInfo.CurrentCulture)
+                : "Chờ ghi - dùng hết";
+            return overDemand ? text + " (VƯỢT demand)" : text;
         }
 
         private void Consume()
@@ -404,7 +464,22 @@ namespace PCTP.Modules.MesPlanning.UI
             _detail.UpdateCurrentRow();
             List<ScannedCarton> pending = Pending();
             if (pending.Count == 0) { Say("Chưa có tem chờ ghi.", true); return; }
-            ScannedCarton bad = pending.FirstOrDefault(x => x.SlotId == null || x.UsedQty <= 0m || x.UsedQty > x.AvailableQty);
+            // Đọc lại demand: máy khác có thể vừa ghi. Số tự chia thay đổi thì dừng cho người dùng xem lại.
+            string before = string.Join("|", pending.Select(x => x.UsedQty.ToString(CultureInfo.InvariantCulture)).ToArray());
+            try { Reload(); }
+            catch (Exception ex) { Say("Không đọc lại được demand: " + ex.Message, true); return; }
+            if (before != string.Join("|", pending.Select(x => x.UsedQty.ToString(CultureInfo.InvariantCulture)).ToArray()))
+            {
+                Say("Demand của lệnh đã thay đổi, SL đã dùng được tính lại. Kiểm tra rồi bấm GHI TIÊU HAO lần nữa.", true);
+                return;
+            }
+            if (pending.All(x => x.UsedQty == 0m))
+            {
+                Say("Lệnh đã đủ demand, không có gì cần ghi. Trả các thùng về, tem hiện tại vẫn dùng được.", true);
+                return;
+            }
+            ScannedCarton bad = pending.FirstOrDefault(x => x.UsedQty < 0m || x.UsedQty > x.AvailableQty ||
+                (x.UsedQty > 0m && x.SlotId == null));
             if (bad != null)
             {
                 Say(bad.ContainerCode + ": chọn Slot và nhập SL đã dùng lớn hơn 0, không quá " + bad.AvailableQty.ToString("#,##0.###") + ".", true);
@@ -419,7 +494,7 @@ namespace PCTP.Modules.MesPlanning.UI
             int done = 0;
             try
             {
-                foreach (ScannedCarton row in pending.ToList())
+                foreach (ScannedCarton row in pending.Where(x => x.UsedQty > 0m).ToList())
                 {
                     bool sent = false;
                     try
@@ -442,12 +517,15 @@ namespace PCTP.Modules.MesPlanning.UI
                             ex is ArgumentException || ex is UnauthorizedAccessException;
                         row.Locked = !rejected;
                         row.Status = rejected ? "Bị từ chối" : "CHƯA RÕ - bấm ghi lại";
-                        errors.Add(row.ContainerCode + ": " + ex.Message);
+                        errors.Add(row.ContainerCode + ": " + ex.Message +
+                            (sql != null && sql.Number == 60061 && ex.Message.Contains("tách HU")
+                                ? " (CSDL chưa áp migration 455.)" : string.Empty));
                     }
                 }
                 // Ghi xong hết mới in: tem lẻ (447) giữ nguyên HU/LotNo, cấp LabelId mới, khóa QR cũ.
-                foreach (DataTable result in partials)
-                    ComponentRemnantLabel.AfterConsume(this, result, lotId);
+                // Gom mọi thùng còn dư vào một lượt in.
+                ComponentRemnantLabel.AfterConsume(this, partials, lotId);
+                if (errors.Count == 0) pending.RemoveAll(x => x.UsedQty == 0m);
                 Reload();
                 var handler = Consumed;
                 if (done > 0 && handler != null) handler(this, EventArgs.Empty);
@@ -458,7 +536,8 @@ namespace PCTP.Modules.MesPlanning.UI
                 _busy = false;
                 ApplyEnabled();
             }
-            Say("Đã ghi nhận " + done + " tem.", false);
+            Say("Đã ghi nhận " + done + " tem." + (errors.Count > 0 ? " " + errors.Count + " lỗi." : string.Empty),
+                errors.Count > 0);
             if (errors.Count > 0)
                 XtraMessageBox.Show(this, string.Join(Environment.NewLine, errors.ToArray()), "Tiêu hao linh kiện",
                     MessageBoxButtons.OK, MessageBoxIcon.Warning);

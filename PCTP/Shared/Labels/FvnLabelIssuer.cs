@@ -32,7 +32,7 @@ namespace PCTP.Shared.Labels
             ILabelIdAllocator allocator, string site, string labelCategory, string labelType, string partNo,
             IEnumerable<FvnLabelContent> sourceLines, string idempotencyKey, string actorCode,
             string packageSpecCode = null, string packageSpecVersion = null, DateTime? issuedAtUtc = null,
-            bool shortQr = false)
+            bool shortQr = false, bool preferCompact = false)
         {
             if (allocator == null) throw new ArgumentNullException("allocator");
             if (string.IsNullOrWhiteSpace(idempotencyKey)) throw new ArgumentException("Thiếu khóa idempotency.", "idempotencyKey");
@@ -70,7 +70,7 @@ namespace PCTP.Shared.Labels
             else if (labelType == FvnLabelCodec.TypeCarton)
             {
                 // Thành phẩm/WIP một LOT: QR gọn FVN3CF|/FVN3CW|. Nhiều LOT giữ JSON (Encode tự bỏ qua compact).
-                snapshot.PreferCompactComponent = labelCategory != FvnLabelCodec.CategoryComponent;
+                snapshot.PreferCompactComponent = preferCompact || labelCategory != FvnLabelCodec.CategoryComponent;
                 // Đã qua TryValidate, nên Encode chỉ còn có thể lỗi vì QR vượt MaxQrLength.
                 try { FvnLabelCodec.Encode(snapshot); }
                 catch (ArgumentException) { snapshot.UseReference = true; }
