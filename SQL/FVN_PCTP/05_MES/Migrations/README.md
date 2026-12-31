@@ -1814,3 +1814,7 @@ The original package contained duplicate numeric prefixes 335, 412 and 413. The 
 - **413B — Handling Unit label LOT-chain decimal rendering.** Renamed from the second 413 file. Apply after 378 and verify the `MES.vw_FVN_HandlingUnitLabel` definition before/after. Rollback: `Rollback/413B_ROLLBACK.sql`.
 
 For a database that previously recorded only an ambiguous unsuffixed value (`335`, `412` or `413`), do not infer which historical file ran from the ledger alone. Review the actual object definitions on a restored clone, then apply only the corresponding suffixed migration when its effects are not already present. The suffixed identifiers are canonical; production deployment remains gated on clone preflight and object verification.
+
+## 448 - Console linh kiện NG
+
+Chạy sau 193, 300, 377, **cùng lúc** với bản ứng dụng mới (`ScrapConsumed` thêm `@IdempotencyKey`). Tự sinh mã phiếu, 4 thủ tục lookup, guard double-submit/giao bù. Rollback: `Rollback/448_ROLLBACK.sql`. Chưa chạy trên SQL Server.

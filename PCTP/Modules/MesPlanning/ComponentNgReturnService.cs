@@ -23,7 +23,13 @@ namespace PCTP.Modules.MesPlanning
         /// <summary>NG còn ở WIP → quarantine tại PART. Quyền riêng MES.COMPONENT_NG_RECEIVE.</summary>
         DataTable ReceiveWip(string siteCode, long ngReturnId, string handlingUnitQr, decimal quantity, int fromSlotId, int quarantineSlotId, string idempotencyKey);
         /// <summary>NG đã tiêu hao vào sản phẩm: scrap có truy vết genealogy, không trả về PART.</summary>
-        DataTable ScrapConsumed(string siteCode, long ngReturnId, long consumeEventId, decimal quantity, string reason);
+        DataTable ScrapConsumed(string siteCode, long ngReturnId, long consumeEventId, decimal quantity, string reason, string idempotencyKey);
+        /// <summary>Tra thùng theo QR FVN v3 hoặc mã tem: bảng 0 = thùng, bảng 1 = slot WIP đã nhận (mới nhất trước).</summary>
+        DataSet ResolveCarton(string siteCode, string qrOrContainerCode);
+        DataTable LookupSlots(string siteCode, string areaCode, string partNo);
+        DataTable LookupConsumeEvents(string siteCode, long ngReturnId);
+        /// <summary>Bảng 0 = yêu cầu giao bù đang mở, bảng 1 = số lượng còn thiếu theo linh kiện.</summary>
+        DataSet LookupReplacements(string siteCode);
         /// <summary>Xử lý hàng quarantine: RETURN_SUPPLIER / SCRAP / RELEASE.</summary>
         DataTable Dispose(string siteCode, long ngReturnLineId, string disposition, int? releaseToSlotId, string reason, string idempotencyKey);
         /// <summary>Tạo ComponentRequest giao bù RIÊNG (RequestType=REPLACEMENT), không tính vào net nhu cầu BOM.</summary>
@@ -59,7 +65,7 @@ namespace PCTP.Modules.MesPlanning
             return Run("MES.usp_FVN_ComponentNgReturn_Open", c =>
             {
                 c.Parameters.Add("@SiteCode", SqlDbType.NVarChar, 30).Value = siteCode;
-                c.Parameters.Add("@DefectTicketNo", SqlDbType.NVarChar, 60).Value = Required(defectTicketNo, "Mã phiếu xử lý bất thường");
+                c.Parameters.Add("@DefectTicketNo", SqlDbType.NVarChar, 60).Value = Nullable(defectTicketNo); // null => SP tự sinh mã
                 c.Parameters.Add("@ProductionPlanLineId", SqlDbType.BigInt).Value = productionPlanLineId.HasValue ? (object)productionPlanLineId.Value : DBNull.Value;
                 c.Parameters.Add("@ActorCode", SqlDbType.NVarChar, 100).Value = Actor();
                 c.Parameters.Add("@Reason", SqlDbType.NVarChar, 400).Value = Nullable(reason);
@@ -112,7 +118,7 @@ namespace PCTP.Modules.MesPlanning
             });
         }
 
-        public DataTable ScrapConsumed(string siteCode, long ngReturnId, long consumeEventId, decimal quantity, string reason)
+        public DataTable ScrapConsumed(string siteCode, long ngReturnId, long consumeEventId, decimal quantity, string reason, string idempotencyKey)
         {
             siteCode = Site(siteCode);
             AuthorizationGuard.DemandActionAndScope(ReceiveFunction, "CONFIRM", "SITE", siteCode, siteCode);
@@ -125,6 +131,7 @@ namespace PCTP.Modules.MesPlanning
                 Qty(c, "@Quantity", quantity);
                 c.Parameters.Add("@ActorCode", SqlDbType.NVarChar, 100).Value = Actor();
                 c.Parameters.Add("@Reason", SqlDbType.NVarChar, 400).Value = Required(reason, "Lý do");
+                c.Parameters.Add("@IdempotencyKey", SqlDbType.NVarChar, 160).Value = Required(idempotencyKey, "IdempotencyKey");
             });
         }
 
@@ -202,6 +209,51 @@ namespace PCTP.Modules.MesPlanning
             {
                 cmd.Parameters.Add("@SiteCode", SqlDbType.NVarChar, 30).Value = siteCode;
                 cmd.Parameters.Add("@DefectTicketNo", SqlDbType.NVarChar, 60).Value = Required(defectTicketNo, "Mã phiếu xử lý bất thường");
+                var ds = new DataSet();
+                using (var a = new SqlDataAdapter(cmd)) a.Fill(ds);
+                return ds;
+            }
+        }
+
+        public DataSet ResolveCarton(string siteCode, string qrOrContainerCode)
+        {
+            return Lookup(siteCode, "MES.usp_FVN_ComponentNgReturn_ResolveCarton", c =>
+                c.Parameters.Add("@Code", SqlDbType.NVarChar, 850).Value = Required(qrOrContainerCode, "QR / mã tem"));
+        }
+
+        public DataTable LookupSlots(string siteCode, string areaCode, string partNo)
+        {
+            return Lookup(siteCode, "MES.usp_FVN_ComponentNgReturn_SlotLookup", c =>
+            {
+                c.Parameters.Add("@AreaCode", SqlDbType.VarChar, 30).Value = areaCode;
+                c.Parameters.Add("@PartNo", SqlDbType.NVarChar, 100).Value = Nullable(partNo);
+            }).Tables[0];
+        }
+
+        public DataTable LookupConsumeEvents(string siteCode, long ngReturnId)
+        {
+            return Lookup(siteCode, "MES.usp_FVN_ComponentNgReturn_ConsumeLookup", c =>
+                c.Parameters.Add("@NgReturnId", SqlDbType.BigInt).Value = ngReturnId).Tables[0];
+        }
+
+        public DataSet LookupReplacements(string siteCode)
+        {
+            return Lookup(siteCode, "MES.usp_FVN_ComponentReplacement_Lookup", c => { });
+        }
+
+        /// <summary>Đọc lookup: người có quyền NG, Demand hoặc Issue (kho PART) đều được, trong phạm vi Site.</summary>
+        private DataSet Lookup(string siteCode, string procedure, Action<SqlCommand> bind)
+        {
+            siteCode = Site(siteCode);
+            bool issue = UserSession.Current != null && UserSession.Current.HasPermission(IssueFunction, "CONFIRM");
+            if (!CanReadNg() && !CanReadDemand() && !issue)
+                throw new UnauthorizedAccessException("Không có quyền tra cứu dữ liệu NG linh kiện.");
+            AuthorizationGuard.DemandScope(CanReadNg() ? ReceiveFunction : CanReadDemand() ? DemandFunction : IssueFunction, "SITE", siteCode, siteCode);
+            using (var cn = new SqlConnection(_cs))
+            using (var cmd = new SqlCommand(procedure, cn) { CommandType = CommandType.StoredProcedure, CommandTimeout = 30 })
+            {
+                cmd.Parameters.Add("@SiteCode", SqlDbType.NVarChar, 30).Value = siteCode;
+                bind(cmd);
                 var ds = new DataSet();
                 using (var a = new SqlDataAdapter(cmd)) a.Fill(ds);
                 return ds;
