@@ -589,6 +589,9 @@ namespace PCTP.Modules.MesPlanning.UI
             if (_bomTable != null && _bomTable.Columns.Contains("ToRequestQty"))
                 foreach (DataRow r in _bomTable.Rows) toRequest += SafeDecimal(r["ToRequestQty"]);
             _bomRequestButton.Enabled = allowed && toRequest > 0m;
+            // Khóa thì vẽ màu xám mặc định (vẫn hiện đúng chỗ), mở thì màu xanh.
+            _bomRequestButton.Appearance.Options.UseBackColor = _bomRequestButton.Enabled;
+            _bomRequestButton.Appearance.Options.UseForeColor = _bomRequestButton.Enabled;
             bool hasBuyLine = false;
             if (_bomTable != null)
                 foreach (DataRow r in _bomTable.Rows)

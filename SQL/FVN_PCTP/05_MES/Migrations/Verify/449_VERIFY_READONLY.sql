@@ -1,4 +1,4 @@
-﻿/* READ-ONLY: một câu SELECT, chạy trong FVN_PCTP sau khi áp 450 và đồng bộ. */
+﻿/* READ-ONLY: một câu SELECT, chạy trong FVN_PCTP sau khi áp 449 và đồng bộ. */
 SELECT p.PlanNo, pl.ProductionPlanLineId, ISNULL(pl.ProductionDate, p.PlanDate) AS PlanDate, h.Status AS DemandStatus,
        dl.ComponentPartNo, dl.SupplyMode, dl.SourceAreaCode, dl.RequiredQty, dl.NetRequiredQty, dl.IssuedQty,
        dl.NetRequiredQty - dl.IssuedQty AS OutstandingQty, dl.PartAvailableQty, t.PolicyState,
@@ -8,7 +8,7 @@ SELECT p.PlanNo, pl.ProductionPlanLineId, ISNULL(pl.ProductionDate, p.PlanDate) 
           JOIN MES.FVN_ComponentRequest r ON r.ComponentRequestId = rl.ComponentRequestId AND r.Status IN ('REQUESTED','PARTIAL')
           WHERE rl.ComponentDemandLineId = dl.ComponentDemandLineId) AS OpenRequestQty,
        (SELECT COUNT(*) FROM MES.FVN_ProductionOrder o WHERE o.ProductionPlanLineId = pl.ProductionPlanLineId) AS ProductionOrderCount,
-       CASE WHEN EXISTS (SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion = '450') THEN 1 ELSE 0 END AS Has450
+       CASE WHEN EXISTS (SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion = '449') THEN 1 ELSE 0 END AS Has449
 FROM MES.FVN_ProductionPlan p
 JOIN MES.FVN_ProductionPlanLine pl ON pl.ProductionPlanId = p.ProductionPlanId
 JOIN MES.FVN_ComponentDemandHeader h ON h.ProductionPlanLineId = pl.ProductionPlanLineId AND h.Status <> 'CANCELLED'

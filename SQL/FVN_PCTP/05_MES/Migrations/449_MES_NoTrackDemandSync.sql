@@ -1,6 +1,6 @@
 ﻿/*
- Migration 450: đồng bộ nhu cầu NO_TRACK (kể cả sau khi hủy phiếu yêu cầu).
- KIỂM TRA số 450 chưa bị dùng trong MES.FVN_SchemaMigration / repo trước khi áp dụng.
+ Migration 449: đồng bộ nhu cầu NO_TRACK (kể cả sau khi hủy phiếu yêu cầu).
+ KIỂM TRA số 449 chưa bị dùng trong MES.FVN_SchemaMigration / repo trước khi áp dụng.
  1. Thêm MES.usp_FVN_ComponentDemand_SyncNoTrack (preview/apply; bọc ApplyNoTrackPolicy 198; chặn dòng đã có lệnh SX).
  2. usp_FVN_ComponentDemandReview_Open (323): gọi Sync TRƯỚC transaction. Trước đây THROW 58722 rollback luôn NO_TRACK_LEAF.
  3. usp_FVN_ComponentRequest_Cancel (183): sau khi COMMIT hủy phiếu thì đồng bộ NO_TRACK.
@@ -9,11 +9,11 @@
  THROW 64500-64519. SQL Server 2016. CHƯA CHẠY trên SQL Server: áp trên bản sao trước.
 */
 SET NOCOUNT ON; SET XACT_ABORT ON; SET ANSI_NULLS ON; SET QUOTED_IDENTIFIER ON;
-IF DB_NAME() <> N'FVN_PCTP' THROW 64500, N'Migration 450 chỉ chạy trong FVN_PCTP.', 1;
+IF DB_NAME() <> N'FVN_PCTP' THROW 64500, N'Migration 449 chỉ chạy trong FVN_PCTP.', 1;
 IF (SELECT COUNT(DISTINCT MigrationVersion) FROM MES.FVN_SchemaMigration
     WHERE MigrationVersion IN ('183','184','187','195','198','318','323')) <> 7
     THROW 64501, N'Cần đủ migration 183, 184, 187, 195, 198, 318, 323.', 1;
-IF EXISTS (SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion = '450') RETURN;
+IF EXISTS (SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion = '449') RETURN;
 IF OBJECT_ID(N'MES.FVN_ProductionOrder', N'U') IS NULL OR OBJECT_ID(N'MES.vw_FVN_ComponentDemandLineTrackingPolicy', N'V') IS NULL
     THROW 64502, N'Thiếu bảng lệnh sản xuất hoặc view 318.', 1;
 
@@ -90,7 +90,7 @@ END');
     SET @a = N'INSERT @NtApplied EXEC MES.usp_FVN_ComponentDemand_ApplyNoTrackPolicy @ProductionPlanLineId=@ProductionPlanLineId,@ActorCode=@ActorCode,@Apply=1;';
     IF @def IS NULL OR CHARINDEX(@a, @def) = 0 OR CHARINDEX(@a, @def, CHARINDEX(@a, @def) + 1) > 0 OR CHARINDEX(N'BEGIN TRY', @def) = 0
         THROW 64503, N'Review_Open khác bản 323; vá tay.', 1;
-    SET @def = REPLACE(@def, @a, N'/* 450: đồng bộ NO_TRACK đã chạy trước transaction */');
+    SET @def = REPLACE(@def, @a, N'/* 449: đồng bộ NO_TRACK đã chạy trước transaction */');
     SET @p = CHARINDEX(N'BEGIN TRY', @def);
     SET @def = STUFF(@def, @p, 0, N'EXEC MES.usp_FVN_ComponentDemand_SyncNoTrack @SiteCode=@SiteCode,@ProductionPlanLineId=@ProductionPlanLineId,@ActorCode=@ActorCode,@Apply=1,@Quiet=1;
   ');
@@ -105,16 +105,16 @@ END');
     IF @def IS NULL OR CHARINDEX(@a, @def) = 0 OR CHARINDEX(@a, @def, CHARINDEX(@a, @def) + 1) > 0
         THROW 64505, N'ComponentRequest_Cancel khác bản 183; vá tay.', 1;
     SET @b = N'COMMIT TRANSACTION;
-        /* 450: hủy phiếu đã xong; lỗi đồng bộ không được làm hỏng kết quả hủy (xem lại bằng CẬP NHẬT PHÂN LOẠI). */
+        /* 449: hủy phiếu đã xong; lỗi đồng bộ không được làm hỏng kết quả hủy (xem lại bằng CẬP NHẬT PHÂN LOẠI). */
         BEGIN TRY
-            DECLARE @Line450 bigint;
-            SELECT @Line450 = ProductionPlanLineId FROM MES.FVN_ComponentRequest WHERE ComponentRequestId = @ComponentRequestId;
-            IF @Line450 IS NOT NULL
-                EXEC MES.usp_FVN_ComponentDemand_SyncNoTrack @SiteCode = @SiteCode, @ProductionPlanLineId = @Line450,
+            DECLARE @Line449 bigint;
+            SELECT @Line449 = ProductionPlanLineId FROM MES.FVN_ComponentRequest WHERE ComponentRequestId = @ComponentRequestId;
+            IF @Line449 IS NOT NULL
+                EXEC MES.usp_FVN_ComponentDemand_SyncNoTrack @SiteCode = @SiteCode, @ProductionPlanLineId = @Line449,
                      @ActorCode = @CancelledBy, @Apply = 1, @Quiet = 1;
         END TRY
         BEGIN CATCH
-            PRINT CONCAT(N''450: chưa đồng bộ được NO_TRACK: '', ERROR_MESSAGE());
+            PRINT CONCAT(N''449: chưa đồng bộ được NO_TRACK: '', ERROR_MESSAGE());
         END CATCH;';
     SET @def = REPLACE(@def, @a, @b);
     SET @p = PATINDEX(N'%CREATE%PROC%', @def);
@@ -138,7 +138,7 @@ END');
         GRANT EXECUTE ON OBJECT::MES.usp_FVN_ComponentDemand_SyncNoTrack TO MES_Operator;
 
     INSERT MES.FVN_SchemaMigration (MigrationVersion, MigrationName)
-    VALUES ('450', N'Sync NO_TRACK demand after request cancel; guard production orders');
+    VALUES ('449', N'Sync NO_TRACK demand after request cancel; guard production orders');
     COMMIT TRANSACTION;
 END TRY
 BEGIN CATCH
@@ -146,5 +146,5 @@ BEGIN CATCH
     THROW;
 END CATCH;
 GO
-SELECT MigrationVersion, MigrationName FROM MES.FVN_SchemaMigration WHERE MigrationVersion = '450';
+SELECT MigrationVersion, MigrationName FROM MES.FVN_SchemaMigration WHERE MigrationVersion = '449';
 GO
